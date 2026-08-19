@@ -29,25 +29,35 @@ export default function Home() {
 
   useEffect(() => {
     setMounted(true);
-    // Kéo dữ liệu mới nhất khi vừa mở app
+
+    // Kéo dữ liệu mới nhất ngay khi mở app
     fetchFromCloud(true);
 
-    // Chu kỳ đồng bộ ngầm định kỳ mỗi 4 giây
-    const interval = setInterval(() => {
-      fetchFromCloud(false);
-    }, 4000);
+    // Chu kỳ đồng bộ siêu tốc khi ứng dụng đang mở (2.5 giây/lần)
+    let syncInterval: NodeJS.Timeout | null = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchFromCloud(false);
+      }
+    }, 2500);
 
-    // Kéo dữ liệu ngay khi người dùng mở lại màn hình điện thoại
-    const handleVisibilityChange = () => {
+    // Tự động kéo dữ liệu tức thì khi người dùng quay lại Safari hoặc PWA
+    const handleReactivate = () => {
       if (document.visibilityState === 'visible') {
         fetchFromCloud(true);
       }
     };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    document.addEventListener('visibilitychange', handleReactivate);
+    window.addEventListener('focus', handleReactivate);
+    window.addEventListener('pageshow', handleReactivate);
+    window.addEventListener('online', handleReactivate);
 
     return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (syncInterval) clearInterval(syncInterval);
+      document.removeEventListener('visibilitychange', handleReactivate);
+      window.removeEventListener('focus', handleReactivate);
+      window.removeEventListener('pageshow', handleReactivate);
+      window.removeEventListener('online', handleReactivate);
     };
   }, [fetchFromCloud]);
 

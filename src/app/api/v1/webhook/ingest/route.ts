@@ -2,63 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { BankParserEngine } from '@/lib/parser/bankParser';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS } from '@/lib/constants/seedData';
 import { Transaction, TransactionType } from '@/types';
-import fs from 'fs';
-import path from 'path';
-
-// Thư mục lưu trữ database server: nếu trên Vercel thì dùng /tmp
-const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
-const DATA_DIR = isVercel ? path.join('/tmp', 'familyfin') : path.join(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'family-db.json');
+import { CloudDbManager } from '@/lib/server/cloudDb';
 
 const EXPECTED_API_KEY = process.env.WEBHOOK_API_KEY || 'ff_live_secret_key_8888';
-
-let memoryDb: any = null;
-
-function readDb() {
-  if (memoryDb) return memoryDb;
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (!fs.existsSync(DB_FILE)) {
-      const initData = {
-        'FAMILY-FIN-8888': {
-          wallets: DEFAULT_CLEAN_WALLETS,
-          transactions: [],
-          categories: DEFAULT_CATEGORIES,
-          lastUpdated: new Date().toISOString(),
-          updatedBy: 'SYSTEM',
-        },
-      };
-      try {
-        fs.writeFileSync(DB_FILE, JSON.stringify(initData, null, 2), 'utf-8');
-      } catch (e) {}
-      memoryDb = initData;
-      return initData;
-    }
-    const content = fs.readFileSync(DB_FILE, 'utf-8');
-    memoryDb = JSON.parse(content);
-    return memoryDb;
-  } catch (error) {
-    console.error('Error reading DB file:', error);
-    memoryDb = {};
-    return memoryDb;
-  }
-}
-
-function writeDb(data: any) {
-  memoryDb = data;
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
-    return true;
-  } catch (error) {
-    console.error('Error writing DB file:', error);
-    return true;
-  }
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -105,14 +51,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const db = readDb();
-    const currentFamilyData = db[familyCode] || {
-      wallets: DEFAULT_CLEAN_WALLETS,
-      transactions: [],
-      categories: DEFAULT_CATEGORIES,
-    };
+    const currentFamilyData = await CloudDbManager.getFamilyData(familyCode);
 
-    const parsed = BankParserEngine.parse(rawText, currentFamilyData.wallets, currentFamilyData.categories);
+    const parsed = BankParserEngine.parse(
+      rawText,
+      currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS,
+      currentFamilyData.categories || DEFAULT_CATEGORIES
+    );
 
     const now = new Date().toISOString();
     const newTransaction: Transaction = {
@@ -131,7 +76,7 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
 
-    const updatedWallets = currentFamilyData.wallets.map((wallet: any) => {
+    const updatedWallets = (currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS).map((wallet: any) => {
       if (wallet.id === newTransaction.walletId) {
         if (newTransaction.type === TransactionType.EXPENSE) {
           return { ...wallet, balance: wallet.balance - newTransaction.amount, updatedAt: now };
@@ -142,15 +87,12 @@ export async function POST(req: NextRequest) {
       return wallet;
     });
 
-    db[familyCode] = {
+    const updatedData = await CloudDbManager.saveFamilyData(familyCode, {
       wallets: updatedWallets,
       transactions: [newTransaction, ...(currentFamilyData.transactions || [])],
       categories: currentFamilyData.categories,
-      lastUpdated: now,
       updatedBy: 'AUTOMATION_WEBHOOK',
-    };
-
-    writeDb(db);
+    });
 
     return NextResponse.json(
       {
@@ -159,7 +101,7 @@ export async function POST(req: NextRequest) {
         data: {
           transaction: newTransaction,
           parsedResult: parsed,
-          updatedWallets,
+          updatedWallets: updatedData.wallets,
         },
       },
       { status: 201 }
@@ -181,7 +123,7 @@ export async function GET() {
     status: 'online',
     service: 'FamilyFin Bank Webhook Ingestion Engine',
     version: '1.0.0',
-    supportedBanks: ['MBBank (Quân Đội)', 'BIDV'],
+    supportedBanks: ['MBBank (Quân Đội)', 'BIDV', 'Techcombank', 'Vietcombank', 'TPBank', 'VPBank', 'Momo'],
     docs: 'Gửi POST request chứa raw text SMS hoặc JSON { rawMessage: "..." } kèm header x-api-key',
   });
 }
