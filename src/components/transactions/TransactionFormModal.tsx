@@ -34,8 +34,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [note, setNote] = useState<string>('');
   const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 16));
 
+  const prevIsOpenRef = React.useRef(false);
+
   useEffect(() => {
-    if (isOpen) {
+    // Chỉ khởi tạo lại form khi modal chuyển từ đóng sang mở
+    if (isOpen && !prevIsOpenRef.current) {
       setType(initialType);
       if (initialSourceWalletId) {
         setWalletId(initialSourceWalletId);
@@ -59,7 +62,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       setAmountStr('');
       setNote('');
     }
-  }, [isOpen, initialType, initialSourceWalletId, initialTargetWalletId, wallets, categories]);
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen, initialType, initialSourceWalletId, initialTargetWalletId]);
 
   if (!isOpen) return null;
 

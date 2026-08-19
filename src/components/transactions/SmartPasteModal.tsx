@@ -45,6 +45,18 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   const [editableMember, setEditableMember] = useState<Member>(Member.HUSBAND);
   const [editableNote, setEditableNote] = useState<string>('');
 
+  const prevIsOpenRef = React.useRef(false);
+
+  useEffect(() => {
+    if (isOpen && !prevIsOpenRef.current) {
+      setRawText('');
+      setParsed(null);
+      setEditableAmount('');
+      setEditableNote('');
+    }
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen]);
+
   useEffect(() => {
     if (rawText.trim()) {
       const res = BankParserEngine.parse(rawText, wallets, categories);
@@ -57,7 +69,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
     } else {
       setParsed(null);
     }
-  }, [rawText, wallets, categories]);
+  }, [rawText]);
 
   if (!isOpen) return null;
 

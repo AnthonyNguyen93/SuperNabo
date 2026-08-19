@@ -186,9 +186,17 @@ export const useFinanceStore = create<FinanceState>()(
             if (json.success && json.data) {
               const serverData = json.data;
               const serverLastUpdated = serverData.lastUpdated;
+              const current = get();
+
+              // Nếu server không có cập nhật mới và không phải force pull, chỉ cập nhật trạng thái
+              if (!force && serverLastUpdated && serverLastUpdated === current.lastServerUpdate) {
+                if (current.syncStatus !== 'synced') {
+                  set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+                }
+                return true;
+              }
 
               // Hợp nhất thông minh state local và server
-              const current = get();
               const merged = mergeFullState(current, serverData);
 
               set({
