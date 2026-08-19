@@ -22,9 +22,10 @@ import {
 
 interface WalletListProps {
   onOpenTransferModal: (sourceWalletId?: string, targetWalletId?: string) => void;
+  onSelectWalletForDetail?: (wallet: Wallet) => void;
 }
 
-export const WalletList: React.FC<WalletListProps> = ({ onOpenTransferModal }) => {
+export const WalletList: React.FC<WalletListProps> = ({ onOpenTransferModal, onSelectWalletForDetail }) => {
   const { wallets, addWallet, updateWallet, deleteWallet } = useFinanceStore();
   const [filterType, setFilterType] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -237,7 +238,10 @@ export const WalletList: React.FC<WalletListProps> = ({ onOpenTransferModal }) =
           return (
             <div
               key={wallet.id}
-              className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg transition-all duration-300 group hover:shadow-xl"
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelectWalletForDetail && onSelectWalletForDetail(wallet)}
+              className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg transition-all duration-300 group hover:shadow-xl cursor-pointer active:scale-[0.99]"
               style={{
                 background: `linear-gradient(135deg, ${wallet.color || '#3b82f6'}, #0f172a 120%)`,
               }}
@@ -261,7 +265,10 @@ export const WalletList: React.FC<WalletListProps> = ({ onOpenTransferModal }) =
                     {/* Nút Chỉnh Sửa Ví */}
                     <button
                       type="button"
-                      onClick={() => handleOpenEditModal(wallet)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenEditModal(wallet);
+                      }}
                       className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 backdrop-blur-md text-white transition-all cursor-pointer"
                       title="Chỉnh sửa ví"
                     >
@@ -271,7 +278,10 @@ export const WalletList: React.FC<WalletListProps> = ({ onOpenTransferModal }) =
                     {/* Nút Xóa Ví */}
                     <button
                       type="button"
-                      onClick={() => handleDeleteWallet(wallet)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteWallet(wallet);
+                      }}
                       className="p-1.5 rounded-lg bg-rose-500/30 hover:bg-rose-500/60 backdrop-blur-md text-white transition-all cursor-pointer"
                       title="Xóa ví"
                     >
@@ -297,7 +307,7 @@ export const WalletList: React.FC<WalletListProps> = ({ onOpenTransferModal }) =
                 <div className="mt-4 pt-3 border-t border-white/15 flex items-end justify-between">
                   <div>
                     <span className="text-[10px] opacity-75 uppercase">
-                      {isCredit ? 'Dư nợ hiện tại' : 'Số dư khả dụng'}
+                      {isCredit ? 'Dư nợ hiện tại (Bấm xem lịch sử)' : 'Số dư khả dụng (Bấm xem lịch sử)'}
                     </span>
                     <div className="text-xl font-extrabold tracking-tight">
                       {isCredit ? formatVND(cycle?.currentDebt || 0) : formatVND(wallet.balance)}
@@ -306,7 +316,11 @@ export const WalletList: React.FC<WalletListProps> = ({ onOpenTransferModal }) =
 
                   {isCredit && (
                     <button
-                      onClick={() => onOpenTransferModal(undefined, wallet.id)}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenTransferModal(undefined, wallet.id);
+                      }}
                       className="px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md text-xs font-bold transition-all active:scale-95 flex items-center space-x-1 cursor-pointer"
                     >
                       <ArrowRightLeft className="w-3.5 h-3.5" />

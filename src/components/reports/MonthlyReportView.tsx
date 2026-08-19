@@ -427,6 +427,100 @@ export const MonthlyReportView: React.FC = () => {
         </div>
       </div>
 
+      {/* 6. Lịch Sử Giao Dịch Chi Tiết Trong Tháng */}
+      <div className="glass-card rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <PieIcon className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Lịch Sử Giao Dịch Tháng {selectedMonth}/{selectedYear}
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Toàn bộ các khoản thu, chi và chuyển khoản phát sinh trong tháng
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Transaction List for Selected Month */}
+        {(() => {
+          const monthTxs = transactions.filter((tx) => {
+            try {
+              const d = parseISO(tx.date);
+              return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
+            } catch (e) {
+              return false;
+            }
+          });
+
+          if (monthTxs.length === 0) {
+            return (
+              <div className="py-10 text-center text-slate-400">
+                <p className="text-xs font-semibold">Chưa có giao dịch nào trong Tháng {selectedMonth}/{selectedYear}</p>
+                <p className="text-[11px] mt-1">Các giao dịch phát sinh sẽ được hiển thị chi tiết tại đây.</p>
+              </div>
+            );
+          }
+
+          return (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 space-y-1 max-h-96 overflow-y-auto pr-1">
+              {monthTxs.map((tx) => {
+                const category = categories.find((c) => c.id === tx.categoryId);
+                const isExpense = tx.type === TransactionType.EXPENSE;
+                const isIncome = tx.type === TransactionType.INCOME;
+                const isTransfer = tx.type === TransactionType.TRANSFER;
+
+                return (
+                  <div key={tx.id} className="py-2.5 flex items-center justify-between">
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                      <div
+                        className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-2xs"
+                        style={{
+                          backgroundColor: category?.color ? `${category.color}20` : '#3b82f620',
+                          color: category?.color || '#3b82f6',
+                        }}
+                      >
+                        <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                            {isTransfer ? 'Chuyển tiền / Trả nợ thẻ' : category?.name || 'Chi tiêu khác'}
+                          </span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded font-medium bg-slate-100 dark:bg-slate-800 text-slate-500">
+                            {tx.member === Member.HUSBAND ? 'Chồng' : tx.member === Member.WIFE ? 'Vợ Yêu' : 'Chung'}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 truncate">
+                          {tx.note || tx.date} • {tx.date.substring(0, 10)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0 ml-3">
+                      <span
+                        className={`text-xs font-bold block ${
+                          isIncome
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : isExpense
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-indigo-600 dark:text-indigo-400'
+                        }`}
+                      >
+                        {isIncome ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </div>
+
       {/* Modal Đặt Hạn Mức Ngân Sách */}
       {editingBudgetCat && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">

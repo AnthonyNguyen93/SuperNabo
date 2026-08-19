@@ -36,6 +36,8 @@ export const SettingsView: React.FC = () => {
     exportDataJSON,
     importDataJSON,
     resetToSeedData,
+    loadSampleDemoData,
+    clearAllDataToZero,
     categories,
     addCategory,
     deleteCategory,
@@ -369,44 +371,58 @@ export const SettingsView: React.FC = () => {
           Quản Lý & Sao Lưu Dữ Liệu
         </h3>
         <p className="text-[11px] text-slate-500 mb-4">
-          Dữ liệu được lưu trữ an toàn trong trình duyệt và trên Cloud. Bạn có thể xuất file JSON để lưu trữ dự phòng.
+          Dữ liệu được lưu an toàn trên máy và Cloud. Bạn có thể nạp mẫu để thử nghiệm hoặc xóa sạch về 0đ để bắt đầu sử dụng.
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {/* Export */}
-          <button
-            type="button"
-            onClick={handleExport}
-            className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1.5 transition-all cursor-pointer"
-          >
-            <Download className="w-5 h-5 text-indigo-500" />
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Xuất file JSON</span>
-            <span className="text-[10px] text-slate-400">Tải bản sao lưu về máy</span>
-          </button>
-
-          {/* Import */}
-          <label className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1.5 transition-all cursor-pointer">
-            <Upload className="w-5 h-5 text-emerald-500" />
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Nhập file JSON</span>
-            <span className="text-[10px] text-slate-400">Khôi phục từ bản sao</span>
-            <input type="file" accept=".json" onChange={handleImport} className="hidden" />
-          </label>
-
-          {/* Reset */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Nạp Dữ Liệu Mẫu */}
           <button
             type="button"
             onClick={() => {
-              if (confirm('Bạn có chắc muốn làm sạch toàn bộ về số dư 0đ ban đầu?')) {
-                resetToSeedData();
-                alert('Đã khôi phục về trạng thái 0đ ban đầu!');
+              loadSampleDemoData();
+              alert('Đã nạp bộ dữ liệu mẫu thành công!');
+            }}
+            className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer"
+          >
+            <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <span className="text-xs font-bold text-indigo-900 dark:text-indigo-200 text-center">Nạp dữ liệu mẫu</span>
+            <span className="text-[10px] text-indigo-500 text-center">Dùng thử biểu đồ</span>
+          </button>
+
+          {/* Xóa Sạch Về 0đ */}
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm('Bạn có chắc chắn muốn xóa sạch toàn bộ giao dịch và đặt số dư ví về 0đ để bắt đầu ghi chép thực tế?')) {
+                clearAllDataToZero();
+                alert('Đã làm sạch toàn bộ dữ liệu về 0đ!');
               }
             }}
-            className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-rose-500 flex flex-col items-center justify-center space-y-1.5 transition-all cursor-pointer"
+            className="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer"
           >
             <RotateCcw className="w-5 h-5 text-rose-500" />
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Làm sạch 0đ</span>
-            <span className="text-[10px] text-slate-400">Đặt lại toàn bộ ví về 0đ</span>
+            <span className="text-xs font-bold text-rose-900 dark:text-rose-200 text-center">Xóa sạch về 0đ</span>
+            <span className="text-[10px] text-rose-500 text-center">Bắt đầu dùng thật</span>
           </button>
+
+          {/* Export JSON */}
+          <button
+            type="button"
+            onClick={handleExport}
+            className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer"
+          >
+            <Download className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
+            <span className="text-[10px] text-slate-400 text-center">Tải bản sao lưu</span>
+          </button>
+
+          {/* Import JSON */}
+          <label className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer">
+            <Upload className="w-5 h-5 text-emerald-500" />
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
+            <span className="text-[10px] text-slate-400 text-center">Khôi phục dữ liệu</span>
+            <input type="file" accept=".json" onChange={handleImport} className="hidden" />
+          </label>
         </div>
       </div>
 

@@ -2,15 +2,16 @@
 
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { WalletType } from '@/types';
+import { Wallet, WalletType } from '@/types';
 import { calculateCreditCardCycle, formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
-import { CreditCard, AlertCircle, Sparkles, ArrowRight, Lightbulb, CheckCircle2 } from 'lucide-react';
+import { CreditCard, AlertCircle, ArrowRight, Lightbulb, ChevronRight } from 'lucide-react';
 
 interface CreditCardWidgetProps {
   onPayCard: (cardId: string) => void;
+  onSelectCardForDetail?: (wallet: Wallet) => void;
 }
 
-export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard }) => {
+export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, onSelectCardForDetail }) => {
   const { wallets } = useFinanceStore();
   const creditWallets = wallets.filter((w) => w.type === WalletType.CREDIT && !w.isArchived);
   const bestCardRec = getBestCreditCardForToday(wallets);
@@ -28,13 +29,18 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard })
           </h3>
         </div>
         <span className="text-[11px] font-medium text-slate-400">
-          {creditWallets.length} thẻ kích hoạt
+          {creditWallets.length} thẻ kích hoạt • Bấm để xem chi tiết
         </span>
       </div>
 
-      {/* 2. Banner Gợi Ý Quẹt Thẻ Tối Ưu Hôm Nay (Smart Credit Recommendation) */}
+      {/* 2. Banner Gợi Ý Quẹt Thẻ Tối Ưu Hôm Nay */}
       {bestCardRec && (
-        <div className="relative overflow-hidden rounded-2xl p-3.5 bg-gradient-to-r from-amber-500/10 via-indigo-500/10 to-purple-500/10 border border-amber-500/30 dark:border-amber-400/20 shadow-sm flex items-center justify-between gap-3">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onSelectCardForDetail && onSelectCardForDetail(bestCardRec.bestCard)}
+          className="relative overflow-hidden rounded-2xl p-3.5 bg-gradient-to-r from-amber-500/10 via-indigo-500/10 to-purple-500/10 border border-amber-500/30 dark:border-amber-400/20 shadow-sm flex items-center justify-between gap-3 cursor-pointer hover:border-amber-500/50 active:scale-[0.99] transition-all group"
+        >
           <div className="flex items-center space-x-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Lightbulb className="w-4 h-4 fill-amber-500/30" />
@@ -54,10 +60,11 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard })
             </div>
           </div>
 
-          <div className="hidden sm:block shrink-0">
-            <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs">
+          <div className="flex items-center space-x-1.5 shrink-0">
+            <span className="hidden sm:inline text-[10px] font-bold px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs">
               {bestCardRec.reason}
             </span>
+            <ChevronRight className="w-4 h-4 text-amber-500 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </div>
       )}
@@ -75,26 +82,29 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard })
           return (
             <div
               key={wallet.id}
-              className={`glass-card rounded-2xl p-4 border transition-all duration-200 relative overflow-hidden ${
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelectCardForDetail && onSelectCardForDetail(wallet)}
+              className={`glass-card rounded-2xl p-4 border transition-all duration-200 relative overflow-hidden cursor-pointer group active:scale-[0.98] ${
                 cycle.isUrgent
                   ? 'border-rose-500/60 bg-rose-500/5 dark:bg-rose-950/20 shadow-md shadow-rose-500/10'
                   : isBestCard
-                  ? 'border-indigo-500/50 bg-indigo-500/5 dark:bg-indigo-950/20'
-                  : 'border-slate-200/80 dark:border-slate-800 hover:border-indigo-500/40'
+                  ? 'border-indigo-500/50 bg-indigo-500/5 dark:bg-indigo-950/20 hover:border-indigo-500'
+                  : 'border-slate-200/80 dark:border-slate-800 hover:border-indigo-500/50'
               }`}
             >
               {/* Header Thẻ */}
               <div className="flex items-start justify-between">
                 <div className="flex items-center space-x-2.5">
                   <div
-                    className="w-8 h-8 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0"
+                    className="w-8 h-8 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0 group-hover:scale-105 transition-transform"
                     style={{ backgroundColor: wallet.color || '#6366f1' }}
                   >
                     <CreditCard className="w-4 h-4" />
                   </div>
                   <div>
                     <div className="flex items-center space-x-1.5">
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                         {wallet.name}
                       </h4>
                       {isBestCard && (
@@ -128,7 +138,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard })
               <div className="mt-3.5">
                 <div className="flex justify-between items-baseline">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                    Dư nợ hiện tại:
+                    Dư nợ hiện tại (Bấm xem lịch sử):
                   </span>
                   <span className={`text-base font-extrabold tracking-tight ${cycle.currentDebt > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
                     {formatVND(cycle.currentDebt)}
@@ -165,7 +175,11 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard })
 
                 {cycle.currentDebt > 0 ? (
                   <button
-                    onClick={() => onPayCard(wallet.id)}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPayCard(wallet.id);
+                    }}
                     className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-semibold shadow-sm transition-all flex items-center space-x-1 cursor-pointer"
                   >
                     <span>Trả nợ thẻ</span>

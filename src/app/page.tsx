@@ -7,11 +7,12 @@ import { SummaryCards } from '@/components/dashboard/SummaryCards';
 import { CreditCardWidget } from '@/components/dashboard/CreditCardWidget';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
 import { WalletList } from '@/components/wallets/WalletList';
+import { WalletDetailModal } from '@/components/wallets/WalletDetailModal';
 import { MonthlyReportView } from '@/components/reports/MonthlyReportView';
 import { SettingsView } from '@/components/settings/SettingsView';
 import { TransactionFormModal } from '@/components/transactions/TransactionFormModal';
 import { SmartPasteModal } from '@/components/transactions/SmartPasteModal';
-import { TransactionType } from '@/types';
+import { TransactionType, Wallet } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 
 export default function Home() {
@@ -19,6 +20,10 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSmartPasteOpen, setIsSmartPasteOpen] = useState(false);
+
+  // Wallet detail popup state
+  const [selectedWalletForDetail, setSelectedWalletForDetail] = useState<Wallet | null>(null);
+  const [isWalletDetailOpen, setIsWalletDetailOpen] = useState(false);
 
   // Form modal initial values
   const [addModalType, setAddModalType] = useState<TransactionType>(TransactionType.EXPENSE);
@@ -85,6 +90,11 @@ export default function Home() {
     );
   };
 
+  const handleSelectWalletForDetail = (wallet: Wallet) => {
+    setSelectedWalletForDetail(wallet);
+    setIsWalletDetailOpen(true);
+  };
+
   if (!mounted) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
@@ -107,11 +117,14 @@ export default function Home() {
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 pb-safe-nav">
         {activeTab === 'dashboard' && (
           <div className="space-y-5 animate-fade-in">
-            {/* Thẻ chỉ số tổng quan */}
-            <SummaryCards />
+            {/* Thẻ chỉ số tổng quan (Bấm vào nhảy sang tab Báo cáo) */}
+            <SummaryCards onNavigateTab={(tab) => setActiveTab(tab)} />
 
-            {/* Widget theo dõi thẻ tín dụng */}
-            <CreditCardWidget onPayCard={handlePayCreditCard} />
+            {/* Widget theo dõi thẻ tín dụng (Bấm vào thẻ để xem lịch sử chi tiết thẻ đó) */}
+            <CreditCardWidget
+              onPayCard={handlePayCreditCard}
+              onSelectCardForDetail={handleSelectWalletForDetail}
+            />
 
             {/* Lịch sử giao dịch gần đây */}
             <RecentTransactions onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)} />
@@ -124,6 +137,7 @@ export default function Home() {
               onOpenTransferModal={(sourceId, targetId) =>
                 handleOpenAddModal(TransactionType.TRANSFER, sourceId, targetId)
               }
+              onSelectWalletForDetail={handleSelectWalletForDetail}
             />
           </div>
         )}
@@ -160,6 +174,20 @@ export default function Home() {
       <SmartPasteModal
         isOpen={isSmartPasteOpen}
         onClose={() => setIsSmartPasteOpen(false)}
+      />
+
+      {/* Wallet Detail & Transaction History Modal */}
+      <WalletDetailModal
+        isOpen={isWalletDetailOpen}
+        onClose={() => {
+          setIsWalletDetailOpen(false);
+          setSelectedWalletForDetail(null);
+        }}
+        wallet={selectedWalletForDetail}
+        onOpenAddModalForWallet={(walletId, type) => {
+          handleOpenAddModal(type, walletId);
+        }}
+        onPayCreditCard={handlePayCreditCard}
       />
     </div>
   );
