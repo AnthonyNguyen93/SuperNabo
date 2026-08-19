@@ -9,29 +9,34 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { X, Sparkles, Zap, Check, ArrowRight, CornerDownLeft, ShieldCheck } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
+import { format } from 'date-fns';
+
 interface SmartPasteModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const SAMPLE_MESSAGES = [
-  {
-    title: 'MB Quẹt thẻ WinMart',
-    text: 'Thong bao: The MB *6868 vua thanh toan so tien 850,000 VND tai WINMART TIMES CITY luc 18/08/2024 19:30',
-  },
-  {
-    title: 'MB Nhận lương',
-    text: 'MB: TK 99998888 GD: +32,000,000VND 05/08/24 09:15 SD: 50,500,000VND ND: Cong ty Tech Solutions tra luong thang 8',
-  },
-  {
-    title: 'BIDV Mua sắm Uniqlo',
-    text: 'BIDV: The tin dung *8989 thanh toan 1,450,000 VND tai UNIQLO VINCOM luc 17/08/2024 15:40',
-  },
-  {
-    title: 'BIDV Lương Vợ',
-    text: 'TK 12345678 +26,000,000VND luc 06/08/2024 14:00. ND: Tap doan Giao Duc chuyen luong T8',
-  },
-];
+const getSampleMessages = () => {
+  const todayStr = format(new Date(), 'dd/MM/yyyy');
+  return [
+    {
+      title: 'MB Quẹt thẻ WinMart',
+      text: `Thong bao: The MB *6868 vua thanh toan so tien 850,000 VND tai WINMART TIMES CITY luc ${todayStr} 19:30`,
+    },
+    {
+      title: 'MB Nhận lương',
+      text: `MB: TK 99998888 GD: +32,000,000VND ${todayStr} 09:15 SD: 50,500,000VND ND: Cong ty Tech Solutions tra luong`,
+    },
+    {
+      title: 'BIDV Mua sắm Uniqlo',
+      text: `BIDV: The tin dung *8989 thanh toan 1,450,000 VND tai UNIQLO VINCOM luc ${todayStr} 15:40`,
+    },
+    {
+      title: 'BIDV Lương Vợ',
+      text: `TK 12345678 +26,000,000VND luc ${todayStr} 14:00. ND: Tap doan Giao Duc chuyen luong`,
+    },
+  ];
+};
 
 export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClose }) => {
   const { wallets, categories, addTransaction } = useFinanceStore();
@@ -143,7 +148,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
             Dán nội dung hoặc chọn tin nhắn mẫu để thử nghiệm:
           </span>
           <div className="grid grid-cols-2 gap-1.5">
-            {SAMPLE_MESSAGES.map((s, idx) => (
+            {getSampleMessages().map((s, idx) => (
               <button
                 key={idx}
                 type="button"

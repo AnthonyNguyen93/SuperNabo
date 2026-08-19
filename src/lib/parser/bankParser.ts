@@ -107,13 +107,13 @@ export class BankParserEngine {
       note = text.length > 60 ? text.substring(0, 60) + '...' : text;
     }
 
-    // 5. Tìm ngày giờ (nếu có)
-    const timeMatch = text.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+    // 5. Tìm ngày giờ (nếu có: dd/MM/yyyy, dd/MM/yy hoặc dd/MM)
+    const timeMatch = text.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?(?:\s+(?:luc\s+|lúc\s+|at\s+)?(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/i);
     if (timeMatch) {
       try {
         const day = parseInt(timeMatch[1], 10);
         const month = parseInt(timeMatch[2], 10) - 1;
-        let year = parseInt(timeMatch[3], 10);
+        let year = timeMatch[3] ? parseInt(timeMatch[3], 10) : new Date().getFullYear();
         if (year < 100) year += 2000;
         const hour = timeMatch[4] ? parseInt(timeMatch[4], 10) : 12;
         const min = timeMatch[5] ? parseInt(timeMatch[5], 10) : 0;

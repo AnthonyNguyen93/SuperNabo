@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import {
@@ -50,7 +51,7 @@ export const SettingsView: React.FC = () => {
   const [syncCodeInput, setSyncCodeInput] = useState(familySyncCode);
 
   const [testPayload, setTestPayload] = useState(
-    'Thong bao: The MB *6868 vua thanh toan so tien 350,000 VND tai HIGHLANDS COFFEE luc 19/08/2024 08:30'
+    `Thong bao: The MB *6868 vua thanh toan so tien 350,000 VND tai HIGHLANDS COFFEE luc ${format(new Date(), 'dd/MM/yyyy HH:mm')}`
   );
   const [webhookTestStatus, setWebhookTestStatus] = useState<string | null>(null);
 
@@ -142,6 +143,8 @@ export const SettingsView: React.FC = () => {
       const data = await res.json();
       if (res.ok) {
         setWebhookTestStatus(`✅ Thành công! Đã bóc tách số tiền: ${data.data?.transaction?.amount?.toLocaleString('vi-VN')}đ - Danh mục: ${data.data?.parsedResult?.categoryName || 'Tự động'}`);
+        // Kéo dữ liệu mới nhất về ngay lập tức
+        await fetchFromCloud(true);
       } else {
         setWebhookTestStatus(`❌ Thất bại: ${data.error || 'Unknown error'}`);
       }
