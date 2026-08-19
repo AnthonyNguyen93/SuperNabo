@@ -1,0 +1,119 @@
+export enum WalletType {
+  CHECKING = 'CHECKING',       // Tài khoản thanh toán (MB, BIDV)
+  CREDIT = 'CREDIT',           // Thẻ tín dụng (MB, BIDV Credit)
+  CASH = 'CASH',               // Tiền mặt
+  SAVINGS = 'SAVINGS'          // Quỹ tiết kiệm
+}
+
+export enum TransactionType {
+  EXPENSE = 'EXPENSE',         // Chi tiêu
+  INCOME = 'INCOME',           // Thu nhập
+  TRANSFER = 'TRANSFER'        // Chuyển khoản / Trả nợ thẻ tín dụng
+}
+
+export enum Member {
+  HUSBAND = 'HUSBAND',         // Chồng
+  WIFE = 'WIFE',               // Vợ
+  FAMILY = 'FAMILY'            // Cả hai / Gia đình
+}
+
+export interface Wallet {
+  id: string;
+  name: string;
+  type: WalletType;
+  owner: Member;
+  balance: number;             // Số dư hiện tại (Với thẻ tín dụng là số âm hoặc 0)
+  currency: string;            // Default: 'VND'
+  color: string;
+  icon: string;
+  accountNumber?: string;      // Số tài khoản hoặc 4 số cuối thẻ
+  
+  // Thuộc tính riêng cho Thẻ tín dụng
+  creditLimit?: number;        // Hạn mức thẻ (VD: 50.000.000đ)
+  statementDay?: number;       // Ngày chốt sao kê (1 - 31)
+  dueDay?: number;             // Ngày đến hạn trả nợ (1 - 31)
+  gracePeriodDays?: number;    // Thời gian miễn lãi (45 hoặc 55 ngày)
+  
+  isArchived: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  type: 'EXPENSE' | 'INCOME';
+  color: string;
+  isDefault: boolean;
+  monthlyBudget?: number;      // Hạn mức ngân sách hàng tháng (VND)
+  keywords?: string[];         // Dùng cho Engine tự động phân loại
+}
+
+export interface Transaction {
+  id: string;
+  type: TransactionType;
+  amount: number;
+  walletId: string;            // Ví nguồn / Ví phát sinh
+  toWalletId?: string;         // Ví đích (chỉ dùng cho TRANSFER / Trả nợ thẻ)
+  categoryId?: string;         // Danh mục (Bắt buộc cho EXPENSE, INCOME)
+  member: Member;              // Ai là người phát sinh (Chồng / Vợ / Gia đình)
+  date: string;                // ISO 8601 (YYYY-MM-DDTHH:mm:ss)
+  note?: string;               // Ghi chú chi tiết
+  
+  // Mở rộng tự động hóa
+  source: 'MANUAL' | 'WEBHOOK' | 'PARSER_EMAIL' | 'PARSER_SMS';
+  rawMessage?: string;         // Lưu lại nội dung SMS / email gốc
+  isAutoCategorized?: boolean; // Đánh dấu nếu được parser tự động gán
+  
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MonthlyFinancialSummary {
+  year: number;
+  month: number;               // 1 - 12
+  totalIncome: number;         // Tổng thu nhập
+  husbandIncome: number;       // Lương Chồng
+  wifeIncome: number;          // Lương Vợ
+  otherIncome: number;         // Thu nhập khác
+  totalExpense: number;        // Tổng chi tiêu thực tế (Không tính trả nợ thẻ)
+  husbandExpense: number;      // Chi tiêu Chồng
+  wifeExpense: number;         // Chi tiêu Vợ
+  familyExpense: number;       // Chi tiêu chung Gia đình
+  netSavings: number;          // Tiết kiệm ròng = Thu nhập - Chi tiêu
+  savingsRate: number;         // Tỷ lệ tiết kiệm (%)
+  creditCardDebt: number;      // Tổng dư nợ thẻ tín dụng hiện tại
+}
+
+export interface ParsedBankResult {
+  bank: 'MB' | 'BIDV' | 'UNKNOWN';
+  type: TransactionType;
+  amount: number;
+  walletId?: string;
+  categoryId?: string;
+  categoryName?: string;
+  member?: Member;
+  date?: string;
+  note?: string;
+  merchant?: string;
+  accountOrCard?: string;
+  confidence: number;          // 0.0 -> 1.0
+  raw: string;
+}
+
+export interface CreditCardStatementInfo {
+  walletId: string;
+  walletName: string;
+  owner: Member;
+  creditLimit: number;
+  currentDebt: number;         // Số dương biểu thị số nợ cần trả
+  availableLimit: number;      // Hạn mức còn lại
+  statementDay: number;
+  dueDay: number;
+  daysUntilDue: number;        // Số ngày còn lại đến hạn thanh toán
+  daysUntilStatement: number;  // Số ngày còn lại đến ngày chốt sao kê
+  isUrgent: boolean;           // Cảnh báo nếu <= 3 ngày đến hạn
+  dueDateFormatted: string;    // Ngày đến hạn hiển thị
+  statementDateFormatted: string;
+}
