@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { Category, Member, MonthlyFinancialSummary, Transaction, TransactionType, Wallet, WalletType } from '@/types';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEMO_SAMPLE_TRANSACTIONS } from '@/lib/constants/seedData';
 import { parseISO, getYear, getMonth } from 'date-fns';
-import { mergeFullState, mergeTransactions, mergeWallets, mergeCategories } from '@/lib/sync/merger';
+import { mergeFullState, recalculateWalletBalances } from '@/lib/sync/merger';
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
@@ -12,6 +12,9 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
     localSyncChannel = new BroadcastChannel('familyfin_sync_channel');
   } catch (e) {}
 }
+
+let isPushingLock = false;
+let pendingPush = false;
 
 interface FinanceState {
   wallets: Wallet[];
@@ -72,7 +75,7 @@ interface FinanceState {
 export const useFinanceStore = create<FinanceState>()(
   persist(
     (set, get) => {
-      // Lắng nghe tin nhắn từ BroadcastChannel
+      // Lắng nghe tin nhắn từ BroadcastChannel (đa tab / cùng máy)
       if (typeof window !== 'undefined' && localSyncChannel) {
         localSyncChannel.onmessage = (event) => {
           if (event.data?.type === 'SYNC_STATE' && event.data?.payload) {
@@ -184,25 +187,23 @@ export const useFinanceStore = create<FinanceState>()(
               const serverData = json.data;
               const serverLastUpdated = serverData.lastUpdated;
 
-              // Nếu server có dữ liệu hoặc force pull
-              if (force || serverLastUpdated !== state.lastServerUpdate) {
-                // Hợp nhất thông minh state local và server
-                const merged = mergeFullState(state, serverData);
+              // Hợp nhất thông minh state local và server
+              const current = get();
+              const merged = mergeFullState(current, serverData);
 
-                set({
-                  wallets: merged.wallets,
-                  transactions: merged.transactions,
-                  categories: merged.categories,
-                  deletedTxIds: merged.deletedTxIds || state.deletedTxIds,
-                  deletedWalletIds: merged.deletedWalletIds || state.deletedWalletIds,
-                  lastServerUpdate: serverLastUpdated,
-                  lastSyncedAt: new Date().toISOString(),
-                  syncStatus: 'synced',
-                });
+              set({
+                wallets: merged.wallets,
+                transactions: merged.transactions,
+                categories: merged.categories,
+                deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
+                deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
+                lastServerUpdate: serverLastUpdated || new Date().toISOString(),
+                lastSyncedAt: new Date().toISOString(),
+                syncStatus: 'synced',
+              });
 
-                broadcastChange();
-                return true;
-              }
+              broadcastChange();
+              return true;
             }
 
             set({ syncStatus: 'synced' });
@@ -213,8 +214,14 @@ export const useFinanceStore = create<FinanceState>()(
           }
         },
 
-        // Đẩy dữ liệu lên Cloud (Auto-Push với Smart Merge)
+        // Đẩy dữ liệu lên Cloud (Auto-Push với Smart Merge & Queue Lock)
         pushToCloud: async () => {
+          if (isPushingLock) {
+            pendingPush = true;
+            return true;
+          }
+
+          isPushingLock = true;
           const state = get();
           set({ isSyncing: true, syncStatus: 'syncing' });
           broadcastChange();
@@ -237,7 +244,8 @@ export const useFinanceStore = create<FinanceState>()(
             if (res.ok) {
               const json = await res.json();
               const serverData = json.data;
-              const merged = serverData ? mergeFullState(get(), serverData) : null;
+              const current = get();
+              const merged = serverData ? mergeFullState(current, serverData) : null;
 
               set({
                 isSyncing: false,
@@ -249,19 +257,26 @@ export const useFinanceStore = create<FinanceState>()(
                       wallets: merged.wallets,
                       transactions: merged.transactions,
                       categories: merged.categories,
+                      deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
+                      deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
                     }
                   : {}),
               });
               broadcastChange();
-              return true;
+            } else {
+              set({ isSyncing: false, syncStatus: 'offline' });
             }
-
-            set({ isSyncing: false, syncStatus: 'offline' });
-            return false;
           } catch (e) {
             set({ isSyncing: false, syncStatus: 'offline' });
-            return false;
+          } finally {
+            isPushingLock = false;
+            if (pendingPush) {
+              pendingPush = false;
+              get().pushToCloud();
+            }
           }
+
+          return true;
         },
 
         addTransaction: (txData) => {
@@ -275,24 +290,12 @@ export const useFinanceStore = create<FinanceState>()(
           };
 
           set((state) => {
-            const updatedWallets = state.wallets.map((wallet) => {
-              if (wallet.id === newTx.walletId) {
-                if (newTx.type === TransactionType.EXPENSE) {
-                  return { ...wallet, balance: wallet.balance - newTx.amount, updatedAt: now };
-                } else if (newTx.type === TransactionType.INCOME) {
-                  return { ...wallet, balance: wallet.balance + newTx.amount, updatedAt: now };
-                } else if (newTx.type === TransactionType.TRANSFER) {
-                  return { ...wallet, balance: wallet.balance - newTx.amount, updatedAt: now };
-                }
-              }
-              if (newTx.type === TransactionType.TRANSFER && wallet.id === newTx.toWalletId) {
-                return { ...wallet, balance: wallet.balance + newTx.amount, updatedAt: now };
-              }
-              return wallet;
-            });
+            const newTransactions = [newTx, ...state.transactions];
+            // Tự động tính toán lại số dư ví chính xác 100%
+            const updatedWallets = recalculateWalletBalances(state.wallets, newTransactions);
 
             return {
-              transactions: [newTx, ...state.transactions],
+              transactions: newTransactions,
               wallets: updatedWallets,
             };
           });
@@ -316,39 +319,12 @@ export const useFinanceStore = create<FinanceState>()(
               updatedAt: now,
             };
 
-            let walletsCopy = [...state.wallets];
-
-            // Hoàn lại số dư theo giao dịch cũ
-            walletsCopy = walletsCopy.map((w) => {
-              let b = w.balance;
-              if (w.id === oldTx.walletId) {
-                if (oldTx.type === TransactionType.EXPENSE) b += oldTx.amount;
-                else if (oldTx.type === TransactionType.INCOME) b -= oldTx.amount;
-                else if (oldTx.type === TransactionType.TRANSFER) b += oldTx.amount;
-              }
-              if (oldTx.type === TransactionType.TRANSFER && w.id === oldTx.toWalletId) {
-                b -= oldTx.amount;
-              }
-              return { ...w, balance: b };
-            });
-
-            // Áp dụng số dư theo giao dịch mới
-            walletsCopy = walletsCopy.map((w) => {
-              let b = w.balance;
-              if (w.id === updatedTx.walletId) {
-                if (updatedTx.type === TransactionType.EXPENSE) b -= updatedTx.amount;
-                else if (updatedTx.type === TransactionType.INCOME) b += updatedTx.amount;
-                else if (updatedTx.type === TransactionType.TRANSFER) b -= updatedTx.amount;
-              }
-              if (updatedTx.type === TransactionType.TRANSFER && w.id === updatedTx.toWalletId) {
-                b += updatedTx.amount;
-              }
-              return { ...w, balance: b, updatedAt: now };
-            });
+            const updatedTransactions = state.transactions.map((t) => (t.id === id ? updatedTx : t));
+            const updatedWallets = recalculateWalletBalances(state.wallets, updatedTransactions);
 
             return {
-              transactions: state.transactions.map((t) => (t.id === id ? updatedTx : t)),
-              wallets: walletsCopy,
+              transactions: updatedTransactions,
+              wallets: updatedWallets,
             };
           });
 
@@ -359,24 +335,11 @@ export const useFinanceStore = create<FinanceState>()(
         deleteTransaction: (id) => {
           const now = new Date().toISOString();
           set((state) => {
-            const txToDelete = state.transactions.find((t) => t.id === id);
-            if (!txToDelete) return state;
-
-            const updatedWallets = state.wallets.map((w) => {
-              let b = w.balance;
-              if (w.id === txToDelete.walletId) {
-                if (txToDelete.type === TransactionType.EXPENSE) b += txToDelete.amount;
-                else if (txToDelete.type === TransactionType.INCOME) b -= txToDelete.amount;
-                else if (txToDelete.type === TransactionType.TRANSFER) b += txToDelete.amount;
-              }
-              if (txToDelete.type === TransactionType.TRANSFER && w.id === txToDelete.toWalletId) {
-                b -= txToDelete.amount;
-              }
-              return { ...w, balance: b, updatedAt: now };
-            });
+            const updatedTransactions = state.transactions.filter((t) => t.id !== id);
+            const updatedWallets = recalculateWalletBalances(state.wallets, updatedTransactions);
 
             return {
-              transactions: state.transactions.filter((t) => t.id !== id),
+              transactions: updatedTransactions,
               wallets: updatedWallets,
               deletedTxIds: { ...state.deletedTxIds, [id]: now },
             };
@@ -392,6 +355,7 @@ export const useFinanceStore = create<FinanceState>()(
           const newWallet: Wallet = {
             ...walletData,
             id,
+            initialBalance: walletData.balance || 0,
             createdAt: now,
             updatedAt: now,
           };
@@ -407,11 +371,30 @@ export const useFinanceStore = create<FinanceState>()(
 
         updateWallet: (id, updates) => {
           const now = new Date().toISOString();
-          set((state) => ({
-            wallets: state.wallets.map((w) =>
-              w.id === id ? { ...w, ...updates, updatedAt: now } : w
-            ),
-          }));
+          set((state) => {
+            const updatedWallets = state.wallets.map((w) => {
+              if (w.id !== id) return w;
+              
+              let newInitial = w.initialBalance !== undefined ? w.initialBalance : w.balance;
+              if (updates.balance !== undefined) {
+                // Điều chỉnh initialBalance để balance cuối cùng bằng đúng con số người dùng chỉ định
+                const currentDelta = w.balance - (w.initialBalance !== undefined ? w.initialBalance : 0);
+                newInitial = updates.balance - currentDelta;
+              }
+
+              return {
+                ...w,
+                ...updates,
+                initialBalance: newInitial,
+                updatedAt: now,
+              };
+            });
+
+            return {
+              wallets: recalculateWalletBalances(updatedWallets, state.transactions),
+            };
+          });
+
           broadcastChange();
           get().pushToCloud();
         },
@@ -462,10 +445,10 @@ export const useFinanceStore = create<FinanceState>()(
           const zeroCleanWallets = DEFAULT_CLEAN_WALLETS.map((w) => ({
             ...w,
             balance: 0,
+            initialBalance: 0,
             updatedAt: now,
           }));
 
-          // Đánh dấu tất cả giao dịch hiện tại đã bị xoá
           const currentTxs = get().transactions;
           const newDeletedTxs: Record<string, string> = { ...get().deletedTxIds };
           currentTxs.forEach((tx) => {
@@ -485,6 +468,7 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         loadSampleDemoData: () => {
+          const now = new Date().toISOString();
           const demoWallets: Wallet[] = [
             {
               id: 'w-mb-chong',
@@ -492,13 +476,14 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.CHECKING,
               owner: Member.HUSBAND,
               balance: 18500000,
+              initialBalance: 18500000,
               currency: 'VND',
               color: '#3b82f6',
               icon: 'Landmark',
               accountNumber: '99998888',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
             {
               id: 'w-bidv-vo',
@@ -506,13 +491,14 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.CHECKING,
               owner: Member.WIFE,
               balance: 14200000,
+              initialBalance: 14200000,
               currency: 'VND',
               color: '#10b981',
               icon: 'Building2',
               accountNumber: '12345678',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
             {
               id: 'w-cc-mb',
@@ -520,6 +506,7 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.CREDIT,
               owner: Member.HUSBAND,
               balance: -4000000,
+              initialBalance: 0,
               creditLimit: 50000000,
               statementDay: 20,
               dueDay: 5,
@@ -529,8 +516,8 @@ export const useFinanceStore = create<FinanceState>()(
               icon: 'CreditCard',
               accountNumber: '6868',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
             {
               id: 'w-cc-bidv',
@@ -538,6 +525,7 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.CREDIT,
               owner: Member.WIFE,
               balance: -1450000,
+              initialBalance: 0,
               creditLimit: 30000000,
               statementDay: 25,
               dueDay: 10,
@@ -547,8 +535,8 @@ export const useFinanceStore = create<FinanceState>()(
               icon: 'CreditCard',
               accountNumber: '8989',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
             {
               id: 'w-sp-chong',
@@ -556,6 +544,7 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.CREDIT,
               owner: Member.HUSBAND,
               balance: -650000,
+              initialBalance: 0,
               creditLimit: 10000000,
               statementDay: 24,
               dueDay: 10,
@@ -565,8 +554,8 @@ export const useFinanceStore = create<FinanceState>()(
               icon: 'ShoppingBag',
               accountNumber: 'SP-CHONG',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
             {
               id: 'w-sp-vo',
@@ -574,6 +563,7 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.CREDIT,
               owner: Member.WIFE,
               balance: -420000,
+              initialBalance: 0,
               creditLimit: 10000000,
               statementDay: 24,
               dueDay: 10,
@@ -583,8 +573,8 @@ export const useFinanceStore = create<FinanceState>()(
               icon: 'ShoppingBag',
               accountNumber: 'SP-VO',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
             {
               id: 'w-cash',
@@ -592,12 +582,13 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.CASH,
               owner: Member.FAMILY,
               balance: 3200000,
+              initialBalance: 3200000,
               currency: 'VND',
               color: '#f59e0b',
               icon: 'Banknote',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
             {
               id: 'w-saving',
@@ -605,12 +596,13 @@ export const useFinanceStore = create<FinanceState>()(
               type: WalletType.SAVINGS,
               owner: Member.FAMILY,
               balance: 85000000,
+              initialBalance: 85000000,
               currency: 'VND',
               color: '#14b8a6',
               icon: 'PiggyBank',
               isArchived: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: now,
+              updatedAt: now,
             },
           ];
 
@@ -626,8 +618,9 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         resetToSeedData: () => {
+          const now = new Date().toISOString();
           set({
-            wallets: DEFAULT_CLEAN_WALLETS,
+            wallets: DEFAULT_CLEAN_WALLETS.map((w) => ({ ...w, initialBalance: 0, balance: 0, updatedAt: now })),
             transactions: [],
             categories: DEFAULT_CATEGORIES,
             deletedTxIds: {},
@@ -650,7 +643,7 @@ export const useFinanceStore = create<FinanceState>()(
               deletedTxIds: state.deletedTxIds,
               deletedWalletIds: state.deletedWalletIds,
               exportedAt: new Date().toISOString(),
-              version: '1.2.0',
+              version: '1.3.0',
             },
             null,
             2
@@ -662,7 +655,7 @@ export const useFinanceStore = create<FinanceState>()(
             const data = JSON.parse(jsonString);
             if (Array.isArray(data.wallets) && Array.isArray(data.transactions)) {
               set({
-                wallets: data.wallets,
+                wallets: recalculateWalletBalances(data.wallets, data.transactions),
                 transactions: data.transactions,
                 categories: data.categories || DEFAULT_CATEGORIES,
                 deletedTxIds: data.deletedTxIds || {},
@@ -759,7 +752,7 @@ export const useFinanceStore = create<FinanceState>()(
       };
     },
     {
-      name: 'familyfin-storage-v4',
+      name: 'familyfin-storage-v5',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         wallets: state.wallets,

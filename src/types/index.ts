@@ -23,6 +23,7 @@ export interface Wallet {
   type: WalletType;
   owner: Member;
   balance: number;             // Số dư hiện tại (Với thẻ tín dụng là số âm hoặc 0)
+  initialBalance?: number;      // Số dư ban đầu (Dùng để tính toán đồng bộ nhất quán 100%)
   currency: string;            // Default: 'VND'
   color: string;
   icon: string;

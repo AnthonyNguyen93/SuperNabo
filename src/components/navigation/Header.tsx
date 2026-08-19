@@ -39,13 +39,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
           <div className="flex items-center justify-between h-16">
             {/* Logo & Couple Tag */}
             <div className="flex items-center space-x-2.5">
-              <div className="w-10 h-10 rounded-full overflow-hidden shadow-md shadow-amber-500/10 ring-2 ring-amber-400/40 shrink-0 bg-transparent flex items-center justify-center">
-                <img src="/logo.png" alt="FamilyFin Logo" className="w-full h-full object-cover rounded-full" />
+              <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-md shadow-amber-500/20 ring-2 ring-amber-400/50 shrink-0 bg-amber-100 dark:bg-amber-950/40 flex items-center justify-center">
+                <img src="/logo.png" alt="Thóc Cốm Logo" className="w-full h-full object-cover" />
               </div>
               <div>
                 <div className="flex items-center space-x-1.5">
-                  <span className="font-extrabold text-lg tracking-tight bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">
-                    FamilyFin
+                  <span className="font-extrabold text-lg tracking-tight bg-gradient-to-r from-amber-500 via-pink-500 to-rose-500 bg-clip-text text-transparent">
+                    Thóc Cốm
                   </span>
                   {/* Cloud Sync Status Badge */}
                   <button
@@ -66,7 +66,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
                   </button>
                 </div>
                 <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  Quản lý Tài chính Gia đình
+                  Tài chính Gia đình 🐷
                 </p>
               </div>
             </div>

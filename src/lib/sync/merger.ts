@@ -1,4 +1,4 @@
-import { Category, Transaction, Wallet } from '@/types';
+import { Category, Transaction, TransactionType, Wallet } from '@/types';
 
 export interface SyncPayload {
   wallets: Wallet[];
@@ -8,6 +8,49 @@ export interface SyncPayload {
   deletedWalletIds?: Record<string, string>;
   lastUpdated?: string;
   updatedBy?: string;
+}
+
+/**
+ * Tính toán số dư chuẩn xác cho từng ví dựa trên initialBalance + tất cả giao dịch thực tế
+ */
+export function recalculateWalletBalances(
+  wallets: Wallet[] = [],
+  transactions: Transaction[] = []
+): Wallet[] {
+  // Tính tổng dòng tiền cho từng ví từ danh sách giao dịch
+  const deltas: Record<string, number> = {};
+
+  for (const tx of transactions) {
+    if (!tx || !tx.amount) continue;
+
+    // Ví nguồn
+    if (tx.walletId) {
+      if (deltas[tx.walletId] === undefined) deltas[tx.walletId] = 0;
+      if (tx.type === TransactionType.EXPENSE) {
+        deltas[tx.walletId] -= tx.amount;
+      } else if (tx.type === TransactionType.INCOME) {
+        deltas[tx.walletId] += tx.amount;
+      } else if (tx.type === TransactionType.TRANSFER) {
+        deltas[tx.walletId] -= tx.amount;
+      }
+    }
+
+    // Ví nhận tiền chuyển đến (TRANSFER)
+    if (tx.type === TransactionType.TRANSFER && tx.toWalletId) {
+      if (deltas[tx.toWalletId] === undefined) deltas[tx.toWalletId] = 0;
+      deltas[tx.toWalletId] += tx.amount;
+    }
+  }
+
+  return wallets.map((w) => {
+    const netDelta = deltas[w.id] || 0;
+    const baseInitial = w.initialBalance !== undefined ? w.initialBalance : (w.balance - netDelta);
+    return {
+      ...w,
+      initialBalance: baseInitial,
+      balance: baseInitial + netDelta,
+    };
+  });
 }
 
 /**
@@ -67,7 +110,7 @@ export function mergeTransactions(
 /**
  * Hợp nhất 2 danh sách ví
  * - Ghép tất cả các ví từ 2 bên theo ID
- * - Nếu trùng ID: lấy ví có updatedAt mới hơn
+ * - Nếu trùng ID: lấy thuộc tính ví có updatedAt mới hơn
  */
 export function mergeWallets(
   localWallets: Wallet[] = [],
@@ -93,7 +136,10 @@ export function mergeWallets(
       const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
       const remoteTime = new Date(w.updatedAt || w.createdAt || 0).getTime();
       if (remoteTime >= existingTime) {
-        walletMap.set(w.id, w);
+        walletMap.set(w.id, {
+          ...w,
+          initialBalance: w.initialBalance !== undefined ? w.initialBalance : existing.initialBalance,
+        });
       }
     }
   }
@@ -126,7 +172,7 @@ export function mergeCategories(
 }
 
 /**
- * Hợp nhất toàn bộ State tài chính
+ * Hợp nhất toàn bộ State tài chính (Conflict-Free Smart Merge)
  */
 export function mergeFullState(
   local: Partial<SyncPayload>,
@@ -148,11 +194,14 @@ export function mergeFullState(
     combinedDeletedTxs
   );
 
-  const mergedWalletsList = mergeWallets(
+  const rawMergedWallets = mergeWallets(
     local.wallets || [],
     remote.wallets || [],
     combinedDeletedWallets
   );
+
+  // Tự động tính toán lại số dư ví chính xác 100% dựa trên toàn bộ giao dịch đã hợp nhất
+  const finalWallets = recalculateWalletBalances(rawMergedWallets, mergedTxs);
 
   const mergedCats = mergeCategories(
     local.categories || [],
@@ -160,13 +209,12 @@ export function mergeFullState(
   );
 
   const now = new Date().toISOString();
-  const lastUpdated =
-    new Date(local.lastUpdated || 0).getTime() > new Date(remote.lastUpdated || 0).getTime()
-      ? local.lastUpdated || now
-      : remote.lastUpdated || now;
+  const localTime = new Date(local.lastUpdated || 0).getTime();
+  const remoteTime = new Date(remote.lastUpdated || 0).getTime();
+  const lastUpdated = localTime > remoteTime ? local.lastUpdated || now : remote.lastUpdated || now;
 
   return {
-    wallets: mergedWalletsList,
+    wallets: finalWallets,
     transactions: mergedTxs,
     categories: mergedCats,
     deletedTxIds: combinedDeletedTxs,

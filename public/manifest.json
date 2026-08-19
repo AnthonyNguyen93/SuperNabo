@@ -1,7 +1,7 @@
 {
-  "name": "FamilyFin - Tài Chính Gia Đình & Thẻ Tín Dụng",
-  "short_name": "FamilyFin",
-  "description": "Hệ thống Quản lý Tài chính Gia đình & Thẻ Tín Dụng cho 2 vợ chồng",
+  "name": "Thóc Cốm - Tài Chính Gia Đình & Thẻ Tín Dụng",
+  "short_name": "Thóc Cốm",
+  "description": "Hệ thống Quản lý Tài chính Gia đình & Thẻ Tín Dụng cho 2 vợ chồng Thóc Cốm",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090d16",

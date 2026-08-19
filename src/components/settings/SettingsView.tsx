@@ -505,7 +505,7 @@ export const SettingsView: React.FC = () => {
 
       {/* App Version Info */}
       <div className="text-center text-[11px] text-slate-400 py-4">
-        <p className="font-semibold">FamilyFin PWA v1.0.0 • Cloud Sync Enabled</p>
+        <p className="font-semibold text-amber-500/90">Thóc Cốm PWA v1.2.0 • Real-Time Cloud Sync 🐷</p>
         <p>Hệ thống Quản lý Tài chính Gia đình & Thẻ Tín Dụng cho 2 vợ chồng</p>
       </div>
     </div>

@@ -38,17 +38,28 @@ export default function Home() {
     // Kéo dữ liệu mới nhất ngay khi mở app
     fetchFromCloud(true);
 
-    // Chu kỳ đồng bộ siêu tốc khi ứng dụng đang mở (2.5 giây/lần)
-    let syncInterval: NodeJS.Timeout | null = setInterval(() => {
-      if (document.visibilityState === 'visible') {
+    // Chu kỳ đồng bộ siêu tốc khi ứng dụng đang mở (3 giây/lần)
+    const syncInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         fetchFromCloud(false);
       }
-    }, 2500);
+    }, 3000);
 
-    // Tự động kéo dữ liệu tức thì khi người dùng quay lại Safari hoặc PWA
+    // Tự động kéo dữ liệu tức thì khi người dùng quay lại Safari hoặc PWA icon
+    let lastUserSyncTime = Date.now();
     const handleReactivate = () => {
-      if (document.visibilityState === 'visible') {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         fetchFromCloud(true);
+        lastUserSyncTime = Date.now();
+      }
+    };
+
+    // Khi người dùng tương tác sau một khoảng thời gian nghỉ (> 6s)
+    const handleUserInteraction = () => {
+      const now = Date.now();
+      if (now - lastUserSyncTime > 6000) {
+        lastUserSyncTime = now;
+        fetchFromCloud(false);
       }
     };
 
@@ -56,13 +67,15 @@ export default function Home() {
     window.addEventListener('focus', handleReactivate);
     window.addEventListener('pageshow', handleReactivate);
     window.addEventListener('online', handleReactivate);
+    window.addEventListener('pointerdown', handleUserInteraction, { passive: true });
 
     return () => {
-      if (syncInterval) clearInterval(syncInterval);
+      clearInterval(syncInterval);
       document.removeEventListener('visibilitychange', handleReactivate);
       window.removeEventListener('focus', handleReactivate);
       window.removeEventListener('pageshow', handleReactivate);
       window.removeEventListener('online', handleReactivate);
+      window.removeEventListener('pointerdown', handleUserInteraction);
     };
   }, [fetchFromCloud]);
 
@@ -99,10 +112,10 @@ export default function Home() {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="flex flex-col items-center space-y-3">
-          <div className="w-14 h-14 rounded-full overflow-hidden shadow-lg shadow-amber-500/20 ring-2 ring-amber-400/40 animate-pulse bg-transparent">
-            <img src="/logo.png" alt="FamilyFin Logo" className="w-full h-full object-cover rounded-full" />
+          <div className="w-16 h-16 rounded-3xl overflow-hidden shadow-xl shadow-amber-500/20 ring-2 ring-amber-400/40 animate-pulse bg-amber-400/10 flex items-center justify-center">
+            <img src="/logo.png" alt="Thóc Cốm Logo" className="w-full h-full object-cover" />
           </div>
-          <span className="text-xs font-semibold text-slate-400">Đang khởi tạo FamilyFin...</span>
+          <span className="text-xs font-semibold text-slate-400">Đang khởi tạo Thóc Cốm...</span>
         </div>
       </div>
     );
