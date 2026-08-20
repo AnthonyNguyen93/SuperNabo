@@ -24,33 +24,39 @@ export function recalculateWalletBalances(
 
   for (const tx of transactions) {
     if (!tx || !tx.amount) continue;
+    const amountNum = typeof tx.amount === 'number' ? tx.amount : parseFloat(tx.amount) || 0;
+    if (amountNum <= 0) continue;
 
     // Ví nguồn
     if (tx.walletId) {
       if (deltas[tx.walletId] === undefined) deltas[tx.walletId] = 0;
       if (tx.type === TransactionType.EXPENSE) {
-        deltas[tx.walletId] -= tx.amount;
+        deltas[tx.walletId] -= amountNum;
       } else if (tx.type === TransactionType.INCOME) {
-        deltas[tx.walletId] += tx.amount;
+        deltas[tx.walletId] += amountNum;
       } else if (tx.type === TransactionType.TRANSFER) {
-        deltas[tx.walletId] -= tx.amount;
+        deltas[tx.walletId] -= amountNum;
       }
     }
 
     // Ví nhận tiền chuyển đến (TRANSFER)
     if (tx.type === TransactionType.TRANSFER && tx.toWalletId) {
       if (deltas[tx.toWalletId] === undefined) deltas[tx.toWalletId] = 0;
-      deltas[tx.toWalletId] += tx.amount;
+      deltas[tx.toWalletId] += amountNum;
     }
   }
 
   return wallets.map((w) => {
     const netDelta = deltas[w.id] || 0;
-    const baseInitial = w.initialBalance !== undefined ? w.initialBalance : (w.balance - netDelta);
+    const cleanInitial =
+      typeof w.initialBalance === 'number'
+        ? w.initialBalance
+        : parseFloat(w.initialBalance as any) || 0;
+
     return {
       ...w,
-      initialBalance: baseInitial,
-      balance: baseInitial + netDelta,
+      initialBalance: cleanInitial,
+      balance: cleanInitial + netDelta,
     };
   });
 }

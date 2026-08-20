@@ -45,17 +45,18 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   onPayCreditCard,
   onEditTransaction,
 }) => {
-  const { transactions, categories, members, deleteTransaction, selectedMonth, selectedYear } = useFinanceStore();
+  const { wallets, transactions, categories, members, deleteTransaction, selectedMonth, selectedYear } = useFinanceStore();
   const [filterPeriod, setFilterPeriod] = useState<'MONTH' | 'ALL'>('MONTH');
 
   if (!isOpen || !wallet) return null;
 
-  const isCredit = wallet.type === WalletType.CREDIT;
-  const cycle = isCredit ? calculateCreditCardCycle(wallet) : null;
+  const activeWallet = wallets.find((w) => w.id === wallet.id) || wallet;
+  const isCredit = activeWallet.type === WalletType.CREDIT;
+  const cycle = isCredit ? calculateCreditCardCycle(activeWallet) : null;
 
   // Lọc các giao dịch liên quan đến ví này
   const walletTransactions = transactions.filter((tx) => {
-    const isRelated = tx.walletId === wallet.id || tx.toWalletId === wallet.id;
+    const isRelated = tx.walletId === activeWallet.id || tx.toWalletId === activeWallet.id;
     if (!isRelated) return false;
 
     if (filterPeriod === 'MONTH') {
@@ -74,19 +75,19 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   let totalReceived = 0;
 
   walletTransactions.forEach((tx) => {
-    if (tx.walletId === wallet.id) {
+    if (tx.walletId === activeWallet.id) {
       if (tx.type === TransactionType.EXPENSE || tx.type === TransactionType.TRANSFER) {
         totalSpent += tx.amount;
       } else if (tx.type === TransactionType.INCOME) {
         totalReceived += tx.amount;
       }
-    } else if (tx.toWalletId === wallet.id && tx.type === TransactionType.TRANSFER) {
+    } else if (tx.toWalletId === activeWallet.id && tx.type === TransactionType.TRANSFER) {
       totalReceived += tx.amount;
     }
   });
 
   const getWalletIcon = () => {
-    switch (wallet.type) {
+    switch (activeWallet.type) {
       case WalletType.CREDIT:
         return <CreditCard className="w-5 h-5" />;
       case WalletType.CHECKING:
@@ -107,7 +108,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
         <div
           className="p-5 sm:p-6 text-white relative overflow-hidden shrink-0"
           style={{
-            backgroundColor: wallet.color || (isCredit ? '#1e3a8a' : '#2563eb'),
+            backgroundColor: activeWallet.color || (isCredit ? '#1e3a8a' : '#2563eb'),
           }}
         >
           {/* Close button */}
@@ -125,24 +126,24 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2 flex-wrap">
-                <h3 className="text-lg font-extrabold tracking-tight">{wallet.name}</h3>
+                <h3 className="text-lg font-extrabold tracking-tight">{activeWallet.name}</h3>
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-white/20 text-white backdrop-blur-sm">
-                  {getMemberLabel(wallet.owner, members).name}
+                  {getMemberLabel(activeWallet.owner, members).name}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-white/80 font-mono mt-0.5">
                 {isCredit
-                  ? wallet.accountNumber
-                    ? `Thẻ: •••• •••• •••• ${wallet.accountNumber}`
+                  ? activeWallet.accountNumber
+                    ? `Thẻ: •••• •••• •••• ${activeWallet.accountNumber}`
                     : 'Thẻ Tín Dụng'
-                  : wallet.type === WalletType.CHECKING
-                  ? wallet.accountNumber
-                    ? `STK: •••• ${wallet.accountNumber}`
+                  : activeWallet.type === WalletType.CHECKING
+                  ? activeWallet.accountNumber
+                    ? `STK: •••• ${activeWallet.accountNumber}`
                     : 'Tài khoản ngân hàng'
-                  : wallet.type === WalletType.CASH
+                  : activeWallet.type === WalletType.CASH
                   ? 'Ví tiền mặt chi tiêu'
                   : 'Quỹ tiết kiệm gia đình'}
-                {wallet.cardHolder ? ` • ${wallet.cardHolder}` : ''}
+                {activeWallet.cardHolder ? ` • ${activeWallet.cardHolder}` : ''}
               </p>
             </div>
           </div>
@@ -153,14 +154,14 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               <span className="text-xs text-white/80 font-medium block">
                 {isCredit
                   ? 'Dư nợ hiện tại cần trả:'
-                  : wallet.type === WalletType.CASH
+                  : activeWallet.type === WalletType.CASH
                   ? 'Tiền mặt hiện có:'
-                  : wallet.type === WalletType.SAVINGS
+                  : activeWallet.type === WalletType.SAVINGS
                   ? 'Tổng tiền tích lũy:'
                   : 'Số dư khả dụng:'}
               </span>
               <span className="text-2xl sm:text-3xl font-black tracking-tight mt-0.5 block">
-                {isCredit && cycle ? formatVND(cycle.currentDebt) : formatVND(wallet.balance)}
+                {isCredit && cycle ? formatVND(cycle.currentDebt) : formatVND(activeWallet.balance)}
               </span>
             </div>
 
