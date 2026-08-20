@@ -153,7 +153,6 @@ export default function Home() {
             {/* Thẻ chỉ số tổng quan (Bấm vào nhảy sang tab Báo cáo) */}
             <SummaryCards
               onNavigateTab={(tab) => setActiveTab(tab)}
-              onOpenWithdrawModal={() => setIsWithdrawModalOpen(true)}
             />
 
             {/* Lịch sử giao dịch gần đây & Lịch dòng tiền */}

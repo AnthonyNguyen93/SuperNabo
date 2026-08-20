@@ -97,16 +97,16 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
       {/* 1. Header & View Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center space-x-2.5">
-          <h3 className="text-lg font-black text-slate-900 dark:text-white">
+          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
             Lịch Sử Giao Dịch
           </h3>
-          <span className="text-xs font-black px-2.5 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
             {filteredTransactions.length} GD
           </span>
           {selectedDay !== null && (
             <button
               onClick={() => setSelectedDay(null)}
-              className="min-h-[32px] text-xs font-black px-3 py-1 rounded-lg bg-indigo-100 text-indigo-700 hover:bg-indigo-200 flex items-center space-x-1 cursor-pointer"
+              className="min-h-[30px] text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-indigo-100 text-indigo-700 hover:bg-indigo-200 flex items-center space-x-1 cursor-pointer"
             >
               <span>Ngày {selectedDay} ✕</span>
             </button>
@@ -118,7 +118,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           <button
             type="button"
             onClick={() => { setViewMode('LIST'); setSelectedDay(null); }}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black flex items-center space-x-1.5 transition-all cursor-pointer ${
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
               viewMode === 'LIST'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -130,7 +130,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           <button
             type="button"
             onClick={() => setViewMode('CALENDAR')}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black flex items-center space-x-1.5 transition-all cursor-pointer ${
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
               viewMode === 'CALENDAR'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -379,28 +379,28 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center space-x-2 flex-wrap gap-y-0.5">
-                      <span className="text-sm font-black text-slate-900 dark:text-white truncate">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
                         {isTransfer ? 'Chuyển tiền / Trả nợ' : category?.name || 'Chi tiêu'}
                       </span>
                       {memberInfo && (
-                        <span className="text-[11px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                           {memberInfo.name}
                         </span>
                       )}
                       {tx.isAutoCategorized && (
-                        <span className="text-[10px] font-black px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                           Auto
                         </span>
                       )}
                     </div>
 
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-normal truncate mt-0.5">
                       {isTransfer
                         ? `${fromWallet?.name || 'Ví'} ➔ ${toWallet?.name || 'Ví'}`
                         : tx.note || 'Không có ghi chú'}
                     </p>
 
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 font-normal mt-0.5">
                       {formatDisplayDate(tx.date)} • {fromWallet?.name || 'Ví'}
                     </p>
                   </div>
@@ -410,7 +410,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                 <div className="flex items-center space-x-2 shrink-0">
                   <div className="text-right">
                     <div
-                      className={`text-base sm:text-lg font-black tracking-tight ${
+                      className={`text-base sm:text-lg font-bold tracking-tight ${
                         isExpense
                           ? 'text-rose-600 dark:text-rose-400'
                           : isIncome
@@ -420,7 +420,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                     >
                       {isExpense ? `-${formatVND(tx.amount)}` : `+${formatVND(tx.amount)}`}
                     </div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    <span className="text-[10px] uppercase font-semibold text-slate-400 block">
                       {isExpense ? 'CHI TIÊU' : isIncome ? 'THU NHẬP' : 'CHUYỂN KHOẢN'}
                     </span>
                   </div>

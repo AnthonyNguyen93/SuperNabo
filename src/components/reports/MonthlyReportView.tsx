@@ -21,6 +21,7 @@ import {
 import { parseISO, getMonth, getYear } from 'date-fns';
 import { TrendingUp, TrendingDown, PiggyBank, CreditCard, Users, PieChart as PieIcon, Target, AlertTriangle, CheckCircle, Edit3, X, Trash2 } from 'lucide-react';
 import { Transaction } from '@/types';
+import { CashflowTrendChart } from '@/components/dashboard/CashflowTrendChart';
 
 const COLORS = [
   '#f97316', // orange
@@ -353,9 +354,12 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
         )}
       </div>
 
-      {/* 4. Biểu đồ cột so sánh Thu - Chi - Tiết Kiệm (Bar Chart) */}
-      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        <h3 className="text-base font-extrabold text-slate-900 dark:text-white mb-1">
+      {/* 4. Biểu đồ sóng dòng tiền tích lũy 6 tháng */}
+      <CashflowTrendChart isClickable={false} />
+
+      {/* 5. Biểu đồ cột so sánh Thu - Chi - Tiết Kiệm (Bar Chart) */}
+      <div className="flat-card rounded-2xl p-5 sm:p-6 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
+        <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
           Xu Hướng Tài Chính Các Tháng Gần Đây
         </h3>
         <p className="text-xs text-slate-500 mb-4">

@@ -22,8 +22,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => onTabChange('dashboard')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 transition-all cursor-pointer ${
               activeTab === 'dashboard'
-                ? 'text-indigo-600 dark:text-indigo-400 font-black'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-bold'
+                ? 'text-indigo-600 dark:text-indigo-400 font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-medium'
             }`}
           >
             <LayoutDashboard className={`w-5 h-5 ${activeTab === 'dashboard' ? 'stroke-[2.5]' : ''}`} />
@@ -36,8 +36,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => onTabChange('wallets')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 transition-all cursor-pointer ${
               activeTab === 'wallets'
-                ? 'text-indigo-600 dark:text-indigo-400 font-black'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-bold'
+                ? 'text-indigo-600 dark:text-indigo-400 font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-medium'
             }`}
           >
             <WalletCards className={`w-5 h-5 ${activeTab === 'wallets' ? 'stroke-[2.5]' : ''}`} />
@@ -52,7 +52,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
               className="w-13 h-13 sm:w-14 sm:h-14 min-w-[50px] min-h-[50px] rounded-full bg-indigo-600 hover:bg-indigo-700 flex items-center justify-center text-white shadow-lg hover:scale-105 active:scale-95 transition-all ring-4 ring-white dark:ring-slate-900 cursor-pointer"
               title="Thêm giao dịch mới"
             >
-              <Plus className="w-7 h-7 stroke-[3]" />
+              <Plus className="w-7 h-7 stroke-[2.5]" />
             </button>
           </div>
 
@@ -62,8 +62,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => onTabChange('reports')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 transition-all cursor-pointer ${
               activeTab === 'reports'
-                ? 'text-indigo-600 dark:text-indigo-400 font-black'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-bold'
+                ? 'text-indigo-600 dark:text-indigo-400 font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-medium'
             }`}
           >
             <PieChart className={`w-5 h-5 ${activeTab === 'reports' ? 'stroke-[2.5]' : ''}`} />
@@ -76,8 +76,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => onTabChange('settings')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 transition-all cursor-pointer ${
               activeTab === 'settings'
-                ? 'text-indigo-600 dark:text-indigo-400 font-black'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-bold'
+                ? 'text-indigo-600 dark:text-indigo-400 font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 font-medium'
             }`}
           >
             <Settings className={`w-5 h-5 ${activeTab === 'settings' ? 'stroke-[2.5]' : ''}`} />
