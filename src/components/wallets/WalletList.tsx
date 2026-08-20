@@ -327,13 +327,20 @@ export const WalletList: React.FC<WalletListProps> = ({
                   <div className="w-6 h-4 border border-amber-600/40 rounded-sm" />
                 </div>
 
-                {/* Card Name & Account Number */}
-                <div>
-                  <h4 className="text-lg font-bold tracking-tight">{wallet.name}</h4>
-                  <p className="text-xs sm:text-sm font-mono tracking-widest opacity-85 mt-0.5">
+                {/* Card Name, Cardholder & Account Number */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-lg font-black tracking-tight">{wallet.name}</h4>
+                    {wallet.cardHolder && (
+                      <span className="text-[11px] font-mono uppercase font-black px-2.5 py-0.5 rounded-lg bg-white/20 backdrop-blur-md tracking-wider border border-white/20 shadow-2xs">
+                        {wallet.cardHolder}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs sm:text-sm font-mono tracking-widest opacity-90 font-bold">
                     {wallet.accountNumber
                       ? isChecking
-                        ? `STK: ${wallet.accountNumber}`
+                        ? `STK: •••• ${wallet.accountNumber}`
                         : `Thẻ: •••• •••• •••• ${wallet.accountNumber}`
                       : 'Chưa có số tài khoản / thẻ'}
                   </p>

@@ -65,11 +65,6 @@ export const SettingsView: React.FC = () => {
   const [copiedCurl, setCopiedCurl] = useState(false);
   const [syncCodeInput, setSyncCodeInput] = useState(familySyncCode);
 
-  const [testPayload, setTestPayload] = useState(
-    `Thong bao: The MB *6868 vua thanh toan so tien 350,000 VND tai HIGHLANDS COFFEE luc ${format(new Date(), 'dd/MM/yyyy HH:mm')}`
-  );
-  const [webhookTestStatus, setWebhookTestStatus] = useState<string | null>(null);
-
   // Form thêm danh mục
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
@@ -137,9 +132,9 @@ function autoSyncBankEmailsToNabo() {
     label = GmailApp.createLabel(NABO_CONFIG.LABEL_NAME);
   }
 
-  // Quét các email ngân hàng và Shopee mới chưa đọc
-  const searchQuery = 'is:unread -label:' + NABO_CONFIG.LABEL_NAME + ' (' +
-    'from:(mbbank OR bidv OR vpbank OR shopee) OR ' +
+  // Quét các email ngân hàng mới chưa đọc trong 2 ngày gần nhất (tránh quét lại email cũ)
+  const searchQuery = 'is:unread -label:' + NABO_CONFIG.LABEL_NAME + ' newer_than:2d (' +
+    'from:(mbbank OR bidv OR vpbank OR shopee OR "mbbank.com.vn" OR "bidv.com.vn" OR "vpbank.com.vn") OR ' +
     'subject:(SPayLater OR "biến động số dư" OR "giao dịch" OR "sao kê" OR "thanh toán thành công" OR "phát sinh giao dịch")' +
   ')';
 
@@ -195,54 +190,6 @@ function autoSyncBankEmailsToNabo() {
     setTimeout(() => setCopiedGasScript(false), 2500);
   };
 
-  const testPresets = [
-    {
-      title: '🏦 MBBank (Chồng)',
-      desc: 'Cà phê Highlands',
-      payload: `MBBank: TK 99998888 GD: -450,000VND ${format(new Date(), 'dd/MM/yyyy HH:mm')}. ND: Highlands Coffee Tran Duy Hung`,
-    },
-    {
-      title: '🏦 BIDV Lương (Vợ)',
-      desc: 'Nhận lương chuyển khoản',
-      payload: `BIDV: TK 12345678 bien dong: +26,000,000 VND ngay ${format(new Date(), 'dd/MM/yyyy')}. ND: Tap doan Giao Duc chuyen luong Thang 8`,
-    },
-    {
-      title: '💳 Thẻ TD VPBank (Vợ)',
-      desc: 'Quẹt thẻ Uniqlo',
-      payload: `VPBank: The tin dung *8989 thanh toan 1,450,000 VND tai UNIQLO VINCOM luc 15:40 ${format(new Date(), 'dd/MM/yyyy')}`,
-    },
-    {
-      title: '🛍️ Shopee Paylater',
-      desc: 'Nồi chiên không dầu',
-      payload: `[Shopee] Đơn hàng #240820SPAY đã thanh toán thành công 480.000 đ bằng hình thức SPayLater. Sản phẩm: Nồi chiên không dầu Lock&Lock`,
-    },
-  ];
-
-  const handleRunPresetTest = async (presetPayload: string) => {
-    setTestPayload(presetPayload);
-    setWebhookTestStatus('Đang gửi test tới Webhook...');
-    try {
-      const res = await fetch(`/api/v1/webhook/ingest?familyCode=${encodeURIComponent(familySyncCode)}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': webhookApiKey,
-        },
-        body: JSON.stringify({ rawMessage: presetPayload, apiKey: webhookApiKey, familyCode: familySyncCode }),
-      });
-
-      const json = await res.json();
-      if (res.ok && json.success) {
-        setWebhookTestStatus(`✅ Đã bóc tách thành công! ${json.data?.transaction?.note || 'Giao dịch'} (${json.data?.transaction?.amount?.toLocaleString('vi-VN')} đ)`);
-        await fetchFromCloud(true);
-      } else {
-        setWebhookTestStatus(`❌ Thất bại: ${json.error || 'Lỗi xử lý'}`);
-      }
-    } catch (e: any) {
-      setWebhookTestStatus(`❌ Lỗi kết nối: ${e.message}`);
-    }
-  };
-
   const handleCopyKey = () => {
     navigator.clipboard.writeText(webhookApiKey);
     setCopiedKey(true);
@@ -289,28 +236,6 @@ function autoSyncBankEmailsToNabo() {
     reader.readAsText(file);
   };
 
-  const handleTestWebhook = async () => {
-    setWebhookTestStatus('Đang gửi test webhook...');
-    try {
-      const res = await fetch(`/api/v1/webhook/ingest?familyCode=${encodeURIComponent(familySyncCode)}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': webhookApiKey,
-        },
-        body: JSON.stringify({ rawMessage: testPayload, apiKey: webhookApiKey, familyCode: familySyncCode }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setWebhookTestStatus(`✅ Thành công! Đã bóc tách: ${data.data?.transaction?.note || 'Giao dịch'} (${data.data?.transaction?.amount?.toLocaleString('vi-VN')} đ)`);
-        await fetchFromCloud(true);
-      } else {
-        setWebhookTestStatus(`❌ Thất bại: ${data.error || 'Lỗi xử lý'}`);
-      }
-    } catch (e: any) {
-      setWebhookTestStatus(`❌ Lỗi kết nối: ${e.message}`);
-    }
-  };
 
   const handleAddCategory = (e: React.FormEvent) => {
     e.preventDefault();
@@ -583,69 +508,7 @@ function autoSyncBankEmailsToNabo() {
               </div>
             </div>
 
-            {/* PHẦN 2: THỬ NGHIỆM BÓC TÁCH EMAIL / WEBHOOK TRỰC TIẾP (1 CHẠM) */}
-            <div className="p-4 sm:p-5 rounded-3xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <span>⚡ Thử Nghiệm Bóc Tách Email / Webhook (1 Chạm)</span>
-                  </h4>
-                  <p className="text-xs text-slate-500">
-                    Bấm vào các nút dưới đây để mô phỏng nhận mail từ MBBank, BIDV, VPBank và Shopee Paylater
-                  </p>
-                </div>
-              </div>
-
-              {/* 4 Nút Preset Thử Nghiệm Nhanh */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
-                {testPresets.map((preset, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    onClick={() => handleRunPresetTest(preset.payload)}
-                    className="min-h-[56px] p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:border-indigo-500 dark:hover:border-indigo-500 hover:shadow-md transition-all text-left flex flex-col justify-between cursor-pointer active:scale-95 group"
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                        {preset.title}
-                      </span>
-                      <Play className="w-3 h-3 text-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </div>
-                    <span className="text-[10px] text-slate-500 mt-1">{preset.desc}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Custom Input & Test Result */}
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={testPayload}
-                    onChange={(e) => setTestPayload(e.target.value)}
-                    placeholder="Nhập nội dung tin nhắn hoặc email cần bóc tách..."
-                    className="flex-1 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleTestWebhook}
-                    className="min-h-[44px] px-4 sm:px-5 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-500/20 active:scale-95 transition-all flex items-center space-x-1.5 shrink-0 cursor-pointer"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>Gửi Test</span>
-                  </button>
-                </div>
-
-                {webhookTestStatus && (
-                  <div className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 flex items-center space-x-2 animate-fade-in">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>{webhookTestStatus}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* PHẦN 3: CÁC THÔNG SỐ KẾT NỐI (API KEY & CURL) */}
+            {/* PHẦN 2: THÔNG SỐ KẾT NỐI API & TỰ ĐỘNG HÓA */}
             <div className="space-y-3">
               {/* API Key Box */}
               <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between">

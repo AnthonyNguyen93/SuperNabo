@@ -36,11 +36,28 @@ export class BankParserEngine {
     const upperText = text.toUpperCase();
 
     let bank: 'MB' | 'BIDV' | 'VPBANK' | 'SHOPEE' | 'UNKNOWN' = 'UNKNOWN';
-    if (upperText.includes('MBBANK') || upperText.includes('MB:') || upperText.includes('THE MB') || upperText.includes('THE *6868') || upperText.includes('TK 99998888')) {
+    if (
+      upperText.includes('MBBANK') ||
+      upperText.includes('MB:') ||
+      upperText.includes('THE MB') ||
+      upperText.includes('2831') ||
+      upperText.includes('2668') ||
+      upperText.includes('TK 99998888')
+    ) {
       bank = 'MB';
-    } else if (upperText.includes('VPBANK') || upperText.includes('VP BANK') || upperText.includes('VPB') || upperText.includes('THE *8989') || upperText.includes('VP-')) {
+    } else if (
+      upperText.includes('VPBANK') ||
+      upperText.includes('VP BANK') ||
+      upperText.includes('VPB') ||
+      upperText.includes('2450') ||
+      upperText.includes('THE *8989')
+    ) {
       bank = 'VPBANK';
-    } else if (upperText.includes('BIDV') || upperText.includes('TK 12345678')) {
+    } else if (
+      upperText.includes('BIDV') ||
+      upperText.includes('7213') ||
+      upperText.includes('TK 12345678')
+    ) {
       bank = 'BIDV';
     } else if (upperText.includes('SPAYLATER') || upperText.includes('SHOPEE') || upperText.includes('PAYLATER')) {
       bank = 'SHOPEE';
@@ -147,7 +164,7 @@ export class BankParserEngine {
 
     if (!matchedWallet && wallets.length > 0) {
       if (bank === 'MB') {
-        if (upperText.includes('THE') || upperText.includes('CARD') || upperText.includes('6868')) {
+        if (upperText.includes('THE') || upperText.includes('CARD') || upperText.includes('2831')) {
           matchedWallet = wallets.find(w => w.id === 'w-cc-mb') || wallets.find(w => w.type === WalletType.CREDIT && w.owner === Member.HUSBAND);
         } else {
           matchedWallet = wallets.find(w => w.id === 'w-mb-chong') || wallets.find(w => w.type === WalletType.CHECKING && w.owner === Member.HUSBAND);
@@ -157,11 +174,7 @@ export class BankParserEngine {
       } else if (bank === 'VPBANK') {
         matchedWallet = wallets.find(w => w.id === 'w-cc-vpbank') || wallets.find(w => w.type === WalletType.CREDIT && w.owner === Member.WIFE);
       } else if (bank === 'SHOPEE') {
-        if (upperText.includes('VO') || upperText.includes('VỢ')) {
-          matchedWallet = wallets.find(w => w.id === 'w-sp-vo') || wallets.find(w => w.name.toLowerCase().includes('shopee') && w.owner === Member.WIFE);
-        } else {
-          matchedWallet = wallets.find(w => w.id === 'w-sp-chong') || wallets.find(w => w.name.toLowerCase().includes('shopee'));
-        }
+        matchedWallet = wallets.find(w => w.name.toLowerCase().includes('shopee'));
       }
     }
 

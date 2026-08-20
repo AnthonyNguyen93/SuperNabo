@@ -553,7 +553,7 @@ export const useFinanceStore = create<FinanceState>()(
           const demoWallets: Wallet[] = [
             {
               id: 'w-mb-chong',
-              name: 'Tài khoản MB (Chồng)',
+              name: 'Tài khoản MB',
               type: WalletType.CHECKING,
               owner: Member.HUSBAND,
               balance: 18500000,
@@ -561,14 +561,15 @@ export const useFinanceStore = create<FinanceState>()(
               currency: 'VND',
               color: '#3b82f6',
               icon: 'Landmark',
-              accountNumber: '99998888',
+              accountNumber: '2668',
+              cardHolder: 'NGUYỄN THÀNH NAM',
               isArchived: false,
               createdAt: now,
               updatedAt: now,
             },
             {
               id: 'w-bidv-vo',
-              name: 'Tài khoản BIDV (Vợ Yêu)',
+              name: 'Tài khoản BIDV',
               type: WalletType.CHECKING,
               owner: Member.WIFE,
               balance: 14200000,
@@ -576,14 +577,15 @@ export const useFinanceStore = create<FinanceState>()(
               currency: 'VND',
               color: '#10b981',
               icon: 'Building2',
-              accountNumber: '12345678',
+              accountNumber: '7213',
+              cardHolder: 'NGUYỄN NHẬT HÀ',
               isArchived: false,
               createdAt: now,
               updatedAt: now,
             },
             {
               id: 'w-cc-mb',
-              name: 'Thẻ Tín Dụng MB (Chồng)',
+              name: 'Thẻ Tín Dụng MB',
               type: WalletType.CREDIT,
               owner: Member.HUSBAND,
               balance: -4000000,
@@ -595,14 +597,15 @@ export const useFinanceStore = create<FinanceState>()(
               currency: 'VND',
               color: '#6366f1',
               icon: 'CreditCard',
-              accountNumber: '6868',
+              accountNumber: '2831',
+              cardHolder: 'NGUYỄN THÀNH NAM',
               isArchived: false,
               createdAt: now,
               updatedAt: now,
             },
             {
               id: 'w-cc-vpbank',
-              name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
+              name: 'Thẻ Tín Dụng VPBank',
               type: WalletType.CREDIT,
               owner: Member.WIFE,
               balance: -2100000,
@@ -612,47 +615,10 @@ export const useFinanceStore = create<FinanceState>()(
               dueDay: 5,
               gracePeriodDays: 45,
               currency: 'VND',
-              color: '#10b981',
+              color: '#06b6d4',
               icon: 'CreditCard',
-              accountNumber: '8989',
-              isArchived: false,
-              createdAt: now,
-              updatedAt: now,
-            },
-            {
-              id: 'w-sp-chong',
-              name: 'Shopee Paylater (Chồng)',
-              type: WalletType.CREDIT,
-              owner: Member.HUSBAND,
-              balance: -650000,
-              initialBalance: 0,
-              creditLimit: 10000000,
-              statementDay: 24,
-              dueDay: 10,
-              gracePeriodDays: 45,
-              currency: 'VND',
-              color: '#ee4d2d',
-              icon: 'ShoppingBag',
-              accountNumber: 'SP-CHONG',
-              isArchived: false,
-              createdAt: now,
-              updatedAt: now,
-            },
-            {
-              id: 'w-sp-vo',
-              name: 'Shopee Paylater (Vợ Yêu)',
-              type: WalletType.CREDIT,
-              owner: Member.WIFE,
-              balance: -420000,
-              initialBalance: 0,
-              creditLimit: 10000000,
-              statementDay: 24,
-              dueDay: 10,
-              gracePeriodDays: 45,
-              currency: 'VND',
-              color: '#f97316',
-              icon: 'ShoppingBag',
-              accountNumber: 'SP-VO',
+              accountNumber: '2450',
+              cardHolder: 'NGUYỄN NHẬT HÀ',
               isArchived: false,
               createdAt: now,
               updatedAt: now,
@@ -667,6 +633,7 @@ export const useFinanceStore = create<FinanceState>()(
               currency: 'VND',
               color: '#f59e0b',
               icon: 'Banknote',
+              cardHolder: 'Tiền mặt chi tiêu',
               isArchived: false,
               createdAt: now,
               updatedAt: now,
@@ -676,11 +643,12 @@ export const useFinanceStore = create<FinanceState>()(
               name: 'Quỹ Tiết Kiệm Chung',
               type: WalletType.SAVINGS,
               owner: Member.FAMILY,
-              balance: 50000000,
-              initialBalance: 50000000,
+              balance: 150000000,
+              initialBalance: 150000000,
               currency: 'VND',
               color: '#14b8a6',
               icon: 'PiggyBank',
+              cardHolder: 'Tích lũy gia đình',
               isArchived: false,
               createdAt: now,
               updatedAt: now,
@@ -858,37 +826,34 @@ export const useFinanceStore = create<FinanceState>()(
       };
     },
     {
-      name: 'familyfin-storage-v6',
+      name: 'familyfin-storage-v7',
       storage: createJSONStorage(() => localStorage),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         let currentWallets = [...(state.wallets || [])];
 
-        // Chuyển đổi thẻ cũ BIDV sang VPBank nếu có
-        currentWallets = currentWallets.map((w) => {
-          if (w.id === 'w-cc-bidv') {
-            return {
-              ...w,
-              id: 'w-cc-vpbank',
-              name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
-              color: '#10b981',
+        // Bổ sung hoặc cập nhật các ví mặc định
+        for (const defaultW of DEFAULT_CLEAN_WALLETS) {
+          const idx = currentWallets.findIndex((w) => w.id === defaultW.id);
+          if (idx === -1) {
+            currentWallets.push(defaultW);
+          } else {
+            // Cập nhật tên, STK và chủ thẻ theo chuẩn mới nhất
+            currentWallets[idx] = {
+              ...currentWallets[idx],
+              name: defaultW.name,
+              accountNumber: defaultW.accountNumber,
+              cardHolder: defaultW.cardHolder,
+              color: defaultW.color,
             };
           }
-          return w;
-        });
-
-        // Bổ sung các thẻ mặc định nếu thiếu
-        for (const defaultW of DEFAULT_CLEAN_WALLETS) {
-          const exists = currentWallets.some((w) => w.id === defaultW.id);
-          if (!exists) {
-            currentWallets.push(defaultW);
-          }
         }
+
+        // Lọc bỏ ví Shopee Paylater mặc định cũ nếu có (theo yêu cầu user)
+        currentWallets = currentWallets.filter(w => w.id !== 'w-sp-chong' && w.id !== 'w-sp-vo');
 
         state.wallets = sortWallets(currentWallets);
-        if (!state.members || state.members.length === 0) {
-          state.members = DEFAULT_MEMBERS;
-        }
+        state.members = DEFAULT_MEMBERS;
       },
       partialize: (state) => ({
         wallets: state.wallets,

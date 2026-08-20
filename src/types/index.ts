@@ -38,6 +38,7 @@ export interface Wallet {
   color: string;
   icon: string;
   accountNumber?: string;      // Số tài khoản hoặc 4 số cuối thẻ
+  cardHolder?: string;         // Họ tên chủ tài khoản / chủ thẻ (VD: NGUYỄN THÀNH NAM)
   
   // Thuộc tính riêng cho Thẻ tín dụng
   creditLimit?: number;        // Hạn mức thẻ (VD: 50.000.000đ)

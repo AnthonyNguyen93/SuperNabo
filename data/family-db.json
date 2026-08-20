@@ -3,40 +3,43 @@
     "wallets": [
       {
         "id": "w-mb-chong",
-        "name": "Tài khoản MB (Chồng)",
+        "name": "Tài khoản MB",
         "type": "CHECKING",
         "owner": "HUSBAND",
         "balance": 0,
+        "initialBalance": 0,
         "currency": "VND",
         "color": "#3b82f6",
         "icon": "Landmark",
-        "accountNumber": "99998888",
+        "accountNumber": "2668",
+        "cardHolder": "NGUYỄN THÀNH NAM",
         "isArchived": false,
-        "createdAt": "2026-08-20T04:15:00.000Z",
-        "updatedAt": "2026-08-20T04:15:00.000Z",
-        "initialBalance": 0
+        "createdAt": "2026-08-20T00:00:00.000Z",
+        "updatedAt": "2026-08-20T00:00:00.000Z"
       },
       {
         "id": "w-bidv-vo",
-        "name": "Tài khoản BIDV (Vợ Yêu)",
+        "name": "Tài khoản BIDV",
         "type": "CHECKING",
         "owner": "WIFE",
         "balance": 0,
+        "initialBalance": 0,
         "currency": "VND",
-        "color": "#059669",
+        "color": "#10b981",
         "icon": "Building2",
-        "accountNumber": "12345678",
+        "accountNumber": "7213",
+        "cardHolder": "NGUYỄN NHẬT HÀ",
         "isArchived": false,
-        "createdAt": "2026-08-20T04:15:00.000Z",
-        "updatedAt": "2026-08-20T04:15:00.000Z",
-        "initialBalance": 0
+        "createdAt": "2026-08-20T00:00:00.000Z",
+        "updatedAt": "2026-08-20T00:00:00.000Z"
       },
       {
         "id": "w-cc-mb",
-        "name": "Thẻ Tín Dụng MB (Chồng)",
+        "name": "Thẻ Tín Dụng MB",
         "type": "CREDIT",
         "owner": "HUSBAND",
         "balance": 0,
+        "initialBalance": 0,
         "creditLimit": 50000000,
         "statementDay": 20,
         "dueDay": 5,
@@ -44,68 +47,31 @@
         "currency": "VND",
         "color": "#6366f1",
         "icon": "CreditCard",
-        "accountNumber": "6868",
+        "accountNumber": "2831",
+        "cardHolder": "NGUYỄN THÀNH NAM",
         "isArchived": false,
-        "createdAt": "2026-08-20T03:08:53.016Z",
-        "updatedAt": "2026-08-20T04:15:00.000Z",
-        "initialBalance": 0
+        "createdAt": "2026-08-20T00:00:00.000Z",
+        "updatedAt": "2026-08-20T00:00:00.000Z"
       },
       {
         "id": "w-cc-vpbank",
-        "name": "Thẻ Tín Dụng VPBank (Vợ Yêu)",
+        "name": "Thẻ Tín Dụng VPBank",
         "type": "CREDIT",
         "owner": "WIFE",
         "balance": 0,
+        "initialBalance": 0,
         "creditLimit": 30000000,
         "statementDay": 20,
         "dueDay": 5,
         "gracePeriodDays": 45,
         "currency": "VND",
-        "color": "#10b981",
+        "color": "#06b6d4",
         "icon": "CreditCard",
-        "accountNumber": "8989",
+        "accountNumber": "2450",
+        "cardHolder": "NGUYỄN NHẬT HÀ",
         "isArchived": false,
-        "createdAt": "2026-08-20T04:15:00.000Z",
-        "updatedAt": "2026-08-20T04:15:00.000Z",
-        "initialBalance": 0
-      },
-      {
-        "id": "w-sp-chong",
-        "name": "Shopee Paylater (Chồng)",
-        "type": "CREDIT",
-        "owner": "HUSBAND",
-        "balance": 0,
-        "creditLimit": 10000000,
-        "statementDay": 24,
-        "dueDay": 10,
-        "gracePeriodDays": 45,
-        "currency": "VND",
-        "color": "#ee4d2d",
-        "icon": "ShoppingBag",
-        "accountNumber": "SP-CHONG",
-        "isArchived": false,
-        "createdAt": "2026-08-20T03:08:53.016Z",
-        "updatedAt": "2026-08-20T03:09:12.486Z",
-        "initialBalance": 0
-      },
-      {
-        "id": "w-sp-vo",
-        "name": "Shopee Paylater (Vợ Yêu)",
-        "type": "CREDIT",
-        "owner": "WIFE",
-        "balance": 0,
-        "creditLimit": 10000000,
-        "statementDay": 24,
-        "dueDay": 10,
-        "gracePeriodDays": 45,
-        "currency": "VND",
-        "color": "#f97316",
-        "icon": "ShoppingBag",
-        "accountNumber": "SP-VO",
-        "isArchived": false,
-        "createdAt": "2026-08-20T03:08:53.016Z",
-        "updatedAt": "2026-08-20T03:09:12.486Z",
-        "initialBalance": 0
+        "createdAt": "2026-08-20T00:00:00.000Z",
+        "updatedAt": "2026-08-20T00:00:00.000Z"
       },
       {
         "id": "w-cash",
@@ -113,13 +79,14 @@
         "type": "CASH",
         "owner": "FAMILY",
         "balance": 0,
+        "initialBalance": 0,
         "currency": "VND",
         "color": "#f59e0b",
         "icon": "Banknote",
+        "cardHolder": "Tiền mặt chi tiêu",
         "isArchived": false,
-        "createdAt": "2026-08-20T03:08:53.016Z",
-        "updatedAt": "2026-08-20T03:09:12.486Z",
-        "initialBalance": 0
+        "createdAt": "2026-08-20T00:00:00.000Z",
+        "updatedAt": "2026-08-20T00:00:00.000Z"
       },
       {
         "id": "w-saving",
@@ -127,283 +94,45 @@
         "type": "SAVINGS",
         "owner": "FAMILY",
         "balance": 0,
+        "initialBalance": 0,
         "currency": "VND",
         "color": "#14b8a6",
         "icon": "PiggyBank",
+        "cardHolder": "Tích lũy gia đình",
         "isArchived": false,
-        "createdAt": "2026-08-20T03:08:53.016Z",
-        "updatedAt": "2026-08-20T03:09:12.486Z",
-        "initialBalance": 0
+        "createdAt": "2026-08-20T00:00:00.000Z",
+        "updatedAt": "2026-08-20T00:00:00.000Z"
       }
     ],
     "transactions": [],
     "categories": [
-      {
-        "id": "cat-food",
-        "name": "Ăn uống & Cà phê",
-        "icon": "Utensils",
-        "color": "#ef4444",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "highlands",
-          "phuc long",
-          "coffee",
-          "cafe",
-          "com",
-          "pho",
-          "bun",
-          "starbucks",
-          "kfc",
-          "lotteria",
-          "pizza",
-          "haidilao",
-          "tea",
-          "tra sua",
-          "an sang",
-          "an trua",
-          "an toi"
-        ]
-      },
-      {
-        "id": "cat-market",
-        "name": "Đi chợ & Siêu thị",
-        "icon": "ShoppingCart",
-        "color": "#f97316",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "winmart",
-          "coopmart",
-          "bachhoaxanh",
-          "big c",
-          "tops market",
-          "lotte mart",
-          "aeon",
-          "mega market",
-          "cho",
-          "sieu thi",
-          "thit",
-          "rau"
-        ]
-      },
-      {
-        "id": "cat-transport",
-        "name": "Di chuyển & Xăng xe",
-        "icon": "Car",
-        "color": "#eab308",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "grab",
-          "be",
-          "xanh sm",
-          "petrolimex",
-          "pv oil",
-          "xang",
-          "gui xe",
-          "ve cau duong",
-          "toll",
-          "taxi"
-        ]
-      },
-      {
-        "id": "cat-bills",
-        "name": "Hóa đơn & Điện nước",
-        "icon": "Zap",
-        "color": "#3b82f6",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "evn",
-          "dien luc",
-          "cap nuoc",
-          "viettel",
-          "vnpt",
-          "fpt",
-          "internet",
-          "truyen hinh",
-          "phi dich vu",
-          "chung cu",
-          "ve sinh"
-        ]
-      },
-      {
-        "id": "cat-shopping",
-        "name": "Mua sắm & Gia dụng",
-        "icon": "ShoppingBag",
-        "color": "#8b5cf6",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "shopee",
-          "lazada",
-          "tiki",
-          "tiktok shop",
-          "uniqlo",
-          "zara",
-          "h&m",
-          "decathlon",
-          "dien may xanh",
-          "cellphones",
-          "fpt shop",
-          "the gioi di dong",
-          "paylater"
-        ]
-      },
-      {
-        "id": "cat-health",
-        "name": "Y tế & Sức khỏe",
-        "icon": "HeartPulse",
-        "color": "#ec4899",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "pharmacity",
-          "long chau",
-          "an khang",
-          "benh vien",
-          "phong kham",
-          "thuoc",
-          "kham benh",
-          "nha khoa",
-          "tiem chung"
-        ]
-      },
-      {
-        "id": "cat-education",
-        "name": "Học tập & Con cái",
-        "icon": "GraduationCap",
-        "color": "#06b6d4",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "hoc phi",
-          "truong hoc",
-          "mam non",
-          "tieu hoc",
-          "tieng anh",
-          "sach vo",
-          "ta sua",
-          "bim sua",
-          "do choi"
-        ]
-      },
-      {
-        "id": "cat-entertainment",
-        "name": "Giải trí & Du lịch",
-        "icon": "Film",
-        "color": "#14b8a6",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": [
-          "cgv",
-          "lotte cinema",
-          "bhd",
-          "netflix",
-          "spotify",
-          "youtube",
-          "ve may bay",
-          "khach san",
-          "resort",
-          "tour"
-        ]
-      },
-      {
-        "id": "cat-other-exp",
-        "name": "Chi tiêu khác",
-        "icon": "MoreHorizontal",
-        "color": "#64748b",
-        "type": "EXPENSE",
-        "isDefault": true,
-        "keywords": []
-      },
-      {
-        "id": "cat-sal-hus",
-        "name": "Lương Chồng",
-        "icon": "Briefcase",
-        "color": "#10b981",
-        "type": "INCOME",
-        "isDefault": true,
-        "keywords": [
-          "luong thang",
-          "salary",
-          "thuong",
-          "chuyen luong",
-          "cty tra luong",
-          "cong ty cp",
-          "cong ty tnhh"
-        ]
-      },
-      {
-        "id": "cat-sal-wife",
-        "name": "Lương Vợ Yêu",
-        "icon": "Briefcase",
-        "color": "#059669",
-        "type": "INCOME",
-        "isDefault": true,
-        "keywords": [
-          "luong vo",
-          "luong vo yeu",
-          "giao duc",
-          "truong",
-          "phu cap"
-        ]
-      },
-      {
-        "id": "cat-bonus",
-        "name": "Thưởng & Làm thêm",
-        "icon": "Gift",
-        "color": "#6366f1",
-        "type": "INCOME",
-        "isDefault": true,
-        "keywords": [
-          "thuong kpi",
-          "thuong tet",
-          "thuong quy",
-          "freelance",
-          "du an ngoai"
-        ]
-      },
-      {
-        "id": "cat-invest",
-        "name": "Đầu tư & Lãi suất",
-        "icon": "TrendingUp",
-        "color": "#0284c7",
-        "type": "INCOME",
-        "isDefault": true,
-        "keywords": [
-          "tien lai",
-          "lai tiet kiem",
-          "co tuc",
-          "chung khoan",
-          "bat dong san",
-          "cho thue nha"
-        ]
-      },
-      {
-        "id": "cat-other-inc",
-        "name": "Thu nhập khác",
-        "icon": "Coins",
-        "color": "#64748b",
-        "type": "INCOME",
-        "isDefault": true,
-        "keywords": []
-      }
+      { "id": "cat-food", "name": "Ăn uống & Cà phê", "icon": "Utensils", "type": "EXPENSE", "color": "#f59e0b", "isDefault": true, "monthlyBudget": 8000000, "keywords": ["highlands", "starbucks", "phuc long", "the coffee house", "kfc", "lotteria", "mcdonalds", "pizza", "com", "pho", "bun", "banh mi", "quan an", "nha hang", "an sang", "an trua", "an toi", "cafe", "coffee", "tra sua", "mixue", "ding tea", "tocotoco", "grabfood", "shopeefood", "baemin", "beamin"] },
+      { "id": "cat-market", "name": "Đi chợ & Siêu thị", "icon": "ShoppingCart", "type": "EXPENSE", "color": "#10b981", "isDefault": true, "monthlyBudget": 6000000, "keywords": ["winmart", "winmart+", "coopmart", "big c", "go!", "tops market", "bach hoa xanh", "lotte mart", "aeon", "mega market", "cho", "thit", "ca", "rau", "cu", "qua", "trung", "sua", "gao", "gia vi", "tap hoa"] },
+      { "id": "cat-housing", "name": "Nhà cửa & Hóa đơn", "icon": "Home", "type": "EXPENSE", "color": "#3b82f6", "isDefault": true, "monthlyBudget": 12000000, "keywords": ["tien nha", "thue nha", "dien", "nuoc", "internet", "wifi", "vnpt", "viettel", "fpt", "truyen hinh", "phi quan ly", "gui xe", "ve sinh", "gas", "sua nha", "do gia dung"] },
+      { "id": "cat-shopping", "name": "Mua sắm & Gia đình", "icon": "ShoppingBag", "type": "EXPENSE", "color": "#ec4899", "isDefault": true, "monthlyBudget": 5000000, "keywords": ["shopee", "lazada", "tiki", "tiktok shop", "quan ao", "giay dep", "my pham", "son", "phan", "nuoc hoa", "uniqlo", "zara", "h&m", "routine", "coolmate", "canifa", "yame", "sach", "do choi", "dien thoai", "laptop", "ipad", "tai nghe"] },
+      { "id": "cat-transport", "name": "Đi lại & Xăng xe", "icon": "Car", "type": "EXPENSE", "color": "#6366f1", "isDefault": true, "monthlyBudget": 2000000, "keywords": ["xang", "petrolimex", "pvoil", "grab", "be", "gojek", "xanh sm", "taxi", "mai linh", "vina sun", "ve cau duong", "epass", "vetc", "sua xe", "bao duong", "rua xe", "thay nhot", "gui xe"] },
+      { "id": "cat-bills", "name": "Con cái & Học hành", "icon": "Baby", "type": "EXPENSE", "color": "#8b5cf6", "isDefault": true, "monthlyBudget": 7000000, "keywords": ["hoc phi", "tien hoc", "sua bot", "ta", "bim", "tiem chung", "kham benh", "do choi", "sach vo", "dung cu hoc tap", "hoc them", "tieng anh", "nang khieu"] },
+      { "id": "cat-health", "name": "Y tế & Sức khỏe", "icon": "HeartPulse", "type": "EXPENSE", "color": "#ef4444", "isDefault": true, "monthlyBudget": 2000000, "keywords": ["thuoc", "nha thuoc", "pharmacity", "long chau", "an khang", "benh vien", "phong kham", "bac si", "kham benh", "xet nghiem", "nha khoa", "rang", "mat kinh", "bao hiem y te", "bao hiem nhan tho", "tap gym", "yoga"] },
+      { "id": "cat-other-exp", "name": "Chi tiêu khác", "icon": "MoreHorizontal", "type": "EXPENSE", "color": "#64748b", "isDefault": true, "monthlyBudget": 3000000, "keywords": ["dam cuoi", "dam tiec", "sinh nhat", "mung tho", "thoi noi", "tang qua", "tu thien", "cho muon", "phat", "mat tien", "khac"] },
+      { "id": "cat-sal-hus", "name": "Lương Chồng (Nam)", "icon": "Briefcase", "type": "INCOME", "color": "#3b82f6", "isDefault": true, "keywords": ["luong chong", "thanh nam", "nam", "luong cty", "salary husband", "chuyen luong"] },
+      { "id": "cat-sal-wife", "name": "Lương Vợ (Hà)", "icon": "Briefcase", "type": "INCOME", "color": "#ec4899", "isDefault": true, "keywords": ["luong vo", "nhat ha", "ha", "salary wife", "giao duc", "luong cty"] },
+      { "id": "cat-bonus", "name": "Thưởng & Làm thêm", "icon": "TrendingUp", "type": "INCOME", "color": "#10b981", "isDefault": true, "keywords": ["thuong", "bonus", "lam them", "freelance", "du an", "hoa hong", "commission", "ot"] },
+      { "id": "cat-invest", "name": "Đầu tư & Cổ tức", "icon": "BadgePercent", "type": "INCOME", "color": "#8b5cf6", "isDefault": true, "keywords": ["lai", "co tuc", "chung khoan", "tien gui", "tiet kiem", "bds", "cho thue", "vang", "crypto"] },
+      { "id": "cat-other-inc", "name": "Thu nhập khác", "icon": "Coins", "type": "INCOME", "color": "#06b6d4", "isDefault": true, "keywords": ["duoc tang", "li xi", "trung thuong", "doi no", "ban do cu", "khac"] }
     ],
     "members": [
       {
         "id": "HUSBAND",
-        "name": "Chồng ĐC",
+        "name": "NGUYỄN THÀNH NAM",
         "avatar": "👨",
         "color": "#3b82f6",
         "isDefault": false,
         "createdAt": "2026-08-01T00:00:00.000Z",
-        "updatedAt": "2026-08-20T04:10:13.130Z"
+        "updatedAt": "2026-08-01T00:00:00.000Z"
       },
       {
         "id": "WIFE",
-        "name": "Vợ Yêu",
+        "name": "NGUYỄN NHẬT HÀ",
         "avatar": "👩",
         "color": "#ec4899",
         "isDefault": false,
@@ -412,7 +141,7 @@
       },
       {
         "id": "FAMILY",
-        "name": "Cả nhà",
+        "name": "Cả nhà (Chung)",
         "avatar": "👨‍👩‍👧",
         "color": "#10b981",
         "isDefault": true,
@@ -420,20 +149,10 @@
         "updatedAt": "2026-08-01T00:00:00.000Z"
       }
     ],
-    "deletedTxIds": {
-      "tx-auto-1787194536408-c6ij": "2026-08-20T03:06:54.318Z",
-      "tx-demo-7": "2026-08-20T03:06:54.318Z",
-      "tx-demo-6": "2026-08-20T03:06:54.318Z",
-      "tx-demo-5": "2026-08-20T03:06:54.318Z",
-      "tx-demo-4": "2026-08-20T03:06:54.318Z",
-      "tx-demo-3": "2026-08-20T03:06:54.318Z",
-      "tx-demo-2": "2026-08-20T03:06:54.318Z",
-      "tx-demo-1": "2026-08-20T03:06:54.318Z",
-      "tx-1787195838082-vhk4": "2026-08-20T03:17:32.002Z"
-    },
+    "deletedTxIds": {},
     "deletedWalletIds": {},
     "deletedMemberIds": {},
-    "lastUpdated": "2026-08-20T04:15:00.000Z",
-    "updatedBy": "SYSTEM"
+    "lastSyncedAt": "2026-08-20T00:00:00.000Z",
+    "updatedAt": "2026-08-20T00:00:00.000Z"
   }
 }
