@@ -34,23 +34,23 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab, onOpe
 
   return (
     <div className="space-y-3.5">
-      {/* 1. Hero Card: Dòng Tiền & Tiến Độ Tích Lũy (Bright High-Contrast Flat White) */}
+      {/* 1. Hero Card: Dòng Tiền & Tiến Độ Tích Lũy (Vibrant Royal Indigo Centerpiece) */}
       <div
         role="button"
         tabIndex={0}
         onClick={handleGoToReports}
-        className="flat-card rounded-2xl p-5 sm:p-6 bg-white dark:bg-slate-900 border-2 border-indigo-300 dark:border-indigo-800 hover:border-indigo-500 active:scale-[0.99] transition-all cursor-pointer shadow-xs"
+        className="rounded-2xl p-5 sm:p-6 bg-indigo-600 hover:bg-indigo-700 text-white border-2 border-indigo-700 active:scale-[0.99] transition-all cursor-pointer shadow-md"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0">
-              <PiggyBank className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <div className="w-9 h-9 rounded-xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
+              <PiggyBank className="w-5 h-5 text-white" />
             </div>
             <div>
-              <span className="text-sm font-black uppercase tracking-wide text-slate-900 dark:text-white block">
+              <span className="text-sm font-black uppercase tracking-wide text-indigo-100 block">
                 Dòng Tiền & Tích Lũy T{selectedMonth}/{selectedYear}
               </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              <span className="text-xs text-indigo-200 font-medium">
                 {summary.totalIncome === 0 && (summary.creditExpense || 0) > 0
                   ? 'Dòng tiền túi giữ nguyên (Nợ thẻ trả lương kỳ sau)'
                   : 'Thu nhập trừ chi tiêu thực tế'}
@@ -59,29 +59,29 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab, onOpe
           </div>
 
           <div className="flex items-center space-x-2">
-            <div className={`px-2.5 py-1 rounded-lg text-xs font-black border ${savingsStyle.bg} ${savingsStyle.text} ${savingsStyle.border}`}>
+            <div className="px-2.5 py-1 rounded-lg text-xs font-black bg-amber-400 text-slate-950 shadow-xs">
               {summary.savingsRate >= 0 ? `+${summary.savingsRate.toFixed(1)}%` : `${summary.savingsRate.toFixed(1)}%`}
             </div>
-            <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700">
+            <div className="w-8 h-8 rounded-lg bg-white/15 text-white hover:bg-white/25 flex items-center justify-center shrink-0 border border-white/20">
               <ArrowRight className="w-4 h-4" />
             </div>
           </div>
         </div>
 
         <div className="mt-3.5">
-          <div className="text-3xl sm:text-4xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+          <div className="text-3xl sm:text-4xl font-black tracking-tight text-white">
             {summary.totalIncome === 0
               ? formatVND(summary.cashFlowNet ?? 0)
               : formatVND(summary.netSavings)}
           </div>
-          <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 mt-1.5 font-semibold flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>Thu: <strong>{formatVND(summary.totalIncome)}</strong></span>
+          <div className="text-xs sm:text-sm text-indigo-100 mt-1.5 font-semibold flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>Thu: <strong className="text-white">{formatVND(summary.totalIncome)}</strong></span>
             <span>•</span>
-            <span>Tiền túi chi: <strong>{formatVND(summary.cashExpense ?? 0)}</strong></span>
+            <span>Tiền túi chi: <strong className="text-white">{formatVND(summary.cashExpense ?? 0)}</strong></span>
             {(summary.creditExpense || 0) > 0 && (
               <>
                 <span>•</span>
-                <span className="text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-800 font-bold">
+                <span className="text-amber-200 bg-black/25 px-2 py-0.5 rounded-md font-bold">
                   💳 Nợ thẻ: {formatVND(summary.creditExpense || 0)}
                 </span>
               </>
@@ -90,19 +90,19 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab, onOpe
         </div>
 
         {/* Progress bar tiết kiệm */}
-        <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-slate-800">
-          <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300 mb-1.5 font-medium">
+        <div className="mt-3.5 pt-3 border-t border-white/20">
+          <div className="flex justify-between text-xs text-indigo-100 mb-1.5 font-medium">
             <span className="flex items-center space-x-1.5">
               <span className="font-semibold">Tỷ lệ tích lũy</span>
-              <span className="text-indigo-600 dark:text-indigo-400 font-bold flex items-center">
+              <span className="text-amber-300 font-bold flex items-center">
                 (Xem báo cáo <ArrowRight className="w-3 h-3 ml-0.5" />)
               </span>
             </span>
-            <span className="font-extrabold text-slate-900 dark:text-white">{Math.min(100, Math.max(0, summary.savingsRate)).toFixed(0)}% / 100%</span>
+            <span className="font-extrabold text-white">{Math.min(100, Math.max(0, summary.savingsRate)).toFixed(0)}% / 100%</span>
           </div>
-          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-black/25 overflow-hidden">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+              className="h-full rounded-full bg-emerald-400 transition-all duration-300"
               style={{ width: `${Math.min(100, Math.max(0, summary.savingsRate))}%` }}
             />
           </div>
