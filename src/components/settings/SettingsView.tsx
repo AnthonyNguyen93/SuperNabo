@@ -104,7 +104,8 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const [isAutomationExpanded, setIsAutomationExpanded] = useState(true);
+  const [isCloudSyncExpanded, setIsCloudSyncExpanded] = useState(false);
+  const [isAutomationExpanded, setIsAutomationExpanded] = useState(false);
   const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
   const [isMembersExpanded, setIsMembersExpanded] = useState(false);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
@@ -327,118 +328,128 @@ function resetAndStartFromNow() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* 1. Đồng Bộ Gia Đình 2 Vợ Chồng (Cloud Sync) */}
-      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-950/20 shadow-sm">
-        <div className="flex items-center justify-between mb-3.5">
+    <div className="space-y-4">
+      {/* 1. Đồng Bộ Gia Đình 2 Vợ Chồng (Cloud Sync - Mặc định thu gọn) */}
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-emerald-500/40 bg-white dark:bg-slate-900 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setIsCloudSyncExpanded(!isCloudSyncExpanded)}
+          className="w-full flex items-center justify-between text-left cursor-pointer"
+        >
           <div className="flex items-center space-x-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <Users className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center shrink-0">
+              <Users className="w-4.5 h-4.5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Đồng Bộ Thời Gian Thực (Chồng & Vợ)
               </h3>
-              <p className="text-xs text-slate-500">
-                Dữ liệu tự động đồng bộ 2 chiều tức thì giữa điện thoại 2 vợ chồng
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Mã gia đình: <strong className="text-emerald-600 font-mono">{familySyncCode}</strong> • Chạm để {isCloudSyncExpanded ? 'thu gọn' : 'mở rộng'}
               </p>
             </div>
           </div>
-        </div>
 
-        {/* Family Sync Code Box */}
-        <div className="space-y-3.5">
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0">
-              <span className="text-xs uppercase font-bold text-slate-400 block">
-                Mã Kết Nối Gia Đình (Family Sync Code)
-              </span>
-              <div className="flex items-center space-x-2 mt-1.5 flex-wrap gap-y-2">
-                <input
-                  type="text"
-                  value={syncCodeInput}
-                  onChange={(e) => setSyncCodeInput(e.target.value.toUpperCase())}
-                  className="min-h-[40px] text-sm font-mono font-extrabold bg-slate-100 dark:bg-slate-800 px-3.5 py-1.5 rounded-xl text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 w-48"
-                />
-                {syncCodeInput !== familySyncCode && (
-                  <button
-                    type="button"
-                    onClick={handleSaveSyncCode}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm active:scale-95 transition-all cursor-pointer"
-                  >
-                    Lưu mã
-                  </button>
-                )}
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 border border-slate-200 dark:border-slate-700">
+            {isCloudSyncExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+        </button>
+
+        {/* Family Sync Code Box (Khi mở rộng) */}
+        {isCloudSyncExpanded && (
+          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3.5 animate-fade-in">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-xs uppercase font-bold text-slate-500 block">
+                  Mã Kết Nối Gia Đình (Family Sync Code)
+                </span>
+                <div className="flex items-center space-x-2 mt-1.5 flex-wrap gap-y-2">
+                  <input
+                    type="text"
+                    value={syncCodeInput}
+                    onChange={(e) => setSyncCodeInput(e.target.value.toUpperCase())}
+                    className="min-h-[40px] text-sm font-mono font-bold bg-white dark:bg-slate-800 px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 w-48"
+                  />
+                  {syncCodeInput !== familySyncCode && (
+                    <button
+                      type="button"
+                      onClick={handleSaveSyncCode}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
+                    >
+                      Lưu mã
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 flex items-center space-x-1.5 transition-all active:scale-95 cursor-pointer"
+                  title="Sao chép mã"
+                >
+                  {copiedCode ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedCode ? 'Đã chép' : 'Sao chép'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fetchFromCloud(true)}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center space-x-1.5 shadow-xs transition-all cursor-pointer"
+                  title="Đồng bộ ngay"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+                  <span>Đồng bộ</span>
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2">
+            {/* Share Link to Wife's iPhone */}
+            <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-xs sm:text-sm font-bold text-indigo-950 dark:text-indigo-200 block">
+                  Link mở trên iPhone của Vợ:
+                </span>
+                <p className="text-xs text-slate-500 font-mono mt-0.5">{wifeShareUrl}</p>
+              </div>
               <button
                 type="button"
-                onClick={handleCopyCode}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold flex items-center space-x-1.5 transition-all active:scale-95 cursor-pointer"
-                title="Sao chép mã"
+                onClick={handleCopyLink}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 shadow-xs transition-all cursor-pointer shrink-0"
               >
-                {copiedCode ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedCode ? 'Đã chép' : 'Sao chép'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fetchFromCloud(true)}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
-                title="Đồng bộ ngay"
-              >
-                <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>Đồng bộ</span>
+                {copiedLink ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+                <span>{copiedLink ? 'Đã chép link' : 'Gửi link cho Vợ'}</span>
               </button>
             </div>
           </div>
-
-          {/* Share Link to Wife's iPhone */}
-          <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 block">
-                Link mở trên iPhone của Vợ:
-              </span>
-              <p className="text-xs text-slate-500 font-mono mt-0.5">{wifeShareUrl}</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 shadow-md shadow-indigo-500/20 transition-all cursor-pointer shrink-0"
-            >
-              {copiedLink ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
-              <span>{copiedLink ? 'Đã chép link' : 'Gửi link cho Vợ'}</span>
-            </button>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* 2. Tự Động Hóa Gmail & Webhook Ingestion 24/7 */}
-      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
           onClick={() => setIsAutomationExpanded(!isAutomationExpanded)}
           className="flex items-center justify-between cursor-pointer select-none"
         >
           <div className="flex items-center space-x-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-              <Zap className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center">
+              <Zap className="w-4.5 h-4.5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center space-x-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center space-x-2">
                 <span>Tự Động Hóa Gmail & Webhook 24/7</span>
-                <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300">
                   Khuyên dùng
                 </span>
               </h3>
-              <p className="text-xs text-slate-500">
-                Tự động bóc tách email biến động số dư (MBBank, BIDV, VPBank, Shopee Paylater)
+              <p className="text-xs text-slate-500 font-medium">
+                Tự động bóc tách email biến động số dư (MBBank, BIDV, VPBank, Shopee Paylater) • Chạm để {isAutomationExpanded ? 'thu gọn' : 'mở rộng'}
               </p>
             </div>
           </div>
-          <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {isAutomationExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
@@ -577,7 +588,10 @@ function resetAndStartFromNow() {
                     <Terminal className="w-4 h-4" />
                     <span>POST /api/v1/webhook/ingest</span>
                   </span>
-                  <button onClick={handleCopyCurl} className="min-h-[32px] px-2 rounded-lg hover:text-white flex items-center space-x-1 cursor-pointer">
+                  <button
+                    onClick={handleCopyCurl}
+                    className="min-h-[32px] px-2 rounded-lg hover:text-white flex items-center space-x-1 cursor-pointer"
+                  >
                     {copiedCurl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedCurl ? 'Đã sao chép' : 'Sao chép'}</span>
                   </button>
@@ -591,28 +605,28 @@ function resetAndStartFromNow() {
         )}
       </div>
 
-      {/* 3. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn, ấn để mở rộng) */}
-      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      {/* 3. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn) */}
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
           onClick={() => setIsDataManagementExpanded(!isDataManagementExpanded)}
           className="flex items-center justify-between cursor-pointer select-none"
         >
           <div>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center space-x-2">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center space-x-2">
               <span>Quản Lý & Sao Lưu Dữ Liệu</span>
             </h3>
-            <p className="text-xs text-slate-500">
-              Nạp dữ liệu mẫu, làm sạch về 0đ hoặc xuất/nhập file sao lưu JSON
+            <p className="text-xs text-slate-500 font-medium">
+              Nạp dữ liệu mẫu, làm sạch về 0đ hoặc xuất/nhập file sao lưu JSON • Chạm để {isDataManagementExpanded ? 'thu gọn' : 'mở rộng'}
             </p>
           </div>
-          <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {isDataManagementExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
 
         {isDataManagementExpanded && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 animate-slide-up">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 animate-slide-up">
             {/* Nạp Dữ Liệu Mẫu */}
             <button
               type="button"
@@ -620,10 +634,10 @@ function resetAndStartFromNow() {
                 loadSampleDemoData();
                 alert('Đã nạp bộ dữ liệu mẫu thành công!');
               }}
-              className="min-h-[80px] p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs"
+              className="min-h-[76px] p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
             >
-              <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              <span className="text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 text-center">Nạp dữ liệu mẫu</span>
+              <Sparkles className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
+              <span className="text-xs sm:text-sm font-semibold text-indigo-900 dark:text-indigo-200 text-center">Nạp dữ liệu mẫu</span>
               <span className="text-[10px] text-indigo-500 text-center font-medium">Dùng thử biểu đồ</span>
             </button>
 
@@ -636,10 +650,10 @@ function resetAndStartFromNow() {
                   alert('Đã làm sạch toàn bộ dữ liệu về 0đ!');
                 }
               }}
-              className="min-h-[80px] p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs"
+              className="min-h-[76px] p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
             >
-              <RotateCcw className="w-5 h-5 text-rose-500" />
-              <span className="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-200 text-center">Xóa sạch về 0đ</span>
+              <RotateCcw className="w-4.5 h-4.5 text-rose-500" />
+              <span className="text-xs sm:text-sm font-semibold text-rose-900 dark:text-rose-200 text-center">Xóa sạch về 0đ</span>
               <span className="text-[10px] text-rose-500 text-center font-medium">Bắt đầu dùng thật</span>
             </button>
 
@@ -647,17 +661,17 @@ function resetAndStartFromNow() {
             <button
               type="button"
               onClick={handleExport}
-              className="min-h-[80px] p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs"
+              className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
             >
-              <Download className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
+              <Download className="w-4.5 h-4.5 text-slate-700 dark:text-slate-300" />
+              <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
               <span className="text-[10px] text-slate-400 text-center font-medium">Tải bản sao lưu</span>
             </button>
 
             {/* Import JSON */}
-            <label className="min-h-[80px] p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs">
-              <Upload className="w-5 h-5 text-emerald-500" />
-              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
+            <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
+              <Upload className="w-4.5 h-4.5 text-emerald-500" />
+              <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
               <span className="text-[10px] text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
               <input type="file" accept=".json" onChange={handleImport} className="hidden" />
             </label>
@@ -665,27 +679,27 @@ function resetAndStartFromNow() {
         )}
       </div>
 
-      {/* 4. Quản Lý Thành Viên & Vai Trò (Mặc định thu gọn, ấn để mở rộng) */}
-      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      {/* 4. Quản Lý Thành Viên & Vai Trò (Mặc định thu gọn) */}
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
           onClick={() => setIsMembersExpanded(!isMembersExpanded)}
           className="flex items-center justify-between cursor-pointer select-none"
         >
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-              <Users className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center">
+              <Users className="w-4.5 h-4.5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Quản Lý Thành Viên & Vai Trò ({members.length})
               </h3>
-              <p className="text-xs text-slate-500">
-                Tùy chỉnh tên, emoji đại diện và màu sắc cho Gia đình hoặc Nhóm bạn
+              <p className="text-xs text-slate-500 font-medium">
+                Tùy chỉnh tên, emoji đại diện và màu sắc cho Gia đình • Chạm để {isMembersExpanded ? 'thu gọn' : 'mở rộng'}
               </p>
             </div>
           </div>
-          <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {isMembersExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
@@ -693,19 +707,19 @@ function resetAndStartFromNow() {
         {isMembersExpanded && (
           <div className="pt-2 space-y-4 animate-slide-up">
             {/* Member Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {members.map((mem) => (
                 <div
                   key={mem.id}
-                  className="p-3.5 rounded-2xl border flex items-center justify-between transition-all"
+                  className="p-3 rounded-xl border flex items-center justify-between transition-all"
                   style={{
                     backgroundColor: mem.color ? `${mem.color}12` : '#6366f112',
                     borderColor: mem.color ? `${mem.color}30` : '#6366f130',
                   }}
                 >
-                  <div className="flex items-center space-x-3 min-w-0">
+                  <div className="flex items-center space-x-2.5 min-w-0">
                     <div
-                      className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg shrink-0 shadow-xs"
+                      className="w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 shadow-xs"
                       style={{
                         backgroundColor: mem.color ? `${mem.color}25` : '#6366f125',
                       }}
@@ -714,11 +728,11 @@ function resetAndStartFromNow() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center space-x-1.5">
-                        <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
+                        <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
                           {mem.name}
                         </span>
                         {mem.isDefault && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
                             Chung
                           </span>
                         )}
@@ -734,23 +748,23 @@ function resetAndStartFromNow() {
                     <button
                       type="button"
                       onClick={() => handleOpenEditMember(mem)}
-                      className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-indigo-500/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                      className="w-8 h-8 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                       title="Chỉnh sửa thành viên"
                     >
-                      <Edit3 className="w-4 h-4" />
+                      <Edit3 className="w-3.5 h-3.5" />
                     </button>
-                    {members.length > 1 && (
+                    {!mem.isDefault && (
                       <button
                         type="button"
                         onClick={() => {
-                          if (confirm(`Bạn có chắc chắn muốn xóa thành viên "${mem.name}"? Dữ liệu ví và giao dịch cũ sẽ được giữ an toàn.`)) {
+                          if (confirm(`Bạn có chắc muốn xóa thành viên "${mem.name}"?`)) {
                             deleteMember(mem.id);
                           }
                         }}
-                        className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-500/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                        className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                         title="Xóa thành viên"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
@@ -758,78 +772,65 @@ function resetAndStartFromNow() {
               ))}
             </div>
 
-            {/* Add New Member Form */}
-            <form onSubmit={handleAddMember} className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 block">
-                Thêm thành viên / bạn bè mới:
+            {/* Form Thêm Thành Viên Mới */}
+            <form onSubmit={handleAddMember} className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 block">
+                Thêm thành viên mới:
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs sm:text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
                 <input
                   type="text"
                   required
-                  placeholder="Tên thành viên (VD: Tuấn, Linh...)"
+                  placeholder="Tên thành viên (VD: Con gái, Mẹ...)"
                   value={newMemberName}
                   onChange={(e) => setNewMemberName(e.target.value)}
-                  className="sm:col-span-2 min-h-[42px] px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 />
-                <div className="flex items-center space-x-1.5 overflow-x-auto py-1">
-                  {['🧑', '👨', '👩', '👨‍👩‍👧', '💼', '🚗', '🐱', '⭐'].map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setNewMemberAvatar(emoji)}
-                      className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-base flex items-center justify-center transition-all cursor-pointer ${
-                        newMemberAvatar === emoji
-                          ? 'bg-indigo-600 text-white ring-2 ring-indigo-500/40 scale-105'
-                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200'
-                      }`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center space-x-1.5 overflow-x-auto py-1">
-                  {['#3b82f6', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444'].map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => setNewMemberColor(color)}
-                      className={`w-8 h-8 min-w-[32px] min-h-[32px] rounded-full transition-transform cursor-pointer ${
-                        newMemberColor === color ? 'scale-120 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: color }}
-                    />
-                  ))}
+                <input
+                  type="text"
+                  placeholder="Emoji đại diện (VD: 👧, 🐶...)"
+                  value={newMemberAvatar}
+                  onChange={(e) => setNewMemberAvatar(e.target.value)}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                />
+                <div className="flex items-center space-x-2">
+                  <input
+                    type="color"
+                    value={newMemberColor}
+                    onChange={(e) => setNewMemberColor(e.target.value)}
+                    className="w-10 h-10 rounded-xl cursor-pointer bg-transparent border-0 p-0"
+                    title="Chọn màu đại diện"
+                  />
+                  <button
+                    type="submit"
+                    className="flex-1 min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-1.5"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>Thêm</span>
+                  </button>
                 </div>
               </div>
-              <button
-                type="submit"
-                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-500/20 transition-all flex items-center space-x-1.5 cursor-pointer"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Thêm Thành Viên</span>
-              </button>
             </form>
           </div>
         )}
       </div>
 
-      {/* 5. Danh Mục Chi Tiêu & Thu Nhập (Mặc định thu gọn, ấn để mở rộng) */}
-      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      {/* 5. Quản Lý Danh Mục (Mặc định thu gọn) */}
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
           onClick={() => setIsCategoriesExpanded(!isCategoriesExpanded)}
           className="flex items-center justify-between cursor-pointer select-none"
         >
           <div>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white mb-0.5">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-0.5">
               Quản Lý Danh Mục ({categories.length})
             </h3>
-            <p className="text-xs text-slate-500">
-              Tùy chỉnh danh mục chi tiêu & thu nhập kèm từ khóa nhận diện tự động
+            <p className="text-xs text-slate-500 font-medium">
+              Tùy chỉnh danh mục chi tiêu & thu nhập kèm từ khóa nhận diện tự động • Chạm để {isCategoriesExpanded ? 'thu gọn' : 'mở rộng'}
             </p>
           </div>
-          <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {isCategoriesExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
@@ -840,16 +841,16 @@ function resetAndStartFromNow() {
               {categories.map((c) => (
                 <div
                   key={c.id}
-                  className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs sm:text-sm"
+                  className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm"
                 >
                   <div className="flex items-center space-x-2.5 min-w-0">
                     <div
-                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
                       style={{ backgroundColor: `${c.color}20`, color: c.color }}
                     >
-                      <CategoryIcon name={c.icon} className="w-4 h-4" />
+                      <CategoryIcon name={c.icon} className="w-3.5 h-3.5" />
                     </div>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
                       {c.name}
                     </span>
                   </div>
@@ -857,17 +858,17 @@ function resetAndStartFromNow() {
                     <button
                       type="button"
                       onClick={() => deleteCategory(c.id)}
-                      className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer active:scale-95"
+                      className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer active:scale-95"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
               ))}
             </div>
 
-            <form onSubmit={handleAddCategory} className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 block">
+            <form onSubmit={handleAddCategory} className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 block">
                 Thêm danh mục mới:
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
@@ -877,12 +878,12 @@ function resetAndStartFromNow() {
                   placeholder="Tên danh mục (VD: Thú cưng)"
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  className="min-h-[42px] px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 />
                 <select
                   value={newCatType}
                   onChange={(e) => setNewCatType(e.target.value as any)}
-                  className="min-h-[42px] px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 >
                   <option value="EXPENSE">Chi tiêu</option>
                   <option value="INCOME">Thu nhập</option>
