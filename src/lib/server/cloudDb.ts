@@ -7,9 +7,9 @@ const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'product
 const DATA_DIR = isVercel ? path.join('/tmp', 'familyfin') : path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'family-db.json');
 
-// In-memory cache để phản hồi siêu tốc trên cùng runtime instance
+// In-memory cache để phản hồi siêu tốc
 const memoryDbCache: Record<string, { data: SyncPayload; cachedAt: number }> = {};
-const CACHE_TTL_MS = 1000; // 1 giây cache memory
+const CACHE_TTL_MS = 2000;
 
 function getDefaultFamilyData(): SyncPayload {
   return {
@@ -20,8 +20,8 @@ function getDefaultFamilyData(): SyncPayload {
     deletedTxIds: {},
     deletedWalletIds: {},
     deletedMemberIds: {},
-    lastUpdated: new Date().toISOString(),
-    updatedBy: 'SYSTEM',
+    lastUpdated: '2026-08-01T00:00:00.000Z',
+    updatedBy: 'SYSTEM_DEFAULT',
   };
 }
 
@@ -60,7 +60,6 @@ function writeLocalFile(allData: Record<string, SyncPayload>) {
 
 // 2. Tương tác với Remote Global KV / Upstash / Cloud KV
 async function fetchRemoteKv(familyCode: string): Promise<SyncPayload | null> {
-  // A. Upstash Redis / Vercel KV REST (Khuyên dùng trên Vercel)
   const upstashUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 
@@ -84,36 +83,10 @@ async function fetchRemoteKv(familyCode: string): Promise<SyncPayload | null> {
     }
   }
 
-  // B. Persistent Global Cloud KV Fallback
-  try {
-    const cloudUrl = `https://kv.val.run/familyfin_${encodeURIComponent(familyCode)}`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-
-    const res = await fetch(cloudUrl, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data && (Array.isArray(data.wallets) || Array.isArray(data.transactions))) {
-        return data;
-      }
-    }
-  } catch (e) {
-    // Fallback to local
-  }
-
   return null;
 }
 
 async function saveRemoteKv(familyCode: string, payload: SyncPayload): Promise<boolean> {
-  let success = false;
-
-  // A. Upstash Redis / Vercel KV
   const upstashUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 
@@ -128,73 +101,52 @@ async function saveRemoteKv(familyCode: string, payload: SyncPayload): Promise<b
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        success = true;
+        return true;
       }
     } catch (err) {
       console.warn('Upstash KV save error:', err);
     }
   }
 
-  // B. Persistent Global Cloud KV
-  try {
-    const cloudUrl = `https://kv.val.run/familyfin_${encodeURIComponent(familyCode)}`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-
-    const res = await fetch(cloudUrl, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    clearTimeout(timeoutId);
-    if (res.ok) {
-      success = true;
-    }
-  } catch (e) {
-    // Non-fatal
-  }
-
-  return success;
+  return false;
 }
 
+/**
+ * Quản lý CSDL Đám Mây Gia Đình (Hybrid In-Memory + File + Persistent Cloud KV)
+ */
 export class CloudDbManager {
   /**
-   * Lấy dữ liệu mới nhất của gia đình từ bộ nhớ / file / remote cloud
+   * Lấy dữ liệu mới nhất của gia đình
    */
   static async getFamilyData(familyCode: string = 'FAMILY-FIN-8888'): Promise<SyncPayload> {
     const now = Date.now();
-    const cached = memoryDbCache[familyCode];
 
-    // Trả về memory cache nếu còn mới (< 1s)
+    // 1. Kiểm tra Memory Cache
+    const cached = memoryDbCache[familyCode];
     if (cached && now - cached.cachedAt < CACHE_TTL_MS) {
       return cached.data;
     }
 
-    // Đọc từ Local File trước
-    const localDb = readLocalFile();
-    const localData = localDb[familyCode] || getDefaultFamilyData();
-
-    // Thử lấy từ Remote Cloud KV
-    try {
-      const remoteData = await fetchRemoteKv(familyCode);
-      if (remoteData) {
-        // Hợp nhất an toàn dữ liệu Remote và Local
-        const merged = mergeFullState(localData, remoteData);
-        memoryDbCache[familyCode] = { data: merged, cachedAt: now };
-
-        // Lưu ngược lại local
-        localDb[familyCode] = merged;
-        writeLocalFile(localDb);
-
-        return merged;
-      }
-    } catch (e) {
-      // Ignore remote error
+    // 2. Thử lấy từ Remote Cloud KV (Upstash / Vercel KV)
+    const remoteData = await fetchRemoteKv(familyCode);
+    if (remoteData) {
+      memoryDbCache[familyCode] = {
+        data: remoteData,
+        cachedAt: now,
+      };
+      return remoteData;
     }
 
-    memoryDbCache[familyCode] = { data: localData, cachedAt: now };
-    return localData;
+    // 3. Lấy từ Local File System
+    const localDb = readLocalFile();
+    const current = localDb[familyCode] || getDefaultFamilyData();
+
+    memoryDbCache[familyCode] = {
+      data: current,
+      cachedAt: now,
+    };
+
+    return current;
   }
 
   /**

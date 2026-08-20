@@ -52,12 +52,12 @@ export default function Home() {
     // Kéo dữ liệu mới nhất ngay khi mở app
     fetchFromCloud(true);
 
-    // Chu kỳ đồng bộ siêu tốc khi ứng dụng đang mở (3 giây/lần)
+    // Chu kỳ đồng bộ nền khi ứng dụng đang mở (10 giây/lần)
     const syncInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         fetchFromCloud(false);
       }
-    }, 3000);
+    }, 10000);
 
     // Tự động kéo dữ liệu tức thì khi người dùng quay lại Safari hoặc PWA icon
     let lastUserSyncTime = Date.now();

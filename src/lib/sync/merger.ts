@@ -110,9 +110,7 @@ export function mergeTransactions(
 }
 
 /**
- * Hợp nhất 2 danh sách ví
- * - Ghép tất cả các ví từ 2 bên theo ID
- * - Nếu trùng ID: lấy thuộc tính ví có updatedAt mới hơn
+ * Sắp xếp thứ tự ví hiển thị chuẩn
  */
 export function sortWallets(wallets: Wallet[] = []): Wallet[] {
   const getScore = (w: Wallet): number => {
@@ -130,6 +128,9 @@ export function sortWallets(wallets: Wallet[] = []): Wallet[] {
   return [...wallets].sort((a, b) => getScore(a) - getScore(b));
 }
 
+/**
+ * Hợp nhất danh sách ví an toàn (Bảo toàn số dư ban đầu không bao giờ bị ghi đè về 0)
+ */
 export function mergeWallets(
   localWallets: Wallet[] = [],
   remoteWallets: Wallet[] = [],
@@ -140,16 +141,6 @@ export function mergeWallets(
   for (const w of localWallets) {
     if (!w || !w.id) continue;
     if (deletedWalletIds[w.id]) continue;
-    // Migrate old w-cc-bidv to w-cc-vpbank
-    if (w.id === 'w-cc-bidv') {
-      walletMap.set('w-cc-vpbank', {
-        ...w,
-        id: 'w-cc-vpbank',
-        name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
-        color: '#10b981',
-      });
-      continue;
-    }
     walletMap.set(w.id, w);
   }
 
@@ -158,12 +149,15 @@ export function mergeWallets(
     if (deletedWalletIds[w.id]) continue;
 
     const actualId = w.id === 'w-cc-bidv' ? 'w-cc-vpbank' : w.id;
-    const actualWallet: Wallet = w.id === 'w-cc-bidv' ? {
-      ...w,
-      id: 'w-cc-vpbank',
-      name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
-      color: '#10b981',
-    } : w;
+    const actualWallet: Wallet =
+      w.id === 'w-cc-bidv'
+        ? {
+            ...w,
+            id: 'w-cc-vpbank',
+            name: 'Thẻ Tín Dụng VPBank (Vợ)',
+            color: '#06b6d4',
+          }
+        : w;
 
     const existing = walletMap.get(actualId);
     if (!existing) {
@@ -171,10 +165,26 @@ export function mergeWallets(
     } else {
       const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
       const remoteTime = new Date(actualWallet.updatedAt || actualWallet.createdAt || 0).getTime();
+
+      // Bảo toàn initialBalance nếu local có giá trị khác 0 mà remote là 0
+      let chosenInitialBalance = existing.initialBalance;
+      if (actualWallet.initialBalance !== undefined && actualWallet.initialBalance !== 0) {
+        if (remoteTime >= existingTime || existing.initialBalance === 0) {
+          chosenInitialBalance = actualWallet.initialBalance;
+        }
+      }
+
       if (remoteTime >= existingTime) {
         walletMap.set(actualId, {
+          ...existing,
           ...actualWallet,
-          initialBalance: actualWallet.initialBalance !== undefined ? actualWallet.initialBalance : existing.initialBalance,
+          initialBalance: chosenInitialBalance,
+        });
+      } else {
+        walletMap.set(actualId, {
+          ...actualWallet,
+          ...existing,
+          initialBalance: chosenInitialBalance,
         });
       }
     }

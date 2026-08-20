@@ -201,6 +201,15 @@ export const useFinanceStore = create<FinanceState>()(
               const serverLastUpdated = serverData.lastUpdated;
               const current = get();
 
+              // Nếu server rỗng/mặc định mà máy client có sẵn dữ liệu -> PUSH lên để khởi tạo cho server!
+              if (
+                serverData.updatedBy === 'SYSTEM_DEFAULT' &&
+                (current.transactions.length > 0 || current.wallets.some((w) => (w.balance || 0) !== 0 || (w.initialBalance || 0) !== 0))
+              ) {
+                get().pushToCloud();
+                return true;
+              }
+
               // Nếu server không có cập nhật mới và không phải force pull, chỉ cập nhật trạng thái
               if (!force && serverLastUpdated && serverLastUpdated === current.lastServerUpdate) {
                 if (current.syncStatus !== 'synced') {
@@ -269,25 +278,12 @@ export const useFinanceStore = create<FinanceState>()(
             if (res.ok) {
               const json = await res.json();
               const serverData = json.data;
-              const current = get();
-              const merged = serverData ? mergeFullState(current, serverData) : null;
 
               set({
                 isSyncing: false,
                 syncStatus: 'synced',
                 lastSyncedAt: new Date().toISOString(),
                 lastServerUpdate: serverData?.lastUpdated || new Date().toISOString(),
-                ...(merged
-                  ? {
-                      wallets: merged.wallets,
-                      transactions: merged.transactions,
-                      categories: merged.categories,
-                      members: merged.members && merged.members.length > 0 ? merged.members : current.members,
-                      deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
-                      deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
-                      deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
-                    }
-                  : {}),
               });
               broadcastChange();
             } else {
@@ -299,7 +295,9 @@ export const useFinanceStore = create<FinanceState>()(
             isPushingLock = false;
             if (pendingPush) {
               pendingPush = false;
-              get().pushToCloud();
+              setTimeout(() => {
+                get().pushToCloud();
+              }, 300);
             }
           }
 
