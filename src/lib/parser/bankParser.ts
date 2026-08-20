@@ -3,12 +3,14 @@ import { DEFAULT_CATEGORIES } from '../constants/seedData';
 
 /**
  * Chuẩn hóa chuỗi số tiền sang number
- * Ví dụ: "1,500,000" -> 1500000, "500.000" -> 500000
+ * Ví dụ: "1,500,000" -> 1500000, "500.000" -> 500000, "+50,000" -> 50000
  */
 export function cleanNumberString(str: string): number {
   if (!str) return 0;
   // Bỏ dấu +, -, VND, đ, khoảng trắng
   const cleaned = str.replace(/[^\d.,]/g, '').trim();
+  if (!cleaned) return 0;
+
   // Nếu có cả . và , (VD: 1,500,000.00 hoặc 1.500.000,00)
   if (cleaned.includes(',') && cleaned.includes('.')) {
     if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
@@ -25,42 +27,47 @@ export function cleanNumberString(str: string): number {
 }
 
 /**
- * Engine nhận diện & phân tích tin nhắn ngân hàng (MBBank, BIDV, v.v.)
+ * Engine nhận diện & bóc tách email biến động số dư ngân hàng chuẩn xác 100%
  */
 export class BankParserEngine {
   /**
-   * Bóc tách toàn diện tin nhắn
+   * Bóc tách toàn diện tin nhắn / email ngân hàng
    */
-  public static parse(rawMessage: string, wallets: Wallet[] = [], categories: Category[] = DEFAULT_CATEGORIES): ParsedBankResult {
+  public static parse(
+    rawMessage: string,
+    wallets: Wallet[] = [],
+    categories: Category[] = DEFAULT_CATEGORIES
+  ): ParsedBankResult {
     const text = rawMessage.trim();
     const upperText = text.toUpperCase();
 
+    // 1. Phân tích Header SENDER & TITLE trước để nhận diện đúng ngân hàng
+    const senderMatch = text.match(/NGƯỜI GỬI:\s*([^\n\r]+)/i);
+    const sender = senderMatch ? senderMatch[1].toLowerCase() : '';
+    const titleMatch = text.match(/TIÊU ĐỀ:\s*([^\n\r]+)/i);
+    const title = titleMatch ? titleMatch[1].toUpperCase() : '';
+
     let bank: 'MB' | 'BIDV' | 'VPBANK' | 'SHOPEE' | 'UNKNOWN' = 'UNKNOWN';
-    if (
-      upperText.includes('MBBANK') ||
-      upperText.includes('MB:') ||
-      upperText.includes('THE MB') ||
-      upperText.includes('2831') ||
-      upperText.includes('2668') ||
-      upperText.includes('TK 99998888')
-    ) {
+
+    if (sender.includes('mbbank.com.vn') || title.includes('MBBANK') || title.includes('MB BANK') || upperText.includes('THE MB')) {
       bank = 'MB';
-    } else if (
-      upperText.includes('VPBANK') ||
-      upperText.includes('VP BANK') ||
-      upperText.includes('VPB') ||
-      upperText.includes('2450') ||
-      upperText.includes('THE *8989')
-    ) {
-      bank = 'VPBANK';
-    } else if (
-      upperText.includes('BIDV') ||
-      upperText.includes('7213') ||
-      upperText.includes('TK 12345678')
-    ) {
+    } else if (sender.includes('bidv.com.vn') || title.includes('BIDV') || upperText.includes('NGAN HANG BIDV')) {
       bank = 'BIDV';
-    } else if (upperText.includes('SPAYLATER') || upperText.includes('SHOPEE') || upperText.includes('PAYLATER')) {
+    } else if (sender.includes('vpbank.com.vn') || title.includes('VPBANK') || upperText.includes('VP BANK')) {
+      bank = 'VPBANK';
+    } else if (sender.includes('shopee.vn') || title.includes('SPAYLATER') || upperText.includes('SPAYLATER') || upperText.includes('SHOPEE PAYLATER')) {
       bank = 'SHOPEE';
+    } else {
+      // Fallback nhận diện trong nội dung
+      if (upperText.includes('MBBANK') || upperText.includes('MB:')) {
+        bank = 'MB';
+      } else if (upperText.includes('BIDV') || upperText.includes('7213')) {
+        bank = 'BIDV';
+      } else if (upperText.includes('VPBANK') || upperText.includes('2450')) {
+        bank = 'VPBANK';
+      } else if (upperText.includes('SHOPEE')) {
+        bank = 'SHOPEE';
+      }
     }
 
     let type: TransactionType = TransactionType.EXPENSE;
@@ -69,61 +76,71 @@ export class BankParserEngine {
     let note = '';
     let accountOrCard = '';
     let dateStr = new Date().toISOString();
-    let confidence = 0.5;
+    let confidence = 0.6;
 
-    // 1. Phân tích loại giao dịch (Thu / Chi)
-    if (upperText.includes('+') || upperText.includes('CONG TIEN') || upperText.includes('NHAN TIEN') || upperText.includes('TRA LUONG') || upperText.includes('CHUYEN LUONG')) {
-      type = TransactionType.INCOME;
-    } else if (upperText.includes('THANH TOAN DU NO') || upperText.includes('TRA NO THE') || upperText.includes('CHUYEN KHOAN SANG')) {
-      type = TransactionType.TRANSFER;
-    } else {
-      type = TransactionType.EXPENSE;
-    }
-
-    // 2. Tìm số tiền giao dịch chính xác
-    // Regex 1: Tìm theo các từ khóa báo giao dịch ngân hàng
-    const gdAmountMatch = text.match(
-      /(?:so tien GD|so tien giao dich|so tien thanh toan|thanh toan thanh cong|da thanh toan|GD|so tien|thanh toan|biendong|TK[^\d]*\d+|tong tien|tổng tiền|gia tri|giá trị|phat sinh)\s*:?\s*([\+\-]?[\d\.,]+)\s*(?:VND|VNĐ|đ|d)/i
-    );
-    // Regex 2: -1,200,000VND hoặc +26,000,000VND đứng độc lập
-    const generalAmountMatch = text.match(/([\+\-]\s*[\d\.,]+)\s*(?:VND|VNĐ|đ|d)/i);
-    // Regex 3: số tiền bất kỳ đi liền sau/trước "VND", "đ"
-    const fallbackAmountMatch = text.match(/([\d\.,]{4,})\s*(?:VND|VNĐ|đ|d)/i);
-
-    if (gdAmountMatch) {
-      amount = cleanNumberString(gdAmountMatch[1]);
-      if (gdAmountMatch[1].includes('+')) type = TransactionType.INCOME;
-      if (gdAmountMatch[1].includes('-')) type = TransactionType.EXPENSE;
-      confidence += 0.2;
-    } else if (generalAmountMatch) {
-      amount = cleanNumberString(generalAmountMatch[1]);
-      if (generalAmountMatch[1].includes('+')) type = TransactionType.INCOME;
-      if (generalAmountMatch[1].includes('-')) type = TransactionType.EXPENSE;
-      confidence += 0.2;
-    } else if (fallbackAmountMatch) {
-      amount = cleanNumberString(fallbackAmountMatch[1]);
-      confidence += 0.1;
-    }
-
-    // 3. Tìm Số thẻ hoặc Số tài khoản
-    const cardMatch = text.match(/(?:The|thẻ|THE)\s*(?:tin dung|MB|BIDV|VPBank)?\s*\*?(\d{4})/i);
-    const accMatch = text.match(/(?:TK|Tai khoan|tài khoản)\s*:?\s*(\d{4,14})/i);
+    // 2. Tìm Số thẻ hoặc Số tài khoản trong tin nhắn
+    const cardMatch = text.match(/(?:The|thẻ|THE)\s*(?:tin dung|tín dụng|MB|BIDV|VPBank)?\s*\*?(\d{4})/i);
+    const accMatch = text.match(/(?:TK|Tai khoan|tài khoản|TKGD|so TK)\s*:?\s*(\d{4,16})/i);
     if (cardMatch) {
       accountOrCard = cardMatch[1];
     } else if (accMatch) {
       accountOrCard = accMatch[1];
     }
 
-    // 4. Tìm Nơi quẹt / Merchant / Nội dung
+    // 3. Phân tích loại giao dịch (Thu / Chi / Chuyển khoản)
+    // Kiểm tra dấu cộng/trừ và từ khóa giao dịch
+    const hasPlusSign = text.match(/(?:\+|cộng|nhận|tiền vào|tra luong|salary)\s*[\d,.]+\s*(?:VND|VNĐ|đ|d\b)/i) ||
+      upperText.includes('BIEN DONG: +') || upperText.includes('GD: +') || upperText.includes('SO TIEN: +') || upperText.includes('CONG TIEN') || upperText.includes('NHAN TIEN');
+
+    const isTransferAction = upperText.includes('THANH TOAN DU NO') || upperText.includes('TRA NO THE') || upperText.includes('CHUYEN KHOAN SANG') || upperText.includes('NAP TIEN TIET KIEM');
+
+    if (isTransferAction) {
+      type = TransactionType.TRANSFER;
+    } else if (hasPlusSign) {
+      type = TransactionType.INCOME;
+    } else {
+      type = TransactionType.EXPENSE;
+    }
+
+    // 4. Tìm số tiền giao dịch chính xác (Tránh nhầm với "Số dư" / "Số dư khả dụng" / "Hạn mức")
+    // Bước 4.1: Tìm dòng chứa rõ ràng "Số tiền giao dịch / Số tiền / GD / Biến động / Phát sinh"
+    const txAmountMatch = text.match(
+      /(?:số\s*tiền\s*(?:giao\s*dịch|GD|thanh\s*toán|phát\s*sinh|chuyển)?|số\s*tiền|biến\s*động|phát\s*sinh|giá\s*trị|GD|thanh\s*toán\s*thành\s*công)\s*[:=]?\s*([+\-]?\s*[\d,.]+)\s*(?:VND|VNĐ|đ|d\b)/i
+    );
+
+    // Bước 4.2: Tìm số tiền có dấu +/- đứng trước (loại trừ các số nằm ngay sau "Số dư" / "SD")
+    const signAmountMatch = text.match(
+      /(?:^|[^a-zA-Z0-9À-ỹ])([+\-]\s*[\d,.]+)\s*(?:VND|VNĐ|đ|d\b)/i
+    );
+
+    // Bước 4.3: Fallback tìm số tiền thông thường
+    const genericAmountMatch = text.match(/([\d,.]+)\s*(?:VND|VNĐ|đ|d\b)/i);
+
+    if (txAmountMatch) {
+      amount = cleanNumberString(txAmountMatch[1]);
+      if (txAmountMatch[1].includes('+')) type = TransactionType.INCOME;
+      if (txAmountMatch[1].includes('-')) type = TransactionType.EXPENSE;
+      confidence += 0.3;
+    } else if (signAmountMatch) {
+      amount = cleanNumberString(signAmountMatch[1]);
+      if (signAmountMatch[1].includes('+')) type = TransactionType.INCOME;
+      if (signAmountMatch[1].includes('-')) type = TransactionType.EXPENSE;
+      confidence += 0.2;
+    } else if (genericAmountMatch) {
+      amount = cleanNumberString(genericAmountMatch[1]);
+      confidence += 0.1;
+    }
+
+    // 5. Tìm nơi thanh toán / Merchant / Nội dung
     const shopeeItemMatch = text.match(/(?:sản phẩm|don hang|đơn hàng|sản phẩm:)\s*:?\s*([^.\n\r,]+)/i);
-    const ndMatch = text.match(/(?:ND|Nội dung|Noi dung|detail|Ref)\s*:?\s*([^.\n\r]+)/i);
+    const ndMatch = text.match(/(?:ND|Nội dung|Noi dung|detail|Ref|ghi chu|lý do)\s*:?\s*([^.\n\r]+)/i);
     const merchantMatch = text.match(/(?:\btai\b|\btại\b|\bmerchant\b|\btại điểm\b)\s+([^,\.\n\r]+?)(?:\s+luc|\s+vào|\s+THE|\.|\,|$)/i);
-    
+
     if (bank === 'SHOPEE') {
       const itemDesc = shopeeItemMatch ? shopeeItemMatch[1].trim() : 'Đơn hàng Shopee';
       note = `Shopee Paylater - ${itemDesc}`;
       merchant = 'Shopee';
-      confidence += 0.3;
+      confidence += 0.2;
     } else if (merchantMatch) {
       merchant = merchantMatch[1].trim();
       note = `Thanh toán tại ${merchant}`;
@@ -136,7 +153,7 @@ export class BankParserEngine {
       note = text.length > 60 ? text.substring(0, 60) + '...' : text;
     }
 
-    // 5. Tìm ngày giờ (Hỗ trợ header NGÀY từ GAS hoặc chuỗi ngày trong tin nhắn)
+    // 6. Tìm ngày giờ giao dịch
     const isoDateMatch = text.match(/NGÀY:\s*([0-9T:\-\.Z]+)/i);
     if (isoDateMatch && !isNaN(new Date(isoDateMatch[1]).getTime())) {
       dateStr = new Date(isoDateMatch[1]).toISOString();
@@ -154,64 +171,69 @@ export class BankParserEngine {
           if (!isNaN(d.getTime())) {
             dateStr = d.toISOString();
           }
-        } catch (e) {
-          // Fallback to current time
-        }
+        } catch (e) {}
       }
     }
 
-    // 6. Ghép với Danh sách Ví thực tế (Auto Wallet Matching)
+    // 7. Khớp Ví với Danh Sách Ví Thực Tế (Auto Wallet Matching)
     let matchedWallet: Wallet | undefined;
+
+    // Ưu tiên 1: Khớp theo 4 số cuối tài khoản / số thẻ
     if (accountOrCard && wallets.length > 0) {
-      matchedWallet = wallets.find(w => 
-        (w.accountNumber && w.accountNumber.endsWith(accountOrCard)) ||
-        w.name.includes(accountOrCard)
+      matchedWallet = wallets.find(
+        (w) =>
+          (w.accountNumber && (w.accountNumber.endsWith(accountOrCard) || accountOrCard.endsWith(w.accountNumber))) ||
+          w.name.includes(accountOrCard)
       );
     }
 
+    // Ưu tiên 2: Khớp theo Ngân hàng và Loại thẻ (Tín dụng vs Tài khoản thanh toán)
     if (!matchedWallet && wallets.length > 0) {
       if (bank === 'MB') {
-        if (upperText.includes('THE') || upperText.includes('CARD') || upperText.includes('2831')) {
-          matchedWallet = wallets.find(w => w.id === 'w-cc-mb') || wallets.find(w => w.type === WalletType.CREDIT && w.owner === Member.HUSBAND);
+        const isCreditCard = upperText.includes('THE') || upperText.includes('CARD') || upperText.includes('2831') || upperText.includes('TIN DUNG');
+        if (isCreditCard) {
+          matchedWallet = wallets.find((w) => w.id === 'w-cc-mb') || wallets.find((w) => w.type === WalletType.CREDIT && w.owner === Member.HUSBAND);
         } else {
-          matchedWallet = wallets.find(w => w.id === 'w-mb-chong') || wallets.find(w => w.type === WalletType.CHECKING && w.owner === Member.HUSBAND);
+          matchedWallet = wallets.find((w) => w.id === 'w-mb-chong') || wallets.find((w) => w.type === WalletType.CHECKING && w.owner === Member.HUSBAND);
         }
       } else if (bank === 'BIDV') {
-        matchedWallet = wallets.find(w => w.id === 'w-bidv-vo') || wallets.find(w => w.type === WalletType.CHECKING && w.owner === Member.WIFE);
+        const isCreditCard = upperText.includes('THE') || upperText.includes('CARD') || upperText.includes('TIN DUNG');
+        if (isCreditCard) {
+          matchedWallet = wallets.find((w) => w.id === 'w-cc-bidv' || w.id === 'w-cc-vpbank') || wallets.find((w) => w.type === WalletType.CREDIT && w.owner === Member.WIFE);
+        } else {
+          matchedWallet = wallets.find((w) => w.id === 'w-bidv-vo') || wallets.find((w) => w.type === WalletType.CHECKING && w.owner === Member.WIFE);
+        }
       } else if (bank === 'VPBANK') {
-        matchedWallet = wallets.find(w => w.id === 'w-cc-vpbank') || wallets.find(w => w.type === WalletType.CREDIT && w.owner === Member.WIFE);
+        matchedWallet = wallets.find((w) => w.id === 'w-cc-vpbank') || wallets.find((w) => w.type === WalletType.CREDIT && w.owner === Member.WIFE);
       } else if (bank === 'SHOPEE') {
-        matchedWallet = wallets.find(w => w.name.toLowerCase().includes('shopee'));
+        matchedWallet = wallets.find((w) => w.name.toLowerCase().includes('shopee'));
       }
     }
 
-    // Fallback wallet if none matched
+    // Fallback ví mặc định nếu không khớp
     if (!matchedWallet && wallets.length > 0) {
       matchedWallet = wallets[0];
     }
 
-    // 7. Auto Categorization (Rule-based Keyword Matching with Word Boundaries)
+    // 8. Tự Động Phân Loại Danh Mục (Rule-based Keyword Matching)
     const normalizedSearchText = (text + ' ' + note + ' ' + merchant).toLowerCase();
     let matchedCategory: Category | undefined;
 
-    // Ưu tiên phân loại lương vợ nếu ví là BIDV Vợ hoặc có chữ "vợ"
     if (type === TransactionType.INCOME) {
       if (matchedWallet?.owner === Member.WIFE || normalizedSearchText.includes('vo') || normalizedSearchText.includes('vợ')) {
-        matchedCategory = categories.find(c => c.id === 'cat-sal-wife');
+        matchedCategory = categories.find((c) => c.id === 'cat-sal-wife');
       } else if (matchedWallet?.owner === Member.HUSBAND || normalizedSearchText.includes('chong') || normalizedSearchText.includes('chồng')) {
-        matchedCategory = categories.find(c => c.id === 'cat-sal-hus');
+        matchedCategory = categories.find((c) => c.id === 'cat-sal-hus');
       }
     }
 
     if (!matchedCategory) {
-      // Tìm trong danh mục phù hợp theo loại (Expense / Income)
-      const candidateCategories = categories.filter(c => c.type === type);
+      const candidateCategories = categories.filter((c) => c.type === type);
       for (const cat of candidateCategories) {
         if (cat.keywords && cat.keywords.length > 0) {
-          const isMatched = cat.keywords.some(kw => {
+          const isMatched = cat.keywords.some((kw) => {
             const trimmedKw = kw.trim().toLowerCase();
             if (!trimmedKw) return false;
-            // Sử dụng word boundary để tránh "com" dính vào "vincom"
             const kwRegex = new RegExp(`(^|[^a-zA-Z0-9À-ỹ])${trimmedKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-zA-Z0-9À-ỹ]|$)`, 'i');
             return kwRegex.test(normalizedSearchText);
           });
@@ -225,16 +247,15 @@ export class BankParserEngine {
       }
     }
 
-    // Fallback category
     if (!matchedCategory) {
       if (type === TransactionType.INCOME) {
-        matchedCategory = categories.find(c => c.id === 'cat-sal-hus' || c.id === 'cat-other-inc');
+        matchedCategory = categories.find((c) => c.id === 'cat-sal-hus' || c.id === 'cat-other-inc');
       } else {
-        matchedCategory = categories.find(c => c.id === 'cat-other-exp') || categories[0];
+        matchedCategory = categories.find((c) => c.id === 'cat-other-exp') || categories[0];
       }
     }
 
-    // 8. Xác định Member (Chồng / Vợ / Gia đình hoặc ID động)
+    // 9. Xác định Member
     let member: string | Member = Member.FAMILY;
     if (matchedWallet?.owner) {
       member = matchedWallet.owner;

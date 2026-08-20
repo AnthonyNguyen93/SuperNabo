@@ -114,54 +114,41 @@ export const SettingsView: React.FC = () => {
 
   const googleAppsScriptCode = `/**
  * ============================================================================
- * NABO FINAL - TỰ ĐỘNG HÓA GMAIL BÓC TÁCH BIẾN ĐỘNG SỐ DƯ 24/7
+ * NABO FINAL - TỰ ĐỘNG BÓC TÁCH EMAIL NGÂN HÀNG & SHOPEE 24/7 (BẢN V2.0)
  * ============================================================================
- * - Hỗ trợ tự động: MBBank, BIDV, VPBank, Shopee Paylater
- * - CHỈ BẮT ĐẦU TÍNH TỪ THỜI ĐIỂM NÀY TRỞ ĐI (Bỏ qua 100% email cũ trong quá khứ)
+ * - Tự động nhận diện: MBBank, BIDV, VPBank, Shopee Paylater
+ * - CHỐNG TRÙNG LẶP & CHỈ XỬ LÝ GIAO DỊCH PHÁT SINH TỪ BÂY GIỜ TRỞ ĐI
  */
 
 const NABO_CONFIG = {
   WEBHOOK_URL: '${wifeShareUrl}/api/v1/webhook/ingest',
   API_KEY: '${webhookApiKey}',
-  FAMILY_CODE: '${familySyncCode}',
-  LABEL_NAME: 'Nabo/Da_Xu_Ly'
+  FAMILY_CODE: '${familySyncCode}'
 };
 
 function autoSyncBankEmailsToNabo() {
-  let label = GmailApp.getUserLabelByName(NABO_CONFIG.LABEL_NAME);
-  if (!label) {
-    label = GmailApp.createLabel(NABO_CONFIG.LABEL_NAME);
-  }
-
   const props = PropertiesService.getScriptProperties();
-  let initializedTime = props.getProperty('NABO_INIT_TIME');
+  let initTime = props.getProperty('NABO_INIT_TIME');
 
   // LẦN CHẠY ĐẦU TIÊN (Khởi tạo mốc thời gian an toàn):
-  // Đánh dấu toàn bộ email cũ có sẵn thành "Đã xử lý" để không bao giờ quét nhầm
-  if (!initializedTime) {
+  // Bỏ qua 100% email cũ trong quá khứ, chỉ bắt đầu quét từ giây phút này trở đi
+  if (!initTime) {
     const now = new Date();
     props.setProperty('NABO_INIT_TIME', now.toISOString());
-
-    const oldThreads = GmailApp.search('is:unread (from:(mbbank OR bidv OR vpbank OR shopee OR "mbbank.com.vn" OR "bidv.com.vn" OR "vpbank.com.vn") OR subject:(SPayLater OR "biến động" OR "giao dịch" OR "sao kê" OR "thanh toán"))', 0, 50);
-    for (let t = 0; t < oldThreads.length; t++) {
-      oldThreads[t].addLabel(label);
-      oldThreads[t].markRead();
-    }
-    Logger.log('✅ Khởi tạo thành công! Toàn bộ email cũ trước ' + now.toLocaleString('vi-VN') + ' đã được bỏ qua an toàn.');
-    Logger.log('🚀 Kể từ bây giờ, chỉ các giao dịch mới phát sinh mới được gửi về Nabo Final.');
+    Logger.log('✅ ĐÃ KHỞI TẠO MỐC THỜI GIAN: ' + now.toLocaleString('vi-VN'));
+    Logger.log('🚀 Kể từ bây giờ, chỉ email biến động số dư mới phát sinh mới được gửi về Nabo!');
     return;
   }
 
-  const initDate = new Date(initializedTime);
+  const startTime = new Date(initTime);
 
-  // Quét các email ngân hàng mới chưa đọc
-  const searchQuery = 'is:unread -label:' + NABO_CONFIG.LABEL_NAME + ' newer_than:2d (' +
+  // Quét các email ngân hàng mới nhận
+  const searchQuery = 'is:unread newer_than:2d (' +
     'from:(mbbank OR bidv OR vpbank OR shopee OR "mbbank.com.vn" OR "bidv.com.vn" OR "vpbank.com.vn") OR ' +
     'subject:(SPayLater OR "biến động" OR "giao dịch" OR "sao kê" OR "thanh toán" OR "phát sinh" OR "MBBank" OR "BIDV" OR "VPBank")' +
   ')';
 
   const threads = GmailApp.search(searchQuery, 0, 10);
-  Logger.log('Tìm thấy ' + threads.length + ' luồng email ngân hàng mới.');
 
   for (let i = 0; i < threads.length; i++) {
     const messages = threads[i].getMessages();
@@ -169,21 +156,23 @@ function autoSyncBankEmailsToNabo() {
       const msg = messages[j];
       const msgDate = msg.getDate();
 
-      // Chỉ xử lý nếu email đến SAU thời điểm khởi tạo script
-      if (msg.isUnread() && msgDate.getTime() >= initDate.getTime() - 60000) {
-        const subject = msg.getSubject();
-        const from = msg.getFrom();
+      // Chỉ xử lý nếu email đến SAU thời điểm khởi tạo
+      if (msg.isUnread() && msgDate.getTime() >= startTime.getTime()) {
+        const subject = msg.getSubject() || '';
+        const from = msg.getFrom() || '';
         let plainBody = msg.getPlainBody() || '';
         if (!plainBody.trim() && msg.getBody) {
           plainBody = msg.getBody().replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
         }
         const date = msgDate.toISOString();
+        const msgId = msg.getId();
 
-        const fullContent = 'TIÊU ĐỀ: ' + subject + '\\nNGƯỜI GỬI: ' + from + '\\nNGÀY: ' + date + '\\n\\n' + plainBody;
+        const fullContent = 'TIÊU ĐỀ: ' + subject + '\\nNGƯỜI GỬI: ' + from + '\\nNGÀY: ' + date + '\\nMSG_ID: ' + msgId + '\\n\\n' + plainBody;
 
         try {
           const payload = JSON.stringify({
             rawMessage: fullContent,
+            messageId: msgId,
             subject: subject,
             from: from,
             date: date,
@@ -199,26 +188,26 @@ function autoSyncBankEmailsToNabo() {
           };
 
           const response = UrlFetchApp.fetch(NABO_CONFIG.WEBHOOK_URL + '?familyCode=' + NABO_CONFIG.FAMILY_CODE, options);
-          Logger.log('Đã gửi tới Nabo: ' + response.getContentText());
+          Logger.log('✅ Đã gửi tới Nabo (' + subject + '): ' + response.getContentText());
 
+          // Đánh dấu đã đọc ngay lập tức để không quét lại
           msg.markRead();
-          threads[i].addLabel(label);
         } catch (err) {
-          Logger.log('Lỗi khi gửi webhook: ' + err.toString());
+          Logger.log('❌ Lỗi khi gửi webhook: ' + err.toString());
         }
-      } else if (msg.isUnread()) {
-        // Nếu là email cũ trước thời điểm khởi tạo, đánh dấu đã xử lý
-        threads[i].addLabel(label);
+      } else if (msg.isUnread() && msgDate.getTime() < startTime.getTime()) {
+        // Email cũ trước mốc khởi tạo -> Đánh dấu đã đọc an toàn
         msg.markRead();
       }
     }
   }
 }
 
-// Hàm hỗ trợ đặt lại mốc thời gian tính từ lúc này nếu muốn:
+// Hàm bấm nút này nếu muốn đặt lại mốc thời gian bắt đầu từ bây giờ:
 function resetAndStartFromNow() {
   PropertiesService.getScriptProperties().deleteProperty('NABO_INIT_TIME');
   autoSyncBankEmailsToNabo();
+  Logger.log('🔄 Đã đặt lại mốc thời gian thành công!');
 }
 `;
 

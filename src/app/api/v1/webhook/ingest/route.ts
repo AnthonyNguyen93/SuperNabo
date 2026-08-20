@@ -3,6 +3,7 @@ import { BankParserEngine } from '@/lib/parser/bankParser';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS } from '@/lib/constants/seedData';
 import { Transaction, TransactionType } from '@/types';
 import { CloudDbManager } from '@/lib/server/cloudDb';
+import { recalculateWalletBalances } from '@/lib/sync/merger';
 
 const EXPECTED_API_KEY = process.env.WEBHOOK_API_KEY || 'ff_live_secret_key_8888';
 
@@ -19,11 +20,13 @@ export async function POST(req: NextRequest) {
     }
 
     let rawText = '';
+    let messageId = '';
     const contentType = req.headers.get('content-type') || '';
 
     if (contentType.includes('application/json')) {
       const body = await req.json();
       rawText = body.rawMessage || body.text || body.message || body.body || JSON.stringify(body);
+      messageId = body.messageId || '';
       if (!providedKey && body.apiKey) {
         providedKey = body.apiKey;
       }
@@ -59,37 +62,85 @@ export async function POST(req: NextRequest) {
       currentFamilyData.categories || DEFAULT_CATEGORIES
     );
 
+    // Nếu số tiền bằng 0 hoặc không bóc tách được số tiền hợp lệ -> Bỏ qua an toàn
+    if (!parsed.amount || parsed.amount <= 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Không tìm thấy số tiền hợp lệ trong email biến động số dư. Đã bỏ qua an toàn.',
+          rawText,
+        },
+        { status: 200 }
+      );
+    }
+
     const now = new Date().toISOString();
+    const targetWalletId = parsed.walletId || (currentFamilyData.wallets?.[0]?.id || 'w-mb-chong');
+
+    // === CHỐNG TRÙNG LẶP GIAO DỊCH (Anti-Duplication Protection) ===
+    const existingTransactions = currentFamilyData.transactions || [];
+    const isDuplicate = existingTransactions.some((existingTx) => {
+      if (!existingTx) return false;
+      // 1. Trùng messageId từ Gmail
+      if (messageId && existingTx.rawMessage && existingTx.rawMessage.includes(messageId)) {
+        return true;
+      }
+      // 2. Trùng hoàn toàn nội dung rawMessage
+      if (existingTx.rawMessage && existingTx.rawMessage === rawText) {
+        return true;
+      }
+      // 3. Trùng Ví, Loại giao dịch, Số tiền và thời điểm giao dịch cách nhau dưới 15 phút
+      const isSameWallet = existingTx.walletId === targetWalletId;
+      const isSameType = existingTx.type === parsed.type;
+      const isSameAmount = existingTx.amount === parsed.amount;
+      const timeDiff = Math.abs(
+        new Date(existingTx.date || existingTx.createdAt).getTime() -
+        new Date(parsed.date || now).getTime()
+      );
+
+      if (isSameWallet && isSameType && isSameAmount && timeDiff < 15 * 60 * 1000) {
+        return true;
+      }
+      return false;
+    });
+
+    if (isDuplicate) {
+      return NextResponse.json(
+        {
+          success: true,
+          message: 'Giao dịch này đã được ghi nhận trước đó. Hệ thống tự động bỏ qua để tránh trùng lặp số dư!',
+          isDuplicate: true,
+          amount: parsed.amount,
+        },
+        { status: 200 }
+      );
+    }
+
     const newTransaction: Transaction = {
       id: `tx-auto-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       type: parsed.type,
       amount: parsed.amount,
-      walletId: parsed.walletId || (currentFamilyData.wallets?.[0]?.id || 'w-mb-chong'),
+      walletId: targetWalletId,
       categoryId: parsed.categoryId || 'cat-other-exp',
       member: parsed.member || (parsed.bank === 'BIDV' || parsed.bank === 'VPBANK' ? 'WIFE' : 'HUSBAND'),
       date: parsed.date || now,
       note: parsed.note || (parsed.merchant ? `Thanh toán tại ${parsed.merchant}` : 'Giao dịch bóc tách tự động qua Email'),
       source: 'WEBHOOK',
-      rawMessage: rawText,
+      rawMessage: messageId ? `ID: ${messageId}\n${rawText}` : rawText,
       isAutoCategorized: true,
       createdAt: now,
       updatedAt: now,
     };
 
-    const updatedWallets = (currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS).map((wallet: any) => {
-      if (wallet.id === newTransaction.walletId) {
-        if (newTransaction.type === TransactionType.EXPENSE) {
-          return { ...wallet, balance: wallet.balance - newTransaction.amount, updatedAt: now };
-        } else if (newTransaction.type === TransactionType.INCOME) {
-          return { ...wallet, balance: wallet.balance + newTransaction.amount, updatedAt: now };
-        }
-      }
-      return wallet;
-    });
+    const newTransactionsList = [newTransaction, ...existingTransactions];
+    const updatedWallets = recalculateWalletBalances(
+      currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS,
+      newTransactionsList
+    );
 
     const updatedData = await CloudDbManager.saveFamilyData(familyCode, {
       wallets: updatedWallets,
-      transactions: [newTransaction, ...(currentFamilyData.transactions || [])],
+      transactions: newTransactionsList,
       categories: currentFamilyData.categories,
       updatedBy: 'AUTOMATION_WEBHOOK',
     });
@@ -122,8 +173,8 @@ export async function GET() {
   return NextResponse.json({
     status: 'online',
     service: 'FamilyFin Bank Webhook Ingestion Engine',
-    version: '1.0.0',
-    supportedBanks: ['MBBank (Quân Đội)', 'BIDV', 'Techcombank', 'Vietcombank', 'TPBank', 'VPBank', 'Momo'],
-    docs: 'Gửi POST request chứa raw text SMS hoặc JSON { rawMessage: "..." } kèm header x-api-key',
+    version: '1.1.0',
+    supportedBanks: ['MBBank (Quân Đội)', 'BIDV', 'Techcombank', 'Vietcombank', 'TPBank', 'VPBank', 'Shopee Paylater'],
+    docs: 'Gửi POST request chứa raw text SMS hoặc JSON { rawMessage: "...", messageId: "..." } kèm header x-api-key',
   });
 }
