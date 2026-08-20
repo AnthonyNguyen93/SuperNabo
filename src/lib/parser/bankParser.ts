@@ -81,7 +81,7 @@ export class BankParserEngine {
 
     // 2. Tìm Số thẻ hoặc Số tài khoản trong tin nhắn
     const cardMatch = text.match(/(?:The|thẻ|THE)\s*(?:tin dung|tín dụng|MB|BIDV|VPBank)?\s*\*?(\d{4})/i);
-    const accMatch = text.match(/(?:TK|Tai khoan|tài khoản|TKGD|so TK)\s*:?\s*(\d{4,16})/i);
+    const accMatch = text.match(/(?:TK|Tai khoan|tài khoản|TKGD|so TK|Debit account|Tài khoản nguồn|Credit account|Tài khoản nhận|Tài khoản ghi có)\s*:?\s*(\d{4,16})/i);
     if (cardMatch) {
       accountOrCard = cardMatch[1];
     } else if (accMatch) {
@@ -95,7 +95,10 @@ export class BankParserEngine {
       upperText.includes('GD: +') ||
       upperText.includes('SO TIEN: +') ||
       upperText.includes('CONG TIEN') ||
-      upperText.includes('NHAN TIEN');
+      upperText.includes('NHAN TIEN') ||
+      upperText.includes('CHUYEN TIEN DEN') ||
+      upperText.includes('NHAN TIEN CHUYEN KHOAN') ||
+      (upperText.includes('SO TIEN GHI CO') && !upperText.includes('TAI KHOAN NGUON'));
 
     const isInternalPayDebt =
       upperText.includes('THANH TOAN DU NO') ||
@@ -112,7 +115,7 @@ export class BankParserEngine {
 
     // 4. Tìm số tiền giao dịch chính xác (Tránh nhầm với "Số dư" / "Số dư khả dụng" / "Hạn mức")
     const txAmountMatch = text.match(
-      /(?:số\s*tiền\s*(?:giao\s*dịch|GD|thanh\s*toán|phát\s*sinh|chuyển)?|số\s*tiền|biến\s*động|phát\s*sinh|giá\s*trị|GD|thanh\s*toán\s*thành\s*công)\s*[:=]?\s*([+\-]?\s*[\d,.]+)\s*(?:VND|VNĐ|đ|d\b)/i
+      /(?:số\s*tiền\s*(?:giao\s*dịch|GD|thanh\s*toán|phát\s*sinh|chuyển|ghi\s*có|ghi\s*nợ)?|transaction\s*amount|credit\s*amount|debit\s*amount|số\s*tiền|biến\s*động|phát\s*sinh|giá\s*trị|GD|thanh\s*toán\s*thành\s*công)\s*[:=]?\s*([+\-]?\s*[\d,.]+)\s*(?:VND|VNĐ|đ|d\b)/i
     );
 
     const signAmountMatch = text.match(
@@ -231,20 +234,30 @@ export class BankParserEngine {
       matchedWallet = wallets[0];
     }
 
-    // Kiểm tra nếu là chuyển tiền nội bộ giữa 2 vợ chồng (VD: Vợ chuyển sang MB của Chồng)
-    if (bank === 'BIDV' && (upperText.includes('2668') || upperText.includes('NGUYEN THANH NAM') || upperText.includes('THÀNH NAM'))) {
+    // Kiểm tra nếu là chuyển tiền nội bộ giữa 2 vợ chồng (BẮT BUỘC KHỚP ĐÚNG SỐ TÀI KHOẢN TRONG VÍ & ĐÚNG NGÂN HÀNG)
+    const isStrictTransferToHusbandMB =
+      bank === 'BIDV' &&
+      (upperText.includes('2668') || upperText.includes('MBBANK') || upperText.includes('QUAN DOI')) &&
+      (upperText.includes('2668') || (upperText.includes('MB') && (upperText.includes('NGUYEN THANH NAM') || upperText.includes('THÀNH NAM'))));
+
+    const isStrictTransferToWifeBIDV =
+      bank === 'MB' &&
+      (upperText.includes('7213') || upperText.includes('BIDV') || upperText.includes('DAU TU VA PHAT TRIEN')) &&
+      (upperText.includes('7213') || (upperText.includes('BIDV') && (upperText.includes('NGUYEN NHAT HA') || upperText.includes('NHẬT HÀ'))));
+
+    if (isStrictTransferToHusbandMB) {
       const mbHusbandWallet = wallets.find((w) => w.id === 'w-mb-chong');
       if (mbHusbandWallet && matchedWallet && matchedWallet.id !== mbHusbandWallet.id) {
         type = TransactionType.TRANSFER;
         toWalletId = mbHusbandWallet.id;
-        note = 'Chuyển tiền nội bộ cho Chồng (MBBank)';
+        note = 'Chuyển tiền nội bộ cho Chồng (MBBank 2668)';
       }
-    } else if (bank === 'MB' && (upperText.includes('7213') || upperText.includes('NGUYEN NHAT HA') || upperText.includes('NHẬT HÀ'))) {
+    } else if (isStrictTransferToWifeBIDV) {
       const bidvWifeWallet = wallets.find((w) => w.id === 'w-bidv-vo');
       if (bidvWifeWallet && matchedWallet && matchedWallet.id !== bidvWifeWallet.id) {
         type = TransactionType.TRANSFER;
         toWalletId = bidvWifeWallet.id;
-        note = 'Chuyển tiền nội bộ cho Vợ (BIDV)';
+        note = 'Chuyển tiền nội bộ cho Vợ (BIDV 7213)';
       }
     }
 
