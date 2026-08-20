@@ -92,13 +92,13 @@ async function saveRemoteKv(familyCode: string, payload: SyncPayload): Promise<b
 
   if (upstashUrl && upstashToken) {
     try {
-      const res = await fetch(`${upstashUrl}/set/familyfin_${encodeURIComponent(familyCode)}`, {
+      const res = await fetch(`${upstashUrl}`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${upstashToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(['SET', `familyfin_${familyCode}`, JSON.stringify(payload)]),
       });
       if (res.ok) {
         return true;
