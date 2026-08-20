@@ -742,6 +742,8 @@ export const useFinanceStore = create<FinanceState>()(
           let otherIncome = 0;
 
           let totalExpense = 0;
+          let cashExpense = 0;
+          let creditExpense = 0;
           let husbandExpense = 0;
           let wifeExpense = 0;
           let familyExpense = 0;
@@ -762,6 +764,8 @@ export const useFinanceStore = create<FinanceState>()(
 
               if (txYear === year && txMonth === month) {
                 const memKey = (tx.member as string) || 'FAMILY';
+                const wallet = state.wallets.find((w) => w.id === tx.walletId);
+                const isCreditCard = wallet?.type === WalletType.CREDIT;
 
                 if (tx.type === TransactionType.INCOME) {
                   totalIncome += tx.amount;
@@ -778,6 +782,12 @@ export const useFinanceStore = create<FinanceState>()(
                   totalExpense += tx.amount;
                   memberExpenses[memKey] = (memberExpenses[memKey] || 0) + tx.amount;
 
+                  if (isCreditCard) {
+                    creditExpense += tx.amount;
+                  } else {
+                    cashExpense += tx.amount;
+                  }
+
                   if (tx.member === Member.HUSBAND || tx.member === 'HUSBAND') {
                     husbandExpense += tx.amount;
                   } else if (tx.member === Member.WIFE || tx.member === 'WIFE') {
@@ -791,6 +801,7 @@ export const useFinanceStore = create<FinanceState>()(
           });
 
           const netSavings = totalIncome - totalExpense;
+          const cashFlowNet = totalIncome - cashExpense;
           const savingsRate = totalIncome > 0 ? (netSavings / totalIncome) * 100 : 0;
 
           const creditCardDebt = state.wallets
@@ -805,6 +816,9 @@ export const useFinanceStore = create<FinanceState>()(
             wifeIncome,
             otherIncome,
             totalExpense,
+            cashExpense,
+            creditExpense,
+            cashFlowNet,
             husbandExpense,
             wifeExpense,
             familyExpense,

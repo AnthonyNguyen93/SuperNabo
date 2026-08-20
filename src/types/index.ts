@@ -90,6 +90,9 @@ export interface MonthlyFinancialSummary {
   netSavings: number;          // Tiết kiệm ròng = Thu nhập - Chi tiêu
   savingsRate: number;         // Tỷ lệ tiết kiệm (%)
   creditCardDebt: number;      // Tổng dư nợ thẻ tín dụng hiện tại
+  cashExpense?: number;        // Chi tiêu tiền túi thực tế (Tiền mặt & TK)
+  creditExpense?: number;      // Chi tiêu thẻ tín dụng (Dư nợ chờ trả kỳ sau)
+  cashFlowNet?: number;        // Dòng tiền thực = Thu nhập - Chi tiêu tiền túi
   memberExpenses: Record<string, number>; // memberId -> tổng chi tiêu trong tháng
   memberIncomes: Record<string, number>;  // memberId -> tổng thu nhập trong tháng
   

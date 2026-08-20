@@ -70,8 +70,8 @@ export const DEFAULT_CLEAN_WALLETS: Wallet[] = [
     owner: Member.HUSBAND,
     balance: 0, // Dư nợ ban đầu: 0đ
     creditLimit: 50000000,
-    statementDay: 20,
-    dueDay: 5,
+    statementDay: 10,
+    dueDay: 25,
     gracePeriodDays: 45,
     currency: 'VND',
     color: '#6366f1', // indigo-500
