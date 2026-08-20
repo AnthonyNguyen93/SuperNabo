@@ -39,6 +39,16 @@ export default function Home() {
   useEffect(() => {
     setMounted(true);
 
+    // Đồng bộ theme sáng/tối chuẩn xác theo state
+    const isDark = useFinanceStore.getState().isDarkMode;
+    if (typeof document !== 'undefined') {
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
     // Kéo dữ liệu mới nhất ngay khi mở app
     fetchFromCloud(true);
 

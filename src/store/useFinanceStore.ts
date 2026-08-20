@@ -138,7 +138,7 @@ export const useFinanceStore = create<FinanceState>()(
         familySyncCode: 'FAMILY-FIN-8888',
         selectedYear: new Date().getFullYear(),
         selectedMonth: new Date().getMonth() + 1,
-        isDarkMode: true,
+        isDarkMode: false,
 
         isSyncing: false,
         syncStatus: 'synced',
