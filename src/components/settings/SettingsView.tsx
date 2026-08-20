@@ -9,28 +9,16 @@ import {
   Download,
   Upload,
   RotateCcw,
-  Key,
   Copy,
   Check,
-  Terminal,
-  Smartphone,
-  Plus,
   Trash2,
   Edit3,
   X,
   Sparkles,
-  ShieldAlert,
-  Send,
-  Zap,
   Users,
   RefreshCw,
   Share2,
   UserPlus,
-  Mail,
-  FileCode,
-  Play,
-  CheckCircle2,
-  ExternalLink,
   ChevronDown,
   ChevronUp,
   History,
@@ -40,8 +28,6 @@ import {
 
 export const SettingsView: React.FC = () => {
   const {
-    webhookApiKey,
-    setWebhookApiKey,
     familySyncCode,
     setFamilySyncCode,
     fetchFromCloud,
@@ -66,10 +52,8 @@ export const SettingsView: React.FC = () => {
     deleteMember,
   } = useFinanceStore();
 
-  const [copiedKey, setCopiedKey] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedCurl, setCopiedCurl] = useState(false);
   const [syncCodeInput, setSyncCodeInput] = useState(familySyncCode);
 
   // Form thêm danh mục
@@ -112,165 +96,9 @@ export const SettingsView: React.FC = () => {
   };
 
   const [isCloudSyncExpanded, setIsCloudSyncExpanded] = useState(false);
-  const [isAutomationExpanded, setIsAutomationExpanded] = useState(false);
   const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
   const [isMembersExpanded, setIsMembersExpanded] = useState(false);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
-
-  const [copiedGasScript, setCopiedGasScript] = useState(false);
-
-  const googleAppsScriptCode = `/**
- * ============================================================================
- * NABO FINAL - BÓC TÁCH GMAIL TỰ ĐỘNG (BẢN V3.0 SIÊU BẢO VỆ)
- * ============================================================================
- * 🛡️ 3 LỚP KHÓA CHỐNG ĐỌC LẠI EMAIL CŨ & TRÁNH TRÙNG LẶP 100%:
- * 1. Gắn nhãn Gmail "Nabo_Processed" (loại trừ vĩnh viễn khỏi tìm kiếm).
- * 2. Khóa mốc thời gian (chỉ nhận email phát sinh sau thời điểm cài đặt).
- * 3. Bộ nhớ đệm ID tin nhắn (Message ID Cache) chống gửi 2 lần.
- */
-
-const NABO_CONFIG = {
-  WEBHOOK_URL: '${wifeShareUrl}/api/v1/webhook/ingest',
-  API_KEY: '${webhookApiKey}',
-  FAMILY_CODE: '${familySyncCode}',
-  LABEL_NAME: 'Nabo_Processed'
-};
-
-// 1. HÀM CHẠY ĐỊNH KỲ MỖI 1 PHÚT (Trigger)
-function autoSyncBankEmailsToNabo() {
-  const props = PropertiesService.getScriptProperties();
-  const initTimeStr = props.getProperty('NABO_START_TIMESTAMP');
-
-  // Nếu chưa khởi tạo mốc thời gian -> Chạy hàm khởi tạo an toàn trước
-  if (!initTimeStr) {
-    khoiTaoMocThoiGianMoi();
-    return;
-  }
-
-  const startTimestamp = parseInt(initTimeStr, 10);
-  let processedIds = JSON.parse(props.getProperty('PROCESSED_MSG_IDS') || '[]');
-
-  // Đảm bảo có nhãn Gmail để gắn
-  let label = GmailApp.getUserLabelByName(NABO_CONFIG.LABEL_NAME);
-  if (!label) {
-    label = GmailApp.createLabel(NABO_CONFIG.LABEL_NAME);
-  }
-
-  // Quét các email chưa có nhãn Nabo_Processed trong 2 ngày gần đây
-  const searchQuery = '-label:' + NABO_CONFIG.LABEL_NAME + ' newer_than:2d (' +
-    'from:(mbbank OR bidv OR vpbank OR shopee OR "mbbank.com.vn" OR "bidv.com.vn" OR "vpbank.com.vn") OR ' +
-    'subject:(SPayLater OR "biến động" OR "giao dịch" OR "sao kê" OR "thanh toán" OR "phát sinh" OR "MBBank" OR "BIDV" OR "VPBank")' +
-  ')';
-
-  const threads = GmailApp.search(searchQuery, 0, 10);
-
-  for (let i = 0; i < threads.length; i++) {
-    const thread = threads[i];
-    const messages = thread.getMessages();
-
-    for (let j = 0; j < messages.length; j++) {
-      const msg = messages[j];
-      const msgId = msg.getId();
-      const msgTime = msg.getDate().getTime();
-
-      // Nếu email này phát sinh SAU mốc khởi tạo VÀ chưa từng được gửi đi
-      if (msgTime >= startTimestamp && !processedIds.includes(msgId)) {
-        const subject = msg.getSubject() || '';
-        const from = msg.getFrom() || '';
-        let plainBody = msg.getPlainBody() || '';
-        if (!plainBody.trim() && msg.getBody) {
-          plainBody = msg.getBody().replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
-        }
-        const dateStr = msg.getDate().toISOString();
-
-        const fullContent = 'TIÊU ĐỀ: ' + subject + '\\nNGƯỜI GỬI: ' + from + '\\nNGÀY: ' + dateStr + '\\nMSG_ID: ' + msgId + '\\n\\n' + plainBody;
-
-        try {
-          const payload = JSON.stringify({
-            rawMessage: fullContent,
-            messageId: msgId,
-            subject: subject,
-            from: from,
-            date: dateStr,
-            apiKey: NABO_CONFIG.API_KEY,
-            familyCode: NABO_CONFIG.FAMILY_CODE
-          });
-
-          const options = {
-            method: 'post',
-            contentType: 'application/json',
-            payload: payload,
-            muteHttpExceptions: true
-          };
-
-          const response = UrlFetchApp.fetch(NABO_CONFIG.WEBHOOK_URL + '?familyCode=' + NABO_CONFIG.FAMILY_CODE, options);
-          Logger.log('✅ Đã gửi tới Nabo (' + subject + '): ' + response.getContentText());
-
-          // Lưu ID tin nhắn vào bộ nhớ đã xử lý
-          processedIds.push(msgId);
-          if (processedIds.length > 200) {
-            processedIds = processedIds.slice(-200); // Giữ 200 ID gần nhất
-          }
-          props.setProperty('PROCESSED_MSG_IDS', JSON.stringify(processedIds));
-        } catch (err) {
-          Logger.log('❌ Lỗi khi gửi webhook: ' + err.toString());
-        }
-      }
-
-      // Luôn gắn nhãn và đánh dấu đã đọc để vĩnh viễn không quét lại
-      msg.markRead();
-    }
-    thread.addLabel(label);
-  }
-}
-
-// 2. HÀM KHỞI TẠO MỐC THỜI GIAN (Khóa 100% email cũ trong quá khứ)
-function khoiTaoMocThoiGianMoi() {
-  const props = PropertiesService.getScriptProperties();
-  const now = new Date();
-  
-  // Lưu mốc thời gian là NGAY BÂY GIỜ
-  props.setProperty('NABO_START_TIMESTAMP', now.getTime().toString());
-  props.setProperty('PROCESSED_MSG_IDS', '[]');
-
-  let label = GmailApp.getUserLabelByName(NABO_CONFIG.LABEL_NAME);
-  if (!label) {
-    label = GmailApp.createLabel(NABO_CONFIG.LABEL_NAME);
-  }
-
-  // Quét và gắn nhãn "Nabo_Processed" cho 50 luồng email ngân hàng cũ để bỏ qua hoàn toàn
-  const oldThreads = GmailApp.search('newer_than:7d (from:(mbbank OR bidv OR vpbank OR shopee) OR subject:("biến động" OR "giao dịch" OR "sao kê" OR "thanh toán"))', 0, 50);
-  for (let t = 0; t < oldThreads.length; t++) {
-    oldThreads[t].addLabel(label);
-  }
-
-  Logger.log('🎉 ĐÃ KHÓA TOÀN BỘ EMAIL CŨ TRƯỚC ' + now.toLocaleString('vi-VN'));
-  Logger.log('🚀 Kể từ giây phút này, chỉ email mới phát sinh mới được bóc tách vào Nabo!');
-}
-`;
-
-  const handleCopyGasScript = () => {
-    navigator.clipboard.writeText(googleAppsScriptCode);
-    setCopiedGasScript(true);
-    setTimeout(() => setCopiedGasScript(false), 2500);
-  };
-
-  const handleCopyKey = () => {
-    navigator.clipboard.writeText(webhookApiKey);
-    setCopiedKey(true);
-    setTimeout(() => setCopiedKey(false), 2000);
-  };
-
-  const curlCommand = `curl -X POST https://your-domain.com/api/v1/webhook/ingest \\
-  -H "Content-Type: application/json" \\
-  -H "x-api-key: ${webhookApiKey}" \\
-  -d '{"rawMessage": "Thong bao: The MB *6868 vua thanh toan so tien 500,000 VND tai WINMART"}'`;
-
-  const handleCopyCurl = () => {
-    navigator.clipboard.writeText(curlCommand);
-    setCopiedCurl(true);
-    setTimeout(() => setCopiedCurl(false), 2000);
-  };
 
   const handleExport = () => {
     const jsonStr = exportDataJSON();
@@ -300,7 +128,6 @@ function khoiTaoMocThoiGianMoi() {
     };
     reader.readAsText(file);
   };
-
 
   const handleAddCategory = (e: React.FormEvent) => {
     e.preventDefault();
@@ -453,186 +280,7 @@ function khoiTaoMocThoiGianMoi() {
         )}
       </div>
 
-      {/* 2. Tự Động Hóa Gmail & Webhook Ingestion 24/7 */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
-        <div
-          role="button"
-          onClick={() => setIsAutomationExpanded(!isAutomationExpanded)}
-          className="flex items-center justify-between cursor-pointer select-none"
-        >
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center">
-              <Zap className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                <span>Tự Động Hóa Gmail & Webhook 24/7</span>
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300">
-                  Khuyên dùng
-                </span>
-              </h3>
-              <p className="text-xs text-slate-500 font-medium">
-                Tự động bóc tách email biến động số dư (MBBank, BIDV, VPBank, Shopee Paylater) • Chạm để {isAutomationExpanded ? 'thu gọn' : 'mở rộng'}
-              </p>
-            </div>
-          </div>
-          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-            {isAutomationExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </div>
-        </div>
-
-        {isAutomationExpanded && (
-          <div className="space-y-6 pt-2 animate-slide-up">
-            {/* PHẦN 1: GOOGLE APPS SCRIPT (GMAIL AUTOMATION 24/7) */}
-            <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-indigo-50/80 via-white to-indigo-50/40 dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/40 border border-indigo-200/80 dark:border-indigo-800/60 shadow-sm">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-indigo-100 dark:border-indigo-900/50">
-                <div className="flex items-center space-x-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/30">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-extrabold text-indigo-950 dark:text-indigo-100">
-                      Google Apps Script (Tự động đọc Gmail 100% trên Cloud)
-                    </h4>
-                    <p className="text-xs text-indigo-700/80 dark:text-indigo-300/80">
-                      Chạy ngầm 24/7, không cần mở máy, không tốn pin điện thoại
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-2">
-                  <a
-                    href="https://script.google.com/home/start"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center space-x-1.5 transition-all shadow-2xs"
-                  >
-                    <span>Mở Google Script</span>
-                    <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyGasScript}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-indigo-600/25 transition-all cursor-pointer"
-                  >
-                    {copiedGasScript ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedGasScript ? 'Đã sao chép Script!' : 'Sao chép Toàn Bộ Mã Script'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 3 Bước thiết lập cực nhanh */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 my-4">
-                <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
-                  <div>
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-xs font-black mb-2">
-                      1
-                    </span>
-                    <h5 className="text-xs font-extrabold text-slate-900 dark:text-white">Mở Google Script</h5>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                      Vào <strong>script.google.com</strong> bằng tài khoản Gmail của bạn (hoặc của Vợ) $\rightarrow$ Bấm <strong>"Dự án mới" (New Project)</strong>.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
-                  <div>
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-xs font-black mb-2">
-                      2
-                    </span>
-                    <h5 className="text-xs font-extrabold text-slate-900 dark:text-white">Dán Mã Kịch Bản</h5>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                      Bấm nút <strong>"Sao chép Toàn Bộ Mã Script"</strong> ở trên $\rightarrow$ Xóa sạch code mặc định và dán đoạn mã này vào.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
-                  <div>
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-xs font-black mb-2">
-                      3
-                    </span>
-                    <h5 className="text-xs font-extrabold text-slate-900 dark:text-white">Cấp Quyền & Kích Hoạt</h5>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                      Bấm <strong>Chạy (Run)</strong> để cấp quyền Gmail 1 lần $\rightarrow$ Vào mục <strong>Kích hoạt (Triggers ⏰)</strong> chọn chạy <strong>mỗi 1 phút / 5 phút</strong>.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Script Code Preview */}
-              <div className="relative rounded-2xl bg-slate-900 text-slate-200 font-mono text-[11px] p-3.5 overflow-hidden">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-400 text-xs">
-                  <span className="flex items-center space-x-1.5">
-                    <FileCode className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Nabo_Gmail_Automation.gs (Đã tự động gán API Key & Family Code)</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyGasScript}
-                    className="hover:text-white flex items-center space-x-1 cursor-pointer"
-                  >
-                    {copiedGasScript ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedGasScript ? 'Đã sao chép' : 'Sao chép'}</span>
-                  </button>
-                </div>
-                <pre className="mt-2.5 max-h-40 overflow-y-auto whitespace-pre-wrap text-indigo-300 text-[11px] leading-relaxed">
-                  {googleAppsScriptCode}
-                </pre>
-              </div>
-            </div>
-
-            {/* PHẦN 2: THÔNG SỐ KẾT NỐI API & TỰ ĐỘNG HÓA */}
-            <div className="space-y-3">
-              {/* API Key Box */}
-              <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between">
-                <div className="flex items-center space-x-2.5 min-w-0">
-                  <Key className="w-5 h-5 text-indigo-500 shrink-0" />
-                  <div className="min-w-0">
-                    <span className="text-xs uppercase font-bold text-slate-400 block">Webhook API Key</span>
-                    <input
-                      type="text"
-                      value={webhookApiKey}
-                      onChange={(e) => setWebhookApiKey(e.target.value)}
-                      className="text-xs sm:text-sm font-mono font-bold bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none w-full"
-                    />
-                  </div>
-                </div>
-                <button
-                  onClick={handleCopyKey}
-                  className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-indigo-600 shadow-sm transition-all flex items-center justify-center cursor-pointer active:scale-95"
-                  title="Sao chép API Key"
-                >
-                  {copiedKey ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                </button>
-              </div>
-
-              {/* cURL & iOS Shortcuts */}
-              <div className="p-3.5 rounded-2xl bg-slate-900 text-slate-200 font-mono text-xs relative overflow-hidden">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-400 text-xs">
-                  <span className="flex items-center space-x-1.5">
-                    <Terminal className="w-4 h-4" />
-                    <span>POST /api/v1/webhook/ingest</span>
-                  </span>
-                  <button
-                    onClick={handleCopyCurl}
-                    className="min-h-[32px] px-2 rounded-lg hover:text-white flex items-center space-x-1 cursor-pointer"
-                  >
-                    {copiedCurl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedCurl ? 'Đã sao chép' : 'Sao chép'}</span>
-                  </button>
-                </div>
-                <pre className="mt-2.5 whitespace-pre-wrap overflow-x-auto text-[11px] text-indigo-300">
-                  {curlCommand}
-                </pre>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* 3. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn) */}
+      {/* 2. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
