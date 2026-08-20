@@ -59,9 +59,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
 
         <div className="mt-3">
           <div className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {summary.totalIncome === 0
-              ? formatVND(summary.cashFlowNet ?? 0)
-              : formatVND(summary.netSavings)}
+            {formatVND(summary.cashFlowNet ?? (summary.totalIncome - (summary.cashExpense ?? 0)))}
           </div>
           <div className="text-xs text-indigo-100 mt-1 font-medium flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>Thu: <strong className="text-white font-semibold">{formatVND(summary.totalIncome)}</strong></span>
@@ -71,7 +69,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
               <>
                 <span>•</span>
                 <span className="text-amber-200 bg-black/25 px-2 py-0.5 rounded-md font-semibold">
-                  💳 Nợ thẻ: {formatVND(summary.creditExpense || 0)}
+                  💳 Quẹt thẻ (Trả kỳ sau): {formatVND(summary.creditExpense || 0)}
                 </span>
               </>
             )}
@@ -82,17 +80,28 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         <div className="mt-3 pt-2.5 border-t border-white/20">
           <div className="flex justify-between text-xs text-indigo-100 mb-1 font-medium">
             <span className="flex items-center space-x-1.5">
-              <span>Tỷ lệ tích lũy</span>
+              <span>Tỷ lệ tích lũy tiền túi</span>
               <span className="text-amber-300 font-semibold flex items-center">
                 (Xem báo cáo <ArrowRight className="w-3 h-3 ml-0.5" />)
               </span>
             </span>
-            <span className="font-bold text-white">{Math.min(100, Math.max(0, summary.savingsRate)).toFixed(0)}% / 100%</span>
+            <span className="font-bold text-white">
+              {summary.totalIncome > 0
+                ? Math.min(100, Math.max(0, ((summary.cashFlowNet ?? 0) / summary.totalIncome) * 100)).toFixed(0)
+                : 0}
+              % / 100%
+            </span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-black/25 overflow-hidden">
             <div
               className="h-full rounded-full bg-emerald-400 transition-all duration-300"
-              style={{ width: `${Math.min(100, Math.max(0, summary.savingsRate))}%` }}
+              style={{
+                width: `${
+                  summary.totalIncome > 0
+                    ? Math.min(100, Math.max(0, ((summary.cashFlowNet ?? 0) / summary.totalIncome) * 100))
+                    : 0
+                }%`,
+              }}
             />
           </div>
         </div>

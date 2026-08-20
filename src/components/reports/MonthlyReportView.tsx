@@ -187,24 +187,36 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           <div className="text-base sm:text-lg font-bold text-rose-600 dark:text-rose-400 mt-1">
             {formatVND(summary.totalExpense)}
           </div>
+          <span className="text-[10px] text-slate-400 block mt-0.5">
+            Túi: {formatVND(summary.cashExpense ?? 0)} • Nợ thẻ: {formatVND(summary.creditExpense || 0)}
+          </span>
         </div>
 
         <div className="flat-card rounded-xl p-3.5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
           <span className="text-[11px] uppercase font-bold text-slate-500 block">
-            Số Dư Cuối Kỳ
+            Dòng Tiền Túi Tồn
           </span>
           <div className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-            {formatVND(summary.netSavings)}
+            {formatVND(summary.cashFlowNet ?? (summary.totalIncome - (summary.cashExpense ?? 0)))}
           </div>
+          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block mt-0.5">
+            Chưa trừ nợ thẻ (trả kỳ sau)
+          </span>
         </div>
 
         <div className="flat-card rounded-xl p-3.5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
           <span className="text-[11px] uppercase font-bold text-slate-500 block">
-            Tỷ Lệ Tiết Kiệm
+            Tỷ Lệ Tích Lũy Túi
           </span>
           <div className="text-base sm:text-lg font-bold text-amber-500 mt-1">
-            {summary.savingsRate.toFixed(1)}%
+            {summary.totalIncome > 0
+              ? (((summary.cashFlowNet ?? 0) / summary.totalIncome) * 100).toFixed(1)
+              : '0.0'}
+            %
           </div>
+          <span className="text-[10px] text-slate-400 block mt-0.5">
+            Dựa trên dòng tiền túi
+          </span>
         </div>
       </div>
 
