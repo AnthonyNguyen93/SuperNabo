@@ -11,6 +11,24 @@ const DB_FILE = path.join(DATA_DIR, 'family-db.json');
 const memoryDbCache: Record<string, { data: SyncPayload; cachedAt: number }> = {};
 const CACHE_TTL_MS = 2000;
 
+function getKvCredentials(): { url: string | undefined; token: string | undefined } {
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.KV_REST_API_URL ||
+    process.env.STORAGE_KV_REST_API_URL ||
+    process.env.STORAGE_REST_API_URL ||
+    process.env.STORAGE_URL;
+
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN ||
+    process.env.STORAGE_KV_REST_API_TOKEN ||
+    process.env.STORAGE_REST_API_TOKEN ||
+    process.env.STORAGE_TOKEN;
+
+  return { url, token };
+}
+
 function getDefaultFamilyData(): SyncPayload {
   return {
     wallets: DEFAULT_CLEAN_WALLETS,
@@ -60,13 +78,12 @@ function writeLocalFile(allData: Record<string, SyncPayload>) {
 
 // 2. Tương tác với Remote Global KV / Upstash / Cloud KV
 async function fetchRemoteKv(familyCode: string): Promise<SyncPayload | null> {
-  const upstashUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  const { url, token } = getKvCredentials();
 
-  if (upstashUrl && upstashToken) {
+  if (url && token) {
     try {
-      const res = await fetch(`${upstashUrl}/get/familyfin_${encodeURIComponent(familyCode)}`, {
-        headers: { Authorization: `Bearer ${upstashToken}` },
+      const res = await fetch(`${url}/get/familyfin_${encodeURIComponent(familyCode)}`, {
+        headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
       if (res.ok) {
@@ -87,15 +104,14 @@ async function fetchRemoteKv(familyCode: string): Promise<SyncPayload | null> {
 }
 
 async function saveRemoteKv(familyCode: string, payload: SyncPayload): Promise<boolean> {
-  const upstashUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  const { url, token } = getKvCredentials();
 
-  if (upstashUrl && upstashToken) {
+  if (url && token) {
     try {
-      const res = await fetch(`${upstashUrl}`, {
+      const res = await fetch(`${url}`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${upstashToken}`,
+          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(['SET', `familyfin_${familyCode}`, JSON.stringify(payload)]),

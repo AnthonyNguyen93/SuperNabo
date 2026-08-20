@@ -129,7 +129,7 @@ export function sortWallets(wallets: Wallet[] = []): Wallet[] {
 }
 
 /**
- * Hợp nhất danh sách ví an toàn (Bảo toàn số dư ban đầu không bao giờ bị ghi đè về 0)
+ * Hợp nhất danh sách ví an toàn theo thời gian cập nhật mới nhất (Last-Write-Wins)
  */
 export function mergeWallets(
   localWallets: Wallet[] = [],
@@ -166,25 +166,24 @@ export function mergeWallets(
       const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
       const remoteTime = new Date(actualWallet.updatedAt || actualWallet.createdAt || 0).getTime();
 
-      // Bảo toàn initialBalance nếu local có giá trị khác 0 mà remote là 0
-      let chosenInitialBalance = existing.initialBalance;
-      if (actualWallet.initialBalance !== undefined && actualWallet.initialBalance !== 0) {
-        if (remoteTime >= existingTime || existing.initialBalance === 0) {
-          chosenInitialBalance = actualWallet.initialBalance;
-        }
-      }
-
+      // Bản ghi nào có updatedAt mới hơn sẽ là bản ghi chuẩn xác nhất
       if (remoteTime >= existingTime) {
         walletMap.set(actualId, {
           ...existing,
           ...actualWallet,
-          initialBalance: chosenInitialBalance,
+          initialBalance:
+            actualWallet.initialBalance !== undefined
+              ? actualWallet.initialBalance
+              : existing.initialBalance,
         });
       } else {
         walletMap.set(actualId, {
           ...actualWallet,
           ...existing,
-          initialBalance: chosenInitialBalance,
+          initialBalance:
+            existing.initialBalance !== undefined
+              ? existing.initialBalance
+              : actualWallet.initialBalance,
         });
       }
     }

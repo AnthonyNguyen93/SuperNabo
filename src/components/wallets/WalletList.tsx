@@ -73,6 +73,7 @@ export const WalletList: React.FC<WalletListProps> = ({
     if (!name.trim()) return;
 
     const balanceNum = parseFloat(initialBalance) || 0;
+    const finalBal = type === WalletType.CREDIT ? -Math.abs(balanceNum) : balanceNum;
     const limitNum = type === WalletType.CREDIT ? parseFloat(creditLimit) || 0 : undefined;
     const stmtDayNum = type === WalletType.CREDIT ? parseInt(statementDay, 10) || 10 : undefined;
     const dueDayNum = type === WalletType.CREDIT ? parseInt(dueDay, 10) || 25 : undefined;
@@ -81,7 +82,8 @@ export const WalletList: React.FC<WalletListProps> = ({
       name: name.trim(),
       type,
       owner,
-      balance: type === WalletType.CREDIT ? -Math.abs(balanceNum) : balanceNum,
+      initialBalance: finalBal,
+      balance: finalBal,
       currency: 'VND',
       color,
       icon:
@@ -137,6 +139,7 @@ export const WalletList: React.FC<WalletListProps> = ({
     if (!editingWallet || !editName.trim()) return;
 
     const balanceNum = parseFloat(editBalance) || 0;
+    const finalBal = editingWallet.type === WalletType.CREDIT ? -Math.abs(balanceNum) : balanceNum;
     const limitNum =
       editingWallet.type === WalletType.CREDIT ? parseFloat(editCreditLimit) || 0 : undefined;
     const stmtDayNum =
@@ -147,7 +150,8 @@ export const WalletList: React.FC<WalletListProps> = ({
     updateWallet(editingWallet.id, {
       name: editName.trim(),
       owner: editOwner,
-      balance: editingWallet.type === WalletType.CREDIT ? -Math.abs(balanceNum) : balanceNum,
+      initialBalance: finalBal,
+      balance: finalBal,
       creditLimit: limitNum,
       statementDay: stmtDayNum,
       dueDay: dueDayNum,
