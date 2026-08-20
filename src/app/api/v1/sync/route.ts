@@ -39,8 +39,10 @@ export async function POST(req: NextRequest) {
       wallets,
       transactions,
       categories,
+      members,
       deletedTxIds,
       deletedWalletIds,
+      deletedMemberIds,
       updatedBy = 'DEVICE',
     } = body;
 
@@ -48,8 +50,10 @@ export async function POST(req: NextRequest) {
       wallets,
       transactions,
       categories,
+      members,
       deletedTxIds,
       deletedWalletIds,
+      deletedMemberIds,
       updatedBy,
     });
 

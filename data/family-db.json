@@ -12,8 +12,9 @@
         "icon": "Landmark",
         "accountNumber": "99998888",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T04:15:00.000Z",
+        "updatedAt": "2026-08-20T04:15:00.000Z",
+        "initialBalance": 0
       },
       {
         "id": "w-bidv-vo",
@@ -22,12 +23,13 @@
         "owner": "WIFE",
         "balance": 0,
         "currency": "VND",
-        "color": "#10b981",
+        "color": "#059669",
         "icon": "Building2",
         "accountNumber": "12345678",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T04:15:00.000Z",
+        "updatedAt": "2026-08-20T04:15:00.000Z",
+        "initialBalance": 0
       },
       {
         "id": "w-cc-mb",
@@ -44,26 +46,28 @@
         "icon": "CreditCard",
         "accountNumber": "6868",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T03:08:53.016Z",
+        "updatedAt": "2026-08-20T04:15:00.000Z",
+        "initialBalance": 0
       },
       {
-        "id": "w-cc-bidv",
-        "name": "Thẻ Tín Dụng BIDV (Vợ Yêu)",
+        "id": "w-cc-vpbank",
+        "name": "Thẻ Tín Dụng VPBank (Vợ Yêu)",
         "type": "CREDIT",
         "owner": "WIFE",
         "balance": 0,
         "creditLimit": 30000000,
-        "statementDay": 25,
-        "dueDay": 10,
+        "statementDay": 20,
+        "dueDay": 5,
         "gracePeriodDays": 45,
         "currency": "VND",
-        "color": "#a855f7",
+        "color": "#10b981",
         "icon": "CreditCard",
         "accountNumber": "8989",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T04:15:00.000Z",
+        "updatedAt": "2026-08-20T04:15:00.000Z",
+        "initialBalance": 0
       },
       {
         "id": "w-sp-chong",
@@ -80,8 +84,9 @@
         "icon": "ShoppingBag",
         "accountNumber": "SP-CHONG",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T03:08:53.016Z",
+        "updatedAt": "2026-08-20T03:09:12.486Z",
+        "initialBalance": 0
       },
       {
         "id": "w-sp-vo",
@@ -98,8 +103,9 @@
         "icon": "ShoppingBag",
         "accountNumber": "SP-VO",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T03:08:53.016Z",
+        "updatedAt": "2026-08-20T03:09:12.486Z",
+        "initialBalance": 0
       },
       {
         "id": "w-cash",
@@ -111,8 +117,9 @@
         "color": "#f59e0b",
         "icon": "Banknote",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T03:08:53.016Z",
+        "updatedAt": "2026-08-20T03:09:12.486Z",
+        "initialBalance": 0
       },
       {
         "id": "w-saving",
@@ -124,8 +131,9 @@
         "color": "#14b8a6",
         "icon": "PiggyBank",
         "isArchived": false,
-        "createdAt": "2026-08-19T07:56:30.725Z",
-        "updatedAt": "2026-08-19T07:56:30.725Z"
+        "createdAt": "2026-08-20T03:08:53.016Z",
+        "updatedAt": "2026-08-20T03:09:12.486Z",
+        "initialBalance": 0
       }
     ],
     "transactions": [],
@@ -383,7 +391,49 @@
         "keywords": []
       }
     ],
-    "lastUpdated": "2026-08-19T07:58:02.843Z",
-    "updatedBy": "DEVICE"
+    "members": [
+      {
+        "id": "HUSBAND",
+        "name": "Chồng ĐC",
+        "avatar": "👨",
+        "color": "#3b82f6",
+        "isDefault": false,
+        "createdAt": "2026-08-01T00:00:00.000Z",
+        "updatedAt": "2026-08-20T04:10:13.130Z"
+      },
+      {
+        "id": "WIFE",
+        "name": "Vợ Yêu",
+        "avatar": "👩",
+        "color": "#ec4899",
+        "isDefault": false,
+        "createdAt": "2026-08-01T00:00:00.000Z",
+        "updatedAt": "2026-08-01T00:00:00.000Z"
+      },
+      {
+        "id": "FAMILY",
+        "name": "Cả nhà",
+        "avatar": "👨‍👩‍👧",
+        "color": "#10b981",
+        "isDefault": true,
+        "createdAt": "2026-08-01T00:00:00.000Z",
+        "updatedAt": "2026-08-01T00:00:00.000Z"
+      }
+    ],
+    "deletedTxIds": {
+      "tx-auto-1787194536408-c6ij": "2026-08-20T03:06:54.318Z",
+      "tx-demo-7": "2026-08-20T03:06:54.318Z",
+      "tx-demo-6": "2026-08-20T03:06:54.318Z",
+      "tx-demo-5": "2026-08-20T03:06:54.318Z",
+      "tx-demo-4": "2026-08-20T03:06:54.318Z",
+      "tx-demo-3": "2026-08-20T03:06:54.318Z",
+      "tx-demo-2": "2026-08-20T03:06:54.318Z",
+      "tx-demo-1": "2026-08-20T03:06:54.318Z",
+      "tx-1787195838082-vhk4": "2026-08-20T03:17:32.002Z"
+    },
+    "deletedWalletIds": {},
+    "deletedMemberIds": {},
+    "lastUpdated": "2026-08-20T04:15:00.000Z",
+    "updatedBy": "SYSTEM"
   }
 }

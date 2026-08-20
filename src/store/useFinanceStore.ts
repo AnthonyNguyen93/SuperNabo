@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { Category, Member, MonthlyFinancialSummary, Transaction, TransactionType, Wallet, WalletType } from '@/types';
-import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEMO_SAMPLE_TRANSACTIONS } from '@/lib/constants/seedData';
+import { Category, Member, MemberProfile, MonthlyFinancialSummary, Transaction, TransactionType, Wallet, WalletType } from '@/types';
+import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS, DEMO_SAMPLE_TRANSACTIONS } from '@/lib/constants/seedData';
 import { parseISO, getYear, getMonth } from 'date-fns';
-import { mergeFullState, recalculateWalletBalances } from '@/lib/sync/merger';
+import { mergeFullState, recalculateWalletBalances, sortWallets } from '@/lib/sync/merger';
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
@@ -20,8 +20,10 @@ interface FinanceState {
   wallets: Wallet[];
   transactions: Transaction[];
   categories: Category[];
+  members: MemberProfile[];
   deletedTxIds: Record<string, string>; // txId -> deletedAt ISO string
   deletedWalletIds: Record<string, string>;
+  deletedMemberIds: Record<string, string>;
   webhookApiKey: string;
   familySyncCode: string;
   selectedYear: number;
@@ -48,6 +50,11 @@ interface FinanceState {
   addCategory: (category: Omit<Category, 'id'>) => Category;
   updateCategory: (id: string, updates: Partial<Category>) => void;
   deleteCategory: (id: string) => void;
+
+  // Actions - Thành viên & Vai trò (Dynamic Members)
+  addMember: (member: Omit<MemberProfile, 'id' | 'createdAt' | 'updatedAt'>) => MemberProfile;
+  updateMember: (id: string, updates: Partial<MemberProfile>) => void;
+  deleteMember: (id: string) => void;
 
   // State controls
   setSelectedMonth: (month: number, year?: number) => void;
@@ -86,8 +93,10 @@ export const useFinanceStore = create<FinanceState>()(
               wallets: merged.wallets,
               transactions: merged.transactions,
               categories: merged.categories,
+              members: merged.members || current.members,
               deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
               deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
+              deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
               lastSyncedAt: new Date().toISOString(),
               syncStatus: 'synced',
             });
@@ -105,8 +114,10 @@ export const useFinanceStore = create<FinanceState>()(
                 wallets: current.wallets,
                 transactions: current.transactions,
                 categories: current.categories,
+                members: current.members,
                 deletedTxIds: current.deletedTxIds,
                 deletedWalletIds: current.deletedWalletIds,
+                deletedMemberIds: current.deletedMemberIds,
                 familySyncCode: current.familySyncCode,
                 lastUpdated: new Date().toISOString(),
               },
@@ -119,8 +130,10 @@ export const useFinanceStore = create<FinanceState>()(
         wallets: DEFAULT_CLEAN_WALLETS,
         transactions: [],
         categories: DEFAULT_CATEGORIES,
+        members: DEFAULT_MEMBERS,
         deletedTxIds: {},
         deletedWalletIds: {},
+        deletedMemberIds: {},
         webhookApiKey: 'ff_live_secret_key_8888',
         familySyncCode: 'FAMILY-FIN-8888',
         selectedYear: new Date().getFullYear(),
@@ -203,8 +216,10 @@ export const useFinanceStore = create<FinanceState>()(
                 wallets: merged.wallets,
                 transactions: merged.transactions,
                 categories: merged.categories,
+                members: merged.members && merged.members.length > 0 ? merged.members : current.members,
                 deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
                 deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
+                deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
                 lastServerUpdate: serverLastUpdated || new Date().toISOString(),
                 lastSyncedAt: new Date().toISOString(),
                 syncStatus: 'synced',
@@ -243,8 +258,10 @@ export const useFinanceStore = create<FinanceState>()(
                 wallets: state.wallets,
                 transactions: state.transactions,
                 categories: state.categories,
+                members: state.members,
                 deletedTxIds: state.deletedTxIds,
                 deletedWalletIds: state.deletedWalletIds,
+                deletedMemberIds: state.deletedMemberIds,
                 updatedBy: 'CLIENT_DEVICE',
               }),
             });
@@ -265,8 +282,10 @@ export const useFinanceStore = create<FinanceState>()(
                       wallets: merged.wallets,
                       transactions: merged.transactions,
                       categories: merged.categories,
+                      members: merged.members && merged.members.length > 0 ? merged.members : current.members,
                       deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
                       deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
+                      deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
                     }
                   : {}),
               });
@@ -448,6 +467,53 @@ export const useFinanceStore = create<FinanceState>()(
           get().pushToCloud();
         },
 
+        // Actions - Quản lý thành viên linh hoạt (Dynamic Members)
+        addMember: (memberData) => {
+          const id = `mem-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+          const now = new Date().toISOString();
+          const newMember: MemberProfile = {
+            ...memberData,
+            id,
+            createdAt: now,
+            updatedAt: now,
+          };
+          set((state) => ({
+            members: [...state.members, newMember],
+          }));
+          broadcastChange();
+          get().pushToCloud();
+          return newMember;
+        },
+
+        updateMember: (id, updates) => {
+          const now = new Date().toISOString();
+          set((state) => ({
+            members: state.members.map((m) =>
+              m.id === id ? { ...m, ...updates, updatedAt: now } : m
+            ),
+          }));
+          broadcastChange();
+          get().pushToCloud();
+        },
+
+        deleteMember: (id) => {
+          const now = new Date().toISOString();
+          set((state) => {
+            if (state.members.length <= 1) {
+              return state;
+            }
+            return {
+              members: state.members.filter((m) => m.id !== id),
+              deletedMemberIds: { ...state.deletedMemberIds, [id]: now },
+              wallets: state.wallets.map((w) =>
+                w.owner === id ? { ...w, owner: undefined, updatedAt: now } : w
+              ),
+            };
+          });
+          broadcastChange();
+          get().pushToCloud();
+        },
+
         clearAllDataToZero: () => {
           const now = new Date().toISOString();
           const zeroCleanWallets = DEFAULT_CLEAN_WALLETS.map((w) => ({
@@ -477,6 +543,13 @@ export const useFinanceStore = create<FinanceState>()(
 
         loadSampleDemoData: () => {
           const now = new Date().toISOString();
+          const demoTxs = DEMO_SAMPLE_TRANSACTIONS.map((tx, idx) => ({
+            ...tx,
+            id: `tx-demo-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
+            createdAt: now,
+            updatedAt: now,
+          }));
+
           const demoWallets: Wallet[] = [
             {
               id: 'w-mb-chong',
@@ -528,18 +601,18 @@ export const useFinanceStore = create<FinanceState>()(
               updatedAt: now,
             },
             {
-              id: 'w-cc-bidv',
-              name: 'Thẻ Tín Dụng BIDV (Vợ Yêu)',
+              id: 'w-cc-vpbank',
+              name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
               type: WalletType.CREDIT,
               owner: Member.WIFE,
-              balance: -1450000,
+              balance: -2100000,
               initialBalance: 0,
               creditLimit: 30000000,
-              statementDay: 25,
-              dueDay: 10,
+              statementDay: 20,
+              dueDay: 5,
               gracePeriodDays: 45,
               currency: 'VND',
-              color: '#a855f7',
+              color: '#10b981',
               icon: 'CreditCard',
               accountNumber: '8989',
               isArchived: false,
@@ -589,8 +662,8 @@ export const useFinanceStore = create<FinanceState>()(
               name: 'Ví Tiền Mặt',
               type: WalletType.CASH,
               owner: Member.FAMILY,
-              balance: 3200000,
-              initialBalance: 3200000,
+              balance: 4800000,
+              initialBalance: 4800000,
               currency: 'VND',
               color: '#f59e0b',
               icon: 'Banknote',
@@ -603,8 +676,8 @@ export const useFinanceStore = create<FinanceState>()(
               name: 'Quỹ Tiết Kiệm Chung',
               type: WalletType.SAVINGS,
               owner: Member.FAMILY,
-              balance: 85000000,
-              initialBalance: 85000000,
+              balance: 50000000,
+              initialBalance: 50000000,
               currency: 'VND',
               color: '#14b8a6',
               icon: 'PiggyBank',
@@ -615,10 +688,13 @@ export const useFinanceStore = create<FinanceState>()(
           ];
 
           set({
-            wallets: demoWallets,
-            transactions: DEMO_SAMPLE_TRANSACTIONS,
-            selectedYear: new Date().getFullYear(),
-            selectedMonth: new Date().getMonth() + 1,
+            wallets: recalculateWalletBalances(demoWallets, demoTxs),
+            transactions: demoTxs,
+            deletedTxIds: {},
+            deletedWalletIds: {},
+            members: DEFAULT_MEMBERS,
+            selectedYear: 2026,
+            selectedMonth: 8,
           });
 
           broadcastChange();
@@ -631,8 +707,10 @@ export const useFinanceStore = create<FinanceState>()(
             wallets: DEFAULT_CLEAN_WALLETS.map((w) => ({ ...w, initialBalance: 0, balance: 0, updatedAt: now })),
             transactions: [],
             categories: DEFAULT_CATEGORIES,
+            members: DEFAULT_MEMBERS,
             deletedTxIds: {},
             deletedWalletIds: {},
+            deletedMemberIds: {},
             selectedYear: new Date().getFullYear(),
             selectedMonth: new Date().getMonth() + 1,
           });
@@ -648,10 +726,12 @@ export const useFinanceStore = create<FinanceState>()(
               wallets: state.wallets,
               transactions: state.transactions,
               categories: state.categories,
+              members: state.members,
               deletedTxIds: state.deletedTxIds,
               deletedWalletIds: state.deletedWalletIds,
+              deletedMemberIds: state.deletedMemberIds,
               exportedAt: new Date().toISOString(),
-              version: '1.3.0',
+              version: '1.4.0',
             },
             null,
             2
@@ -666,8 +746,10 @@ export const useFinanceStore = create<FinanceState>()(
                 wallets: recalculateWalletBalances(data.wallets, data.transactions),
                 transactions: data.transactions,
                 categories: data.categories || DEFAULT_CATEGORIES,
+                members: data.members || DEFAULT_MEMBERS,
                 deletedTxIds: data.deletedTxIds || {},
                 deletedWalletIds: data.deletedWalletIds || {},
+                deletedMemberIds: data.deletedMemberIds || {},
                 familySyncCode: data.familySyncCode || get().familySyncCode,
               });
               broadcastChange();
@@ -696,6 +778,14 @@ export const useFinanceStore = create<FinanceState>()(
           let wifeExpense = 0;
           let familyExpense = 0;
 
+          const memberExpenses: Record<string, number> = {};
+          const memberIncomes: Record<string, number> = {};
+
+          state.members.forEach((m) => {
+            memberExpenses[m.id] = 0;
+            memberIncomes[m.id] = 0;
+          });
+
           state.transactions.forEach((tx) => {
             try {
               const txDate = parseISO(tx.date);
@@ -703,20 +793,26 @@ export const useFinanceStore = create<FinanceState>()(
               const txMonth = getMonth(txDate) + 1;
 
               if (txYear === year && txMonth === month) {
+                const memKey = (tx.member as string) || 'FAMILY';
+
                 if (tx.type === TransactionType.INCOME) {
                   totalIncome += tx.amount;
-                  if (tx.member === Member.HUSBAND || tx.categoryId === 'cat-sal-hus') {
+                  memberIncomes[memKey] = (memberIncomes[memKey] || 0) + tx.amount;
+
+                  if (tx.member === Member.HUSBAND || tx.member === 'HUSBAND' || tx.categoryId === 'cat-sal-hus') {
                     husbandIncome += tx.amount;
-                  } else if (tx.member === Member.WIFE || tx.categoryId === 'cat-sal-wife') {
+                  } else if (tx.member === Member.WIFE || tx.member === 'WIFE' || tx.categoryId === 'cat-sal-wife') {
                     wifeIncome += tx.amount;
                   } else {
                     otherIncome += tx.amount;
                   }
                 } else if (tx.type === TransactionType.EXPENSE) {
                   totalExpense += tx.amount;
-                  if (tx.member === Member.HUSBAND) {
+                  memberExpenses[memKey] = (memberExpenses[memKey] || 0) + tx.amount;
+
+                  if (tx.member === Member.HUSBAND || tx.member === 'HUSBAND') {
                     husbandExpense += tx.amount;
-                  } else if (tx.member === Member.WIFE) {
+                  } else if (tx.member === Member.WIFE || tx.member === 'WIFE') {
                     wifeExpense += tx.amount;
                   } else {
                     familyExpense += tx.amount;
@@ -744,6 +840,8 @@ export const useFinanceStore = create<FinanceState>()(
             husbandExpense,
             wifeExpense,
             familyExpense,
+            memberExpenses,
+            memberIncomes,
             netSavings,
             savingsRate,
             creditCardDebt,
@@ -760,14 +858,46 @@ export const useFinanceStore = create<FinanceState>()(
       };
     },
     {
-      name: 'familyfin-storage-v5',
+      name: 'familyfin-storage-v6',
       storage: createJSONStorage(() => localStorage),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        let currentWallets = [...(state.wallets || [])];
+
+        // Chuyển đổi thẻ cũ BIDV sang VPBank nếu có
+        currentWallets = currentWallets.map((w) => {
+          if (w.id === 'w-cc-bidv') {
+            return {
+              ...w,
+              id: 'w-cc-vpbank',
+              name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
+              color: '#10b981',
+            };
+          }
+          return w;
+        });
+
+        // Bổ sung các thẻ mặc định nếu thiếu
+        for (const defaultW of DEFAULT_CLEAN_WALLETS) {
+          const exists = currentWallets.some((w) => w.id === defaultW.id);
+          if (!exists) {
+            currentWallets.push(defaultW);
+          }
+        }
+
+        state.wallets = sortWallets(currentWallets);
+        if (!state.members || state.members.length === 0) {
+          state.members = DEFAULT_MEMBERS;
+        }
+      },
       partialize: (state) => ({
         wallets: state.wallets,
         transactions: state.transactions,
         categories: state.categories,
+        members: state.members,
         deletedTxIds: state.deletedTxIds,
         deletedWalletIds: state.deletedWalletIds,
+        deletedMemberIds: state.deletedMemberIds,
         webhookApiKey: state.webhookApiKey,
         familySyncCode: state.familySyncCode,
         isDarkMode: state.isDarkMode,

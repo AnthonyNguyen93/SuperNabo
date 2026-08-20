@@ -1,11 +1,13 @@
-import { Category, Transaction, TransactionType, Wallet } from '@/types';
+import { Category, MemberProfile, Transaction, TransactionType, Wallet } from '@/types';
 
 export interface SyncPayload {
   wallets: Wallet[];
   transactions: Transaction[];
   categories: Category[];
+  members?: MemberProfile[];
   deletedTxIds?: Record<string, string>; // txId -> deletedAt ISO string
   deletedWalletIds?: Record<string, string>;
+  deletedMemberIds?: Record<string, string>;
   lastUpdated?: string;
   updatedBy?: string;
 }
@@ -112,6 +114,22 @@ export function mergeTransactions(
  * - Ghép tất cả các ví từ 2 bên theo ID
  * - Nếu trùng ID: lấy thuộc tính ví có updatedAt mới hơn
  */
+export function sortWallets(wallets: Wallet[] = []): Wallet[] {
+  const getScore = (w: Wallet): number => {
+    if (w.id === 'w-mb-chong') return 10;
+    if (w.id === 'w-bidv-vo') return 20;
+    if (w.id === 'w-cc-mb') return 30;
+    if (w.id === 'w-cc-vpbank' || w.id === 'w-cc-bidv') return 40;
+    if (w.type === 'CHECKING') return 50;
+    if (w.type === 'CREDIT') return 60;
+    if (w.type === 'CASH') return 70;
+    if (w.type === 'SAVINGS') return 80;
+    return 90;
+  };
+
+  return [...wallets].sort((a, b) => getScore(a) - getScore(b));
+}
+
 export function mergeWallets(
   localWallets: Wallet[] = [],
   remoteWallets: Wallet[] = [],
@@ -122,6 +140,16 @@ export function mergeWallets(
   for (const w of localWallets) {
     if (!w || !w.id) continue;
     if (deletedWalletIds[w.id]) continue;
+    // Migrate old w-cc-bidv to w-cc-vpbank
+    if (w.id === 'w-cc-bidv') {
+      walletMap.set('w-cc-vpbank', {
+        ...w,
+        id: 'w-cc-vpbank',
+        name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
+        color: '#10b981',
+      });
+      continue;
+    }
     walletMap.set(w.id, w);
   }
 
@@ -129,22 +157,30 @@ export function mergeWallets(
     if (!w || !w.id) continue;
     if (deletedWalletIds[w.id]) continue;
 
-    const existing = walletMap.get(w.id);
+    const actualId = w.id === 'w-cc-bidv' ? 'w-cc-vpbank' : w.id;
+    const actualWallet: Wallet = w.id === 'w-cc-bidv' ? {
+      ...w,
+      id: 'w-cc-vpbank',
+      name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
+      color: '#10b981',
+    } : w;
+
+    const existing = walletMap.get(actualId);
     if (!existing) {
-      walletMap.set(w.id, w);
+      walletMap.set(actualId, actualWallet);
     } else {
       const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
-      const remoteTime = new Date(w.updatedAt || w.createdAt || 0).getTime();
+      const remoteTime = new Date(actualWallet.updatedAt || actualWallet.createdAt || 0).getTime();
       if (remoteTime >= existingTime) {
-        walletMap.set(w.id, {
-          ...w,
-          initialBalance: w.initialBalance !== undefined ? w.initialBalance : existing.initialBalance,
+        walletMap.set(actualId, {
+          ...actualWallet,
+          initialBalance: actualWallet.initialBalance !== undefined ? actualWallet.initialBalance : existing.initialBalance,
         });
       }
     }
   }
 
-  return Array.from(walletMap.values());
+  return sortWallets(Array.from(walletMap.values()));
 }
 
 /**
@@ -172,6 +208,41 @@ export function mergeCategories(
 }
 
 /**
+ * Hợp nhất danh sách thành viên linh hoạt
+ */
+export function mergeMembers(
+  localMembers: MemberProfile[] = [],
+  remoteMembers: MemberProfile[] = [],
+  deletedMemberIds: Record<string, string> = {}
+): MemberProfile[] {
+  const memberMap = new Map<string, MemberProfile>();
+
+  for (const m of localMembers) {
+    if (!m || !m.id) continue;
+    if (deletedMemberIds[m.id]) continue;
+    memberMap.set(m.id, m);
+  }
+
+  for (const m of remoteMembers) {
+    if (!m || !m.id) continue;
+    if (deletedMemberIds[m.id]) continue;
+
+    const existing = memberMap.get(m.id);
+    if (!existing) {
+      memberMap.set(m.id, m);
+    } else {
+      const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
+      const remoteTime = new Date(m.updatedAt || m.createdAt || 0).getTime();
+      if (remoteTime >= existingTime) {
+        memberMap.set(m.id, m);
+      }
+    }
+  }
+
+  return Array.from(memberMap.values());
+}
+
+/**
  * Hợp nhất toàn bộ State tài chính (Conflict-Free Smart Merge)
  */
 export function mergeFullState(
@@ -186,6 +257,11 @@ export function mergeFullState(
   const combinedDeletedWallets = {
     ...(local.deletedWalletIds || {}),
     ...(remote.deletedWalletIds || {}),
+  };
+
+  const combinedDeletedMembers = {
+    ...(local.deletedMemberIds || {}),
+    ...(remote.deletedMemberIds || {}),
   };
 
   const mergedTxs = mergeTransactions(
@@ -208,6 +284,12 @@ export function mergeFullState(
     remote.categories || []
   );
 
+  const mergedMembers = mergeMembers(
+    local.members || [],
+    remote.members || [],
+    combinedDeletedMembers
+  );
+
   const now = new Date().toISOString();
   const localTime = new Date(local.lastUpdated || 0).getTime();
   const remoteTime = new Date(remote.lastUpdated || 0).getTime();
@@ -217,8 +299,10 @@ export function mergeFullState(
     wallets: finalWallets,
     transactions: mergedTxs,
     categories: mergedCats,
+    members: mergedMembers,
     deletedTxIds: combinedDeletedTxs,
     deletedWalletIds: combinedDeletedWallets,
+    deletedMemberIds: combinedDeletedMembers,
     lastUpdated,
     updatedBy: remote.updatedBy || local.updatedBy || 'SYNC_MERGER',
   };

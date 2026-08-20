@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Thóc Cốm - Quản Lý Tài Chính Gia Đình & Thẻ Tín Dụng',
+  title: 'Nabo Final - Quản Lý Tài Chính Gia Đình & Thẻ Tín Dụng',
   description:
-    'Hệ thống quản lý tài chính thông minh cho 2 vợ chồng Thóc Cốm, tối ưu chu kỳ sao kê thẻ tín dụng, bóc tách SMS ngân hàng và đồng bộ thời gian thực.',
+    'Hệ thống quản lý tài chính thông minh Nabo Final, tối ưu chu kỳ sao kê thẻ tín dụng, bóc tách SMS ngân hàng và đồng bộ thời gian thực.',
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Thóc Cốm',
+    title: 'Nabo Final',
   },
   formatDetection: {
     telephone: false,
@@ -47,7 +47,7 @@ export default function RootLayout({
         <link rel="icon" type="image/x-icon" href="/favicon.ico" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Thóc Cốm" />
+        <meta name="apple-mobile-web-app-title" content="Nabo Final" />
       </head>
       <body className="antialiased min-h-screen bg-slate-50 dark:bg-[#090d16]">
         {children}

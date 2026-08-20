@@ -1,4 +1,4 @@
-import { CreditCardStatementInfo, Member, Wallet, WalletType } from '@/types';
+import { CreditCardStatementInfo, Member, MemberProfile, Wallet, WalletType } from '@/types';
 import { format, parseISO, isToday, isYesterday, differenceInDays } from 'date-fns';
 import { vi } from 'date-fns/locale';
 
@@ -65,17 +65,38 @@ export function formatShortDate(dateStr: string): string {
 }
 
 /**
- * Lấy nhãn hiển thị thành viên
+ * Lấy nhãn hiển thị thành viên linh hoạt
  */
-export function getMemberLabel(member: Member): { name: string; tag: string; badgeColor: string } {
-  switch (member) {
+export function getMemberLabel(
+  memberId?: string | Member,
+  members?: MemberProfile[]
+): { name: string; tag: string; avatar: string; color: string; badgeColor: string } {
+  if (members && members.length > 0) {
+    const found = members.find((m) => m.id === memberId);
+    if (found) {
+      return {
+        name: found.name,
+        tag: found.name,
+        avatar: found.avatar || '👤',
+        color: found.color || '#3b82f6',
+        badgeColor: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
+      };
+    }
+  }
+
+  // Fallback for default enum/legacy IDs
+  switch (memberId) {
     case Member.HUSBAND:
-      return { name: 'Chồng', tag: 'Anh', badgeColor: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
+    case 'HUSBAND':
+      return { name: 'Chồng', tag: 'Anh', avatar: '👨', color: '#3b82f6', badgeColor: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
     case Member.WIFE:
-      return { name: 'Vợ Yêu', tag: 'Vợ Yêu', badgeColor: 'bg-pink-500/15 text-pink-400 border-pink-500/30' };
+    case 'WIFE':
+      return { name: 'Vợ Yêu', tag: 'Vợ Yêu', avatar: '👩', color: '#ec4899', badgeColor: 'bg-pink-500/15 text-pink-400 border-pink-500/30' };
     case Member.FAMILY:
+    case 'FAMILY':
+      return { name: 'Cả nhà', tag: 'Chung', avatar: '👨‍👩‍👧', color: '#10b981', badgeColor: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
     default:
-      return { name: 'Gia đình', tag: 'Chung', badgeColor: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
+      return { name: memberId || 'Chung', tag: memberId || 'Chung', avatar: '👤', color: '#64748b', badgeColor: 'bg-slate-500/15 text-slate-400 border-slate-500/30' };
   }
 }
 

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS } from '@/lib/constants/seedData';
+import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS } from '@/lib/constants/seedData';
 import { mergeFullState, SyncPayload } from '@/lib/sync/merger';
 
 const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
@@ -16,8 +16,10 @@ function getDefaultFamilyData(): SyncPayload {
     wallets: DEFAULT_CLEAN_WALLETS,
     transactions: [],
     categories: DEFAULT_CATEGORIES,
+    members: DEFAULT_MEMBERS,
     deletedTxIds: {},
     deletedWalletIds: {},
+    deletedMemberIds: {},
     lastUpdated: new Date().toISOString(),
     updatedBy: 'SYSTEM',
   };

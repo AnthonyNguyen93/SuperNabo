@@ -14,14 +14,24 @@ export enum TransactionType {
 export enum Member {
   HUSBAND = 'HUSBAND',         // Chồng
   WIFE = 'WIFE',               // Vợ
-  FAMILY = 'FAMILY'            // Cả hai / Gia đình
+  FAMILY = 'FAMILY'            // Cả hai / Gia đình / Nhóm
+}
+
+export interface MemberProfile {
+  id: string;
+  name: string;
+  avatar: string;              // Emoji hoặc Icon (VD: '👨', '👩', '🧑', '👨‍👩‍👧', '💼')
+  color: string;               // Mã màu Hex (VD: '#3b82f6')
+  isDefault?: boolean;         // Thành viên mặc định cho giao dịch chung
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Wallet {
   id: string;
   name: string;
   type: WalletType;
-  owner: Member;
+  owner?: string | Member;     // ID của Thành viên sở hữu ví
   balance: number;             // Số dư hiện tại (Với thẻ tín dụng là số âm hoặc 0)
   initialBalance?: number;      // Số dư ban đầu (Dùng để tính toán đồng bộ nhất quán 100%)
   currency: string;            // Default: 'VND'
@@ -55,10 +65,10 @@ export interface Transaction {
   id: string;
   type: TransactionType;
   amount: number;
-  walletId: string;            // Ví nguồn / Ví phát sinh
+  walletId?: string;           // Ví nguồn / Ví phát sinh (tuỳ chọn nếu là giao dịch thường / tiền mặt)
   toWalletId?: string;         // Ví đích (chỉ dùng cho TRANSFER / Trả nợ thẻ)
   categoryId?: string;         // Danh mục (Bắt buộc cho EXPENSE, INCOME)
-  member: Member;              // Ai là người phát sinh (Chồng / Vợ / Gia đình)
+  member?: string | Member;    // ID người phát sinh (Chồng / Vợ / Bạn bè / Gia đình)
   date: string;                // ISO 8601 (YYYY-MM-DDTHH:mm:ss)
   note?: string;               // Ghi chú chi tiết
   
@@ -75,26 +85,30 @@ export interface MonthlyFinancialSummary {
   year: number;
   month: number;               // 1 - 12
   totalIncome: number;         // Tổng thu nhập
-  husbandIncome: number;       // Lương Chồng
-  wifeIncome: number;          // Lương Vợ
-  otherIncome: number;         // Thu nhập khác
   totalExpense: number;        // Tổng chi tiêu thực tế (Không tính trả nợ thẻ)
-  husbandExpense: number;      // Chi tiêu Chồng
-  wifeExpense: number;         // Chi tiêu Vợ
-  familyExpense: number;       // Chi tiêu chung Gia đình
   netSavings: number;          // Tiết kiệm ròng = Thu nhập - Chi tiêu
   savingsRate: number;         // Tỷ lệ tiết kiệm (%)
   creditCardDebt: number;      // Tổng dư nợ thẻ tín dụng hiện tại
+  memberExpenses: Record<string, number>; // memberId -> tổng chi tiêu trong tháng
+  memberIncomes: Record<string, number>;  // memberId -> tổng thu nhập trong tháng
+  
+  // Hỗ trợ tương thích ngược
+  husbandIncome?: number;
+  wifeIncome?: number;
+  otherIncome?: number;
+  husbandExpense?: number;
+  wifeExpense?: number;
+  familyExpense?: number;
 }
 
 export interface ParsedBankResult {
-  bank: 'MB' | 'BIDV' | 'UNKNOWN';
+  bank: 'MB' | 'BIDV' | 'VPBANK' | 'SHOPEE' | 'UNKNOWN';
   type: TransactionType;
   amount: number;
   walletId?: string;
   categoryId?: string;
   categoryName?: string;
-  member?: Member;
+  member?: string | Member;
   date?: string;
   note?: string;
   merchant?: string;
@@ -106,7 +120,7 @@ export interface ParsedBankResult {
 export interface CreditCardStatementInfo {
   walletId: string;
   walletName: string;
-  owner: Member;
+  owner?: string | Member;
   creditLimit: number;
   currentDebt: number;         // Số dương biểu thị số nợ cần trả
   availableLimit: number;      // Hạn mức còn lại

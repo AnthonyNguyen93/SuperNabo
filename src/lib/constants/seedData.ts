@@ -1,4 +1,35 @@
-import { Category, Member, Transaction, TransactionType, Wallet, WalletType } from '@/types';
+import { Category, Member, MemberProfile, Transaction, TransactionType, Wallet, WalletType } from '@/types';
+
+// Danh sách thành viên mặc định
+export const DEFAULT_MEMBERS: MemberProfile[] = [
+  {
+    id: 'HUSBAND',
+    name: 'Chồng',
+    avatar: '👨',
+    color: '#3b82f6',
+    isDefault: false,
+    createdAt: '2026-08-01T00:00:00.000Z',
+    updatedAt: '2026-08-01T00:00:00.000Z',
+  },
+  {
+    id: 'WIFE',
+    name: 'Vợ Yêu',
+    avatar: '👩',
+    color: '#ec4899',
+    isDefault: false,
+    createdAt: '2026-08-01T00:00:00.000Z',
+    updatedAt: '2026-08-01T00:00:00.000Z',
+  },
+  {
+    id: 'FAMILY',
+    name: 'Cả nhà',
+    avatar: '👨‍👩‍👧',
+    color: '#10b981',
+    isDefault: true,
+    createdAt: '2026-08-01T00:00:00.000Z',
+    updatedAt: '2026-08-01T00:00:00.000Z',
+  },
+];
 
 // Các Ví mặc định ban đầu với số dư 0đ chuẩn theo yêu cầu thực tế
 export const DEFAULT_CLEAN_WALLETS: Wallet[] = [
@@ -49,17 +80,17 @@ export const DEFAULT_CLEAN_WALLETS: Wallet[] = [
     updatedAt: new Date().toISOString(),
   },
   {
-    id: 'w-cc-bidv',
-    name: 'Thẻ Tín Dụng BIDV (Vợ Yêu)',
+    id: 'w-cc-vpbank',
+    name: 'Thẻ Tín Dụng VPBank (Vợ Yêu)',
     type: WalletType.CREDIT,
     owner: Member.WIFE,
     balance: 0, // Dư nợ ban đầu: 0đ
     creditLimit: 30000000,
-    statementDay: 25,
-    dueDay: 10,
+    statementDay: 20,
+    dueDay: 5,
     gracePeriodDays: 45,
     currency: 'VND',
-    color: '#a855f7', // purple-500
+    color: '#10b981', // VPBank signature green
     icon: 'CreditCard',
     accountNumber: '8989',
     isArchived: false,
@@ -313,7 +344,7 @@ export const DEMO_SAMPLE_TRANSACTIONS: Transaction[] = [
     id: 'tx-demo-4',
     type: TransactionType.EXPENSE,
     amount: 850000,
-    walletId: 'w-cc-bidv',
+    walletId: 'w-cc-vpbank',
     categoryId: 'cat-market',
     member: Member.WIFE,
     date: '2026-08-10T10:15:00.000Z',

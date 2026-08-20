@@ -1,7 +1,7 @@
 {
-  "name": "Thóc Cốm - Tài Chính Gia Đình & Thẻ Tín Dụng",
-  "short_name": "Thóc Cốm",
-  "description": "Hệ thống Quản lý Tài chính Gia đình & Thẻ Tín Dụng cho 2 vợ chồng Thóc Cốm",
+  "name": "Nabo Final - Quản Lý Tài Chính Gia Đình & Thẻ Tín Dụng",
+  "short_name": "Nabo Final",
+  "description": "Hệ thống Quản lý Tài chính Gia đình & Thẻ Tín Dụng Nabo Final",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090d16",

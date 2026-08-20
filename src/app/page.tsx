@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import { Header } from '@/components/navigation/Header';
 import { BottomNav, NavTab } from '@/components/navigation/BottomNav';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
-import { CreditCardWidget } from '@/components/dashboard/CreditCardWidget';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
 import { WalletList } from '@/components/wallets/WalletList';
 import { WalletDetailModal } from '@/components/wallets/WalletDetailModal';
@@ -12,7 +11,8 @@ import { MonthlyReportView } from '@/components/reports/MonthlyReportView';
 import { SettingsView } from '@/components/settings/SettingsView';
 import { TransactionFormModal } from '@/components/transactions/TransactionFormModal';
 import { SmartPasteModal } from '@/components/transactions/SmartPasteModal';
-import { TransactionType, Wallet } from '@/types';
+import { WithdrawCashModal } from '@/components/transactions/WithdrawCashModal';
+import { Transaction, TransactionType, Wallet } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 
 export default function Home() {
@@ -20,6 +20,10 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSmartPasteOpen, setIsSmartPasteOpen] = useState(false);
+  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
+
+  // Edit transaction state
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
   // Wallet detail popup state
   const [selectedWalletForDetail, setSelectedWalletForDetail] = useState<Wallet | null>(null);
@@ -84,9 +88,15 @@ export default function Home() {
     sourceId?: string,
     targetId?: string
   ) => {
+    setEditingTransaction(null);
     setAddModalType(type);
     setAddModalSourceWalletId(sourceId);
     setAddModalTargetWalletId(targetId);
+    setIsAddModalOpen(true);
+  };
+
+  const handleOpenEditModal = (tx: Transaction) => {
+    setEditingTransaction(tx);
     setIsAddModalOpen(true);
   };
 
@@ -111,11 +121,11 @@ export default function Home() {
   if (!mounted) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-        <div className="flex flex-col items-center space-y-3">
-          <div className="w-16 h-16 rounded-3xl overflow-hidden shadow-xl shadow-amber-500/20 ring-2 ring-amber-400/40 animate-pulse bg-amber-400/10 flex items-center justify-center">
-            <img src="/logo.png" alt="Thóc Cốm Logo" className="w-full h-full object-cover" />
+        <div className="flex flex-col items-center space-y-4">
+          <div className="w-20 h-20 rounded-3xl overflow-hidden shadow-2xl shadow-amber-500/30 ring-4 ring-amber-400/50 animate-pulse bg-amber-400/10 flex items-center justify-center">
+            <img src="/logo.png" alt="Nabo Final Logo" className="w-full h-full object-cover" />
           </div>
-          <span className="text-xs font-semibold text-slate-400">Đang khởi tạo Thóc Cốm...</span>
+          <span className="text-sm font-bold text-slate-300 tracking-wide">Đang khởi tạo Nabo Final...</span>
         </div>
       </div>
     );
@@ -129,18 +139,18 @@ export default function Home() {
       {/* Main Content Area (Responsive max-w-4xl centered) */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 pb-safe-nav">
         {activeTab === 'dashboard' && (
-          <div className="space-y-5 animate-fade-in">
+          <div className="space-y-6 animate-fade-in">
             {/* Thẻ chỉ số tổng quan (Bấm vào nhảy sang tab Báo cáo) */}
-            <SummaryCards onNavigateTab={(tab) => setActiveTab(tab)} />
-
-            {/* Widget theo dõi thẻ tín dụng (Bấm vào thẻ để xem lịch sử chi tiết thẻ đó) */}
-            <CreditCardWidget
-              onPayCard={handlePayCreditCard}
-              onSelectCardForDetail={handleSelectWalletForDetail}
+            <SummaryCards
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onOpenWithdrawModal={() => setIsWithdrawModalOpen(true)}
             />
 
-            {/* Lịch sử giao dịch gần đây */}
-            <RecentTransactions onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)} />
+            {/* Lịch sử giao dịch gần đây & Lịch dòng tiền */}
+            <RecentTransactions
+              onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
+              onEditTransaction={handleOpenEditModal}
+            />
           </div>
         )}
 
@@ -150,6 +160,7 @@ export default function Home() {
               onOpenTransferModal={(sourceId, targetId) =>
                 handleOpenAddModal(TransactionType.TRANSFER, sourceId, targetId)
               }
+              onOpenWithdrawCashModal={() => setIsWithdrawModalOpen(true)}
               onSelectWalletForDetail={handleSelectWalletForDetail}
             />
           </div>
@@ -157,7 +168,7 @@ export default function Home() {
 
         {activeTab === 'reports' && (
           <div className="animate-fade-in">
-            <MonthlyReportView />
+            <MonthlyReportView onEditTransaction={handleOpenEditModal} />
           </div>
         )}
 
@@ -178,15 +189,24 @@ export default function Home() {
       {/* Modals */}
       <TransactionFormModal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingTransaction(null);
+        }}
         initialType={addModalType}
         initialSourceWalletId={addModalSourceWalletId}
         initialTargetWalletId={addModalTargetWalletId}
+        editingTransaction={editingTransaction}
       />
 
       <SmartPasteModal
         isOpen={isSmartPasteOpen}
         onClose={() => setIsSmartPasteOpen(false)}
+      />
+
+      <WithdrawCashModal
+        isOpen={isWithdrawModalOpen}
+        onClose={() => setIsWithdrawModalOpen(false)}
       />
 
       {/* Wallet Detail & Transaction History Modal */}
@@ -201,6 +221,7 @@ export default function Home() {
           handleOpenAddModal(type, walletId);
         }}
         onPayCreditCard={handlePayCreditCard}
+        onEditTransaction={handleOpenEditModal}
       />
     </div>
   );
