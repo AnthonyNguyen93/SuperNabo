@@ -14,9 +14,9 @@ interface WithdrawCashModalProps {
 export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, onClose }) => {
   const { wallets, members, addTransaction } = useFinanceStore();
 
-  // Danh sách các thẻ/tài khoản ngân hàng có thể rút tiền (Checking hoặc Credit)
+  // Chỉ cho phép rút tiền từ Tài khoản thanh toán ngân hàng (CHECKING)
   const sourceBankWallets = wallets.filter(
-    (w) => !w.isArchived && (w.type === WalletType.CHECKING || w.type === WalletType.CREDIT)
+    (w) => !w.isArchived && w.type === WalletType.CHECKING
   );
 
   // Ví tiền mặt mặc định
@@ -52,7 +52,7 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
     }
 
     if (!sourceWalletId) {
-      alert('Vui lòng chọn thẻ / tài khoản nguồn cần rút tiền');
+      alert('Vui lòng chọn tài khoản ngân hàng nguồn cần rút tiền');
       return;
     }
 
@@ -87,10 +87,10 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
             </div>
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Rút Tiền Mặt (Từ ATM / Thẻ)
+                Rút Tiền Mặt ATM
               </h3>
               <p className="text-xs text-slate-500">
-                Chuyển từ thẻ sang ví tiền mặt (Không làm giảm số dư cuối kỳ)
+                Chuyển từ tài khoản ngân hàng sang ví tiền mặt (Tổng tài sản giữ nguyên)
               </p>
             </div>
           </div>
@@ -104,10 +104,10 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-          {/* 1. Chọn Thẻ/Tài khoản nguồn */}
+          {/* 1. Chọn Tài khoản nguồn */}
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              1. Rút tiền từ Thẻ / Tài khoản ngân hàng:
+              1. Rút tiền từ Tài khoản ngân hàng (ATM):
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {sourceBankWallets.map((w) => {

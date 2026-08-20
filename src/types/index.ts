@@ -110,6 +110,7 @@ export interface ParsedBankResult {
   type: TransactionType;
   amount: number;
   walletId?: string;
+  toWalletId?: string;
   categoryId?: string;
   categoryName?: string;
   member?: string | Member;
