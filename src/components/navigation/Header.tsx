@@ -41,7 +41,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
               <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 bg-white flex items-center justify-center shadow-xs">
                 <img src="/logo.png" alt="Nabo Final Logo" className="w-full h-full object-cover" />
               </div>
-              <div>
+              <div className="hidden sm:block">
                 <div className="flex items-center space-x-2">
                   <span className="font-black text-xl text-slate-900 dark:text-white tracking-tight">
                     Nabo Final
@@ -60,7 +60,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
                     title={`Đồng bộ Cloud (Mã: ${familySyncCode}) - Bấm để làm mới`}
                   >
                     <span className={`w-2 h-2 rounded-full ${isSyncing ? 'bg-amber-500 animate-ping' : 'bg-emerald-500'}`} />
-                    <span className="hidden sm:inline">Đồng bộ</span>
+                    <span>Đồng bộ</span>
                     <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
