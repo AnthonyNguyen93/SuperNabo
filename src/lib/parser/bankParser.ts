@@ -80,9 +80,11 @@ export class BankParserEngine {
       type = TransactionType.EXPENSE;
     }
 
-    // 2. Tìm số tiền
-    // Regex 1: GD: -500,000VND hoặc +32,000,000 VND hoặc thanh toán thành công 450.000 đ
-    const gdAmountMatch = text.match(/(?:GD|so tien|thanh toan|biendong|TK[^\d]*\d+|thanh toán thành công|tổng tiền|giá trị)\s*:?\s*([\+\-]?[\d\.,]+)\s*(?:VND|VNĐ|đ|d)/i);
+    // 2. Tìm số tiền giao dịch chính xác
+    // Regex 1: Tìm theo các từ khóa báo giao dịch ngân hàng
+    const gdAmountMatch = text.match(
+      /(?:so tien GD|so tien giao dich|so tien thanh toan|thanh toan thanh cong|da thanh toan|GD|so tien|thanh toan|biendong|TK[^\d]*\d+|tong tien|tổng tiền|gia tri|giá trị|phat sinh)\s*:?\s*([\+\-]?[\d\.,]+)\s*(?:VND|VNĐ|đ|d)/i
+    );
     // Regex 2: -1,200,000VND hoặc +26,000,000VND đứng độc lập
     const generalAmountMatch = text.match(/([\+\-]\s*[\d\.,]+)\s*(?:VND|VNĐ|đ|d)/i);
     // Regex 3: số tiền bất kỳ đi liền sau/trước "VND", "đ"
@@ -134,22 +136,27 @@ export class BankParserEngine {
       note = text.length > 60 ? text.substring(0, 60) + '...' : text;
     }
 
-    // 5. Tìm ngày giờ (nếu có: dd/MM/yyyy, dd/MM/yy hoặc dd/MM)
-    const timeMatch = text.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?(?:\s+(?:luc\s+|lúc\s+|at\s+)?(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/i);
-    if (timeMatch) {
-      try {
-        const day = parseInt(timeMatch[1], 10);
-        const month = parseInt(timeMatch[2], 10) - 1;
-        let year = timeMatch[3] ? parseInt(timeMatch[3], 10) : new Date().getFullYear();
-        if (year < 100) year += 2000;
-        const hour = timeMatch[4] ? parseInt(timeMatch[4], 10) : 12;
-        const min = timeMatch[5] ? parseInt(timeMatch[5], 10) : 0;
-        const d = new Date(year, month, day, hour, min);
-        if (!isNaN(d.getTime())) {
-          dateStr = d.toISOString();
+    // 5. Tìm ngày giờ (Hỗ trợ header NGÀY từ GAS hoặc chuỗi ngày trong tin nhắn)
+    const isoDateMatch = text.match(/NGÀY:\s*([0-9T:\-\.Z]+)/i);
+    if (isoDateMatch && !isNaN(new Date(isoDateMatch[1]).getTime())) {
+      dateStr = new Date(isoDateMatch[1]).toISOString();
+    } else {
+      const timeMatch = text.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?(?:\s+(?:luc\s+|lúc\s+|at\s+)?(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/i);
+      if (timeMatch) {
+        try {
+          const day = parseInt(timeMatch[1], 10);
+          const month = parseInt(timeMatch[2], 10) - 1;
+          let year = timeMatch[3] ? parseInt(timeMatch[3], 10) : new Date().getFullYear();
+          if (year < 100) year += 2000;
+          const hour = timeMatch[4] ? parseInt(timeMatch[4], 10) : 12;
+          const min = timeMatch[5] ? parseInt(timeMatch[5], 10) : 0;
+          const d = new Date(year, month, day, hour, min);
+          if (!isNaN(d.getTime())) {
+            dateStr = d.toISOString();
+          }
+        } catch (e) {
+          // Fallback to current time
         }
-      } catch (e) {
-        // Fallback to current time
       }
     }
 

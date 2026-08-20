@@ -135,7 +135,7 @@ function autoSyncBankEmailsToNabo() {
   // Quét các email ngân hàng mới chưa đọc trong 2 ngày gần nhất (tránh quét lại email cũ)
   const searchQuery = 'is:unread -label:' + NABO_CONFIG.LABEL_NAME + ' newer_than:2d (' +
     'from:(mbbank OR bidv OR vpbank OR shopee OR "mbbank.com.vn" OR "bidv.com.vn" OR "vpbank.com.vn") OR ' +
-    'subject:(SPayLater OR "biến động số dư" OR "giao dịch" OR "sao kê" OR "thanh toán thành công" OR "phát sinh giao dịch")' +
+    'subject:(SPayLater OR "biến động" OR "giao dịch" OR "sao kê" OR "thanh toán" OR "phát sinh" OR "MBBank" OR "BIDV" OR "VPBank")' +
   ')';
 
   const threads = GmailApp.search(searchQuery, 0, 10);
@@ -148,7 +148,10 @@ function autoSyncBankEmailsToNabo() {
       if (msg.isUnread()) {
         const subject = msg.getSubject();
         const from = msg.getFrom();
-        const plainBody = msg.getPlainBody();
+        let plainBody = msg.getPlainBody() || '';
+        if (!plainBody.trim() && msg.getBody) {
+          plainBody = msg.getBody().replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
+        }
         const date = msg.getDate().toISOString();
 
         const fullContent = 'TIÊU ĐỀ: ' + subject + '\\nNGƯỜI GỬI: ' + from + '\\nNGÀY: ' + date + '\\n\\n' + plainBody;
