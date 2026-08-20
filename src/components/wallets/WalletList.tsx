@@ -14,13 +14,7 @@ import {
   ArrowRightLeft,
   Trash2,
   Edit2,
-  CheckCircle2,
   X,
-  Wifi,
-  Sparkles,
-  ShoppingBag,
-  Wallet as WalletIcon,
-  ShieldCheck,
 } from 'lucide-react';
 
 interface WalletListProps {
@@ -46,9 +40,9 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [owner, setOwner] = useState<string>(members[0]?.id || 'HUSBAND');
   const [initialBalance, setInitialBalance] = useState('');
   const [creditLimit, setCreditLimit] = useState('50000000');
-  const [statementDay, setStatementDay] = useState('20');
-  const [dueDay, setDueDay] = useState('5');
-  const [color, setColor] = useState('#3b82f6');
+  const [statementDay, setStatementDay] = useState('10');
+  const [dueDay, setDueDay] = useState('25');
+  const [color, setColor] = useState('#2563eb');
   const [accountNumber, setAccountNumber] = useState('');
   const [cardHolder, setCardHolder] = useState('');
 
@@ -59,7 +53,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [editCreditLimit, setEditCreditLimit] = useState('');
   const [editStatementDay, setEditStatementDay] = useState('');
   const [editDueDay, setEditDueDay] = useState('');
-  const [editColor, setEditColor] = useState('#3b82f6');
+  const [editColor, setEditColor] = useState('#2563eb');
   const [editAccountNumber, setEditAccountNumber] = useState('');
   const [editCardHolder, setEditCardHolder] = useState('');
 
@@ -80,8 +74,8 @@ export const WalletList: React.FC<WalletListProps> = ({
 
     const balanceNum = parseFloat(initialBalance) || 0;
     const limitNum = type === WalletType.CREDIT ? parseFloat(creditLimit) || 0 : undefined;
-    const stmtDayNum = type === WalletType.CREDIT ? parseInt(statementDay, 10) || 20 : undefined;
-    const dueDayNum = type === WalletType.CREDIT ? parseInt(dueDay, 10) || 5 : undefined;
+    const stmtDayNum = type === WalletType.CREDIT ? parseInt(statementDay, 10) || 10 : undefined;
+    const dueDayNum = type === WalletType.CREDIT ? parseInt(dueDay, 10) || 25 : undefined;
 
     addWallet({
       name: name.trim(),
@@ -113,7 +107,6 @@ export const WalletList: React.FC<WalletListProps> = ({
       isArchived: false,
     });
 
-    // Reset & Close
     setName('');
     setInitialBalance('');
     setAccountNumber('');
@@ -131,9 +124,9 @@ export const WalletList: React.FC<WalletListProps> = ({
         : wallet.balance.toString()
     );
     setEditCreditLimit(wallet.creditLimit ? wallet.creditLimit.toString() : '50000000');
-    setEditStatementDay(wallet.statementDay ? wallet.statementDay.toString() : '20');
-    setEditDueDay(wallet.dueDay ? wallet.dueDay.toString() : '5');
-    setEditColor(wallet.color || '#3b82f6');
+    setEditStatementDay(wallet.statementDay ? wallet.statementDay.toString() : '10');
+    setEditDueDay(wallet.dueDay ? wallet.dueDay.toString() : '25');
+    setEditColor(wallet.color || '#2563eb');
     setEditAccountNumber(wallet.accountNumber || '');
     setEditCardHolder(wallet.cardHolder || '');
     setIsEditModalOpen(true);
@@ -147,9 +140,9 @@ export const WalletList: React.FC<WalletListProps> = ({
     const limitNum =
       editingWallet.type === WalletType.CREDIT ? parseFloat(editCreditLimit) || 0 : undefined;
     const stmtDayNum =
-      editingWallet.type === WalletType.CREDIT ? parseInt(editStatementDay, 10) || 20 : undefined;
+      editingWallet.type === WalletType.CREDIT ? parseInt(editStatementDay, 10) || 10 : undefined;
     const dueDayNum =
-      editingWallet.type === WalletType.CREDIT ? parseInt(editDueDay, 10) || 5 : undefined;
+      editingWallet.type === WalletType.CREDIT ? parseInt(editDueDay, 10) || 25 : undefined;
 
     updateWallet(editingWallet.id, {
       name: editName.trim(),
@@ -195,27 +188,27 @@ export const WalletList: React.FC<WalletListProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* 1. Tổng Tài Sản & Dư Nợ Thẻ Header */}
-      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <span className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+      {/* 1. Header Tổng Tài Sản Ròng (Solid Flat) */}
+      <div className="flat-card rounded-2xl p-5 sm:p-6 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span className="text-xs sm:text-sm font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             Tài Sản Ròng Gia Đình
           </span>
           <div className="flex items-center space-x-2">
             {onOpenWithdrawCashModal && (
               <button
                 onClick={onOpenWithdrawCashModal}
-                className="min-h-[40px] flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-2xs"
+                className="min-h-[42px] flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs"
               >
-                <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <Banknote className="w-4 h-4 shrink-0" />
                 <span>Rút Tiền Mặt</span>
               </button>
             )}
             <button
               onClick={() => onOpenTransferModal()}
-              className="min-h-[40px] flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold transition-all active:scale-95 cursor-pointer"
+              className="min-h-[42px] flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs sm:text-sm font-bold border border-slate-300 dark:border-slate-700 transition-all active:scale-95 cursor-pointer"
             >
-              <ArrowRightLeft className="w-4 h-4" />
+              <ArrowRightLeft className="w-4 h-4 shrink-0" />
               <span>Chuyển Tiền</span>
             </button>
             <button
@@ -227,9 +220,9 @@ export const WalletList: React.FC<WalletListProps> = ({
                 setCardHolder('');
                 setIsAddModalOpen(true);
               }}
-              className="min-h-[40px] flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-500/20 transition-all active:scale-95 cursor-pointer"
+              className="min-h-[42px] flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>Thêm Thẻ / Ví</span>
             </button>
           </div>
@@ -239,63 +232,63 @@ export const WalletList: React.FC<WalletListProps> = ({
           <div className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
             {formatVND(netWorth)}
           </div>
-          <div className="flex items-center space-x-3 text-xs sm:text-sm font-bold mt-2 sm:mt-0 text-slate-500 dark:text-slate-400">
+          <div className="flex items-center space-x-3 text-xs sm:text-sm font-bold mt-2 sm:mt-0 text-slate-600 dark:text-slate-400">
             <span>
-              Tổng tài sản: <strong className="text-emerald-500">{formatVND(totalAssets)}</strong>
+              Tổng tài sản: <strong className="text-emerald-600 dark:text-emerald-400">{formatVND(totalAssets)}</strong>
             </span>
             <span>•</span>
             <span>
-              Tổng nợ thẻ: <strong className="text-rose-500">{formatVND(totalCreditDebt)}</strong>
+              Tổng nợ thẻ: <strong className="text-rose-600 dark:text-rose-400">{formatVND(totalCreditDebt)}</strong>
             </span>
           </div>
         </div>
       </div>
 
-      {/* 2. Filter Tabs */}
+      {/* 2. Filter Tabs (Flat Solid) */}
       <div className="flex items-center space-x-2 overflow-x-auto pb-1 no-scrollbar">
         <button
           onClick={() => setFilterType('ALL')}
-          className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 ${
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'ALL'
-              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
           Tất cả ({wallets.length})
         </button>
         <button
           onClick={() => setFilterType('CHECKING')}
-          className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 ${
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'CHECKING'
-              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
           🏦 Thẻ / TK Ngân Hàng
         </button>
         <button
           onClick={() => setFilterType('CREDIT')}
-          className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 ${
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'CREDIT'
-              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
           💳 Thẻ Tín Dụng
         </button>
         <button
           onClick={() => setFilterType('CASH_SAVINGS')}
-          className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 ${
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'CASH_SAVINGS'
-              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
           💵 Tiền Mặt & Tiết Kiệm
         </button>
       </div>
 
-      {/* 3. Wallets Card Grid */}
+      {/* 3. Wallets Card Grid (Solid Monochrome Cards) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredWallets.map((wallet) => {
           const isCredit = wallet.type === WalletType.CREDIT;
@@ -305,57 +298,47 @@ export const WalletList: React.FC<WalletListProps> = ({
           const cycle = isCredit ? calculateCreditCardCycle(wallet) : null;
           const memberInfo = getMemberLabel(wallet.owner, members);
 
+          // Màu đơn sắc phẳng cho từng thẻ (Solid Colors)
+          const solidBg = wallet.color || (isCredit ? '#1e3a8a' : isChecking ? '#2563eb' : isCash ? '#d97706' : '#059669');
+
           return (
             <div
               key={wallet.id}
               role="button"
               tabIndex={0}
               onClick={() => onSelectWalletForDetail && onSelectWalletForDetail(wallet)}
-              className="relative overflow-hidden rounded-3xl p-5 sm:p-6 text-white shadow-lg transition-all duration-300 group hover:shadow-xl cursor-pointer active:scale-[0.99] min-h-[210px] flex flex-col justify-between"
-              style={{
-                background: `linear-gradient(135deg, ${wallet.color || '#3b82f6'}, #0f172a 120%)`,
-              }}
+              className="rounded-2xl p-5 sm:p-6 text-white shadow-xs transition-all duration-200 hover:shadow-md cursor-pointer active:scale-[0.99] min-h-[200px] flex flex-col justify-between border-2 border-black/10"
+              style={{ backgroundColor: solidBg }}
             >
-              {/* Metallic Shine Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-r from-white/10 via-transparent to-black/20 pointer-events-none" />
-
-              {/* Watermark Icon on top right */}
-              <div className="absolute top-3 right-16 opacity-10 pointer-events-none">
-                {isCredit && <CreditCard className="w-24 h-24" />}
-                {isChecking && <Landmark className="w-24 h-24" />}
-                {isCash && <Banknote className="w-24 h-24" />}
-                {isSavings && <PiggyBank className="w-24 h-24" />}
-              </div>
-
-              <div className="relative z-10">
+              <div>
                 {/* Card Top: Owner, Badge & Actions */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-white/20 backdrop-blur-md">
+                    <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-white/20">
                       {memberInfo.name}
                     </span>
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-black/30 backdrop-blur-md uppercase tracking-wider flex items-center space-x-1">
+                    <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-black/25 uppercase tracking-wide flex items-center space-x-1">
                       {isChecking && (
                         <>
-                          <Landmark className="w-3.5 h-3.5 text-blue-300" />
+                          <Landmark className="w-3.5 h-3.5" />
                           <span>TK Ngân Hàng</span>
                         </>
                       )}
                       {isCredit && (
                         <>
-                          <CreditCard className="w-3.5 h-3.5 text-indigo-300" />
+                          <CreditCard className="w-3.5 h-3.5" />
                           <span>Thẻ Tín Dụng</span>
                         </>
                       )}
                       {isCash && (
                         <>
-                          <Banknote className="w-3.5 h-3.5 text-amber-300" />
+                          <Banknote className="w-3.5 h-3.5" />
                           <span>Ví Tiền Mặt</span>
                         </>
                       )}
                       {isSavings && (
                         <>
-                          <PiggyBank className="w-3.5 h-3.5 text-teal-300" />
+                          <PiggyBank className="w-3.5 h-3.5" />
                           <span>Quỹ Tiết Kiệm</span>
                         </>
                       )}
@@ -363,27 +346,25 @@ export const WalletList: React.FC<WalletListProps> = ({
                   </div>
 
                   <div className="flex items-center space-x-2">
-                    {/* Nút Chỉnh Sửa Ví */}
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleOpenEditModal(wallet);
                       }}
-                      className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
+                      className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-lg bg-white/20 hover:bg-white/30 text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
                       title="Chỉnh sửa ví"
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
 
-                    {/* Nút Xóa Ví */}
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleDeleteWallet(wallet);
                       }}
-                      className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-rose-500/30 hover:bg-rose-500/60 backdrop-blur-md text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
+                      className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-lg bg-rose-600/60 hover:bg-rose-600 text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
                       title="Xóa ví"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -391,55 +372,55 @@ export const WalletList: React.FC<WalletListProps> = ({
                   </div>
                 </div>
 
-                {/* EMV Chip Simulation (Chỉ hiện cho Thẻ Tín Dụng) */}
+                {/* EMV Chip Simulation (Flat Gold Chip for Credit Card) */}
                 {isCredit ? (
-                  <div className="my-3 w-10 h-7 rounded-md bg-gradient-to-tr from-amber-300 via-amber-200 to-amber-400 shadow-inner flex items-center justify-center opacity-90">
-                    <div className="w-6 h-4 border border-amber-600/40 rounded-sm" />
+                  <div className="my-3 w-10 h-7 rounded-md bg-amber-300 border border-amber-500/60 flex items-center justify-center shadow-xs">
+                    <div className="w-6 h-4 border border-amber-700/40 rounded-xs" />
                   </div>
                 ) : (
-                  <div className="my-2.5" />
+                  <div className="my-2" />
                 )}
 
-                {/* Card Name, Cardholder & Account/Card Number */}
+                {/* Card Name, Cardholder & Account Number */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-lg font-black tracking-tight">{wallet.name}</h4>
+                    <h4 className="text-xl font-black tracking-tight">{wallet.name}</h4>
                     {wallet.cardHolder && (
-                      <span className="text-[11px] font-mono uppercase font-black px-2.5 py-0.5 rounded-lg bg-white/20 backdrop-blur-md tracking-wider border border-white/20 shadow-2xs">
+                      <span className="text-xs font-mono uppercase font-black px-2 py-0.5 rounded bg-white/20 tracking-wider">
                         {wallet.cardHolder}
                       </span>
                     )}
                   </div>
 
-                  {/* Account / Card Number (ẨN HOÀN TOÀN Ở VÍ TIỀN MẶT & TIẾT KIỆM) */}
+                  {/* Account / Card Number (Ẩn ở Ví tiền mặt & Tiết kiệm) */}
                   {isCredit && (
-                    <p className="text-xs sm:text-sm font-mono tracking-widest opacity-90 font-bold">
+                    <p className="text-sm font-mono tracking-widest opacity-95 font-bold">
                       {wallet.accountNumber
                         ? `Thẻ: •••• •••• •••• ${wallet.accountNumber}`
                         : 'Chưa cài 4 số cuối thẻ'}
                     </p>
                   )}
                   {isChecking && (
-                    <p className="text-xs sm:text-sm font-mono tracking-widest opacity-90 font-bold">
+                    <p className="text-sm font-mono tracking-widest opacity-95 font-bold">
                       {wallet.accountNumber
                         ? `STK: •••• ${wallet.accountNumber}`
                         : 'Chưa cài số tài khoản'}
                     </p>
                   )}
                   {isCash && (
-                    <p className="text-xs opacity-75 font-medium">Tiền mặt chi tiêu hàng ngày</p>
+                    <p className="text-xs opacity-85 font-semibold">Tiền mặt chi tiêu hàng ngày</p>
                   )}
                   {isSavings && (
-                    <p className="text-xs opacity-75 font-medium">Tích lũy tài sản gia đình</p>
+                    <p className="text-xs opacity-85 font-semibold">Tích lũy tài sản gia đình</p>
                   )}
                 </div>
               </div>
 
               {/* Balance & Actions Section */}
-              <div className="relative z-10">
-                <div className="mt-3.5 pt-3 border-t border-white/15 flex items-end justify-between">
+              <div>
+                <div className="mt-3 pt-3 border-t border-white/20 flex items-end justify-between">
                   <div>
-                    <span className="text-[11px] opacity-80 uppercase font-semibold block">
+                    <span className="text-xs opacity-85 uppercase font-bold block">
                       {isCredit
                         ? 'Dư nợ hiện tại:'
                         : isCash
@@ -448,7 +429,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                         ? 'Tổng tiền tích lũy:'
                         : 'Số dư khả dụng:'}
                     </span>
-                    <div className="text-2xl font-black tracking-tight mt-0.5">
+                    <div className="text-2xl sm:text-3xl font-black tracking-tight mt-0.5">
                       {isCredit ? formatVND(cycle?.currentDebt || 0) : formatVND(wallet.balance)}
                     </div>
                   </div>
@@ -460,9 +441,9 @@ export const WalletList: React.FC<WalletListProps> = ({
                         e.stopPropagation();
                         onOpenTransferModal(undefined, wallet.id);
                       }}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md text-xs sm:text-sm font-bold transition-all active:scale-95 flex items-center space-x-1.5 cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-sm font-black transition-all active:scale-95 flex items-center space-x-1.5 cursor-pointer shadow-xs"
                     >
-                      <ArrowRightLeft className="w-4 h-4" />
+                      <ArrowRightLeft className="w-4 h-4 text-slate-900" />
                       <span>Trả nợ thẻ</span>
                     </button>
                   ) : null}
@@ -470,15 +451,15 @@ export const WalletList: React.FC<WalletListProps> = ({
 
                 {/* Credit Card Statement Info Footer */}
                 {isCredit && cycle && (
-                  <div className="mt-2.5 text-xs opacity-90 flex flex-col sm:flex-row sm:items-center justify-between bg-black/30 p-2.5 rounded-xl backdrop-blur-sm font-medium gap-1">
-                    <span className="text-white/80">
-                      Hạn mức: <strong>{formatCompactVND(wallet.creditLimit || 0)}</strong> (Còn lại:{' '}
+                  <div className="mt-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between bg-black/35 p-2.5 rounded-xl font-medium gap-1">
+                    <span>
+                      Hạn mức: <strong>{formatCompactVND(wallet.creditLimit || 0)}</strong> (Còn:{' '}
                       <strong className="text-emerald-300">
                         {formatCompactVND(cycle.availableLimit)}
                       </strong>
                       )
                     </span>
-                    <span className="font-bold text-amber-300">
+                    <span className="font-extrabold text-amber-300">
                       Hạn trả: Ngày {cycle.dueDay} (còn {cycle.daysUntilDue} ngày)
                     </span>
                   </div>
@@ -489,17 +470,17 @@ export const WalletList: React.FC<WalletListProps> = ({
         })}
       </div>
 
-      {/* 4. Modal Thêm Ví / Thẻ Mới */}
+      {/* 4. Modal Thêm Ví / Thẻ Mới (Flat White) */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-slide-up max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-xl border-2 border-slate-300 dark:border-slate-700 animate-slide-up max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">
                 Thêm Ví / Thẻ Ngân Hàng Mới
               </h3>
               <button
                 onClick={() => setIsAddModalOpen(false)}
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95"
+                className="w-9 h-9 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -509,13 +490,13 @@ export const WalletList: React.FC<WalletListProps> = ({
               {/* Loại ví & Chủ sở hữu */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Loại ví / thẻ *
                   </label>
                   <select
                     value={type}
                     onChange={(e) => setType(e.target.value as WalletType)}
-                    className="w-full min-h-[42px] px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
                   >
                     <option value={WalletType.CHECKING}>🏦 TK / Thẻ Ngân hàng</option>
                     <option value={WalletType.CREDIT}>💳 Thẻ Tín Dụng</option>
@@ -525,13 +506,13 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Chủ sở hữu *
                   </label>
                   <select
                     value={owner}
                     onChange={(e) => setOwner(e.target.value)}
-                    className="w-full min-h-[42px] px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
                   >
                     {members.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -544,7 +525,7 @@ export const WalletList: React.FC<WalletListProps> = ({
 
               {/* Tên ví */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Tên ví / Tên thẻ *
                 </label>
                 <input
@@ -561,15 +542,15 @@ export const WalletList: React.FC<WalletListProps> = ({
                   }
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full min-h-[42px] px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
                 />
               </div>
 
-              {/* Thông tin số tài khoản / thẻ (Chỉ hiển thị với CHECKING và CREDIT) */}
+              {/* Thông tin số tài khoản / thẻ */}
               {type !== WalletType.CASH && type !== WalletType.SAVINGS && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       {type === WalletType.CREDIT
                         ? '4 số cuối in trên mặt thẻ *'
                         : 'Số tài khoản (STK) *'}
@@ -579,12 +560,12 @@ export const WalletList: React.FC<WalletListProps> = ({
                       placeholder={type === WalletType.CREDIT ? 'VD: 2831' : 'VD: 2668'}
                       value={accountNumber}
                       onChange={(e) => setAccountNumber(e.target.value)}
-                      className="w-full min-h-[42px] px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-mono font-bold"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-mono font-bold"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       {type === WalletType.CREDIT ? 'Họ tên in trên thẻ' : 'Tên chủ tài khoản'}
                     </label>
                     <input
@@ -592,33 +573,33 @@ export const WalletList: React.FC<WalletListProps> = ({
                       placeholder="VD: NGUYỄN THÀNH NAM"
                       value={cardHolder}
                       onChange={(e) => setCardHolder(e.target.value.toUpperCase())}
-                      className="w-full min-h-[42px] px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold uppercase"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold uppercase"
                     />
                   </div>
                 </div>
               )}
 
-              {/* Cấu hình số dư / Hạn mức thẻ */}
+              {/* Cấu hình Thẻ Tín Dụng */}
               {type === WalletType.CREDIT ? (
-                <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 space-y-3">
-                  <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
-                    💳 Cấu hình Thẻ Tín Dụng (Quẹt trước trả sau)
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 space-y-3">
+                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
+                    💳 Cấu hình Thẻ Tín Dụng
                   </span>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Tổng hạn mức thẻ (VND) *
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Hạn mức thẻ (VND) *
                       </label>
                       <input
                         type="number"
                         placeholder="VD: 50000000"
                         value={creditLimit}
                         onChange={(e) => setCreditLimit(e.target.value)}
-                        className="w-full min-h-[40px] px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                         Dư nợ hiện tại (VND)
                       </label>
                       <input
@@ -626,14 +607,14 @@ export const WalletList: React.FC<WalletListProps> = ({
                         placeholder="0 nếu chưa nợ"
                         value={initialBalance}
                         onChange={(e) => setInitialBalance(e.target.value)}
-                        className="w-full min-h-[40px] px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                         Ngày chốt sao kê (1-31)
                       </label>
                       <input
@@ -642,11 +623,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                         max="31"
                         value={statementDay}
                         onChange={(e) => setStatementDay(e.target.value)}
-                        className="w-full min-h-[38px] px-3 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[40px] px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                         Ngày đến hạn trả (1-31)
                       </label>
                       <input
@@ -655,14 +636,14 @@ export const WalletList: React.FC<WalletListProps> = ({
                         max="31"
                         value={dueDay}
                         onChange={(e) => setDueDay(e.target.value)}
-                        className="w-full min-h-[38px] px-3 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[40px] px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                   </div>
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {type === WalletType.CASH
                       ? 'Số dư tiền mặt ban đầu (VND)'
                       : type === WalletType.SAVINGS
@@ -674,7 +655,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     placeholder="VD: 10000000"
                     value={initialBalance}
                     onChange={(e) => setInitialBalance(e.target.value)}
-                    className="w-full min-h-[42px] px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                    className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
                   />
                 </div>
               )}
@@ -682,17 +663,17 @@ export const WalletList: React.FC<WalletListProps> = ({
               {/* Màu sắc thẻ */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Màu sắc ví / thẻ
+                  Màu sắc thẻ (Đơn sắc)
                 </label>
                 <div className="flex items-center space-x-2.5 overflow-x-auto py-1">
-                  {['#3b82f6', '#10b981', '#6366f1', '#a855f7', '#ee4d2d', '#f59e0b', '#06b6d4', '#0f172a'].map(
+                  {['#1e3a8a', '#2563eb', '#059669', '#0e7490', '#d97706', '#dc2626', '#7c3aed', '#1e293b'].map(
                     (c) => (
                       <button
                         key={c}
                         type="button"
                         onClick={() => setColor(c)}
-                        className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full transition-transform cursor-pointer flex items-center justify-center ${
-                          color === c ? 'scale-115 ring-3 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
+                        className={`w-9 h-9 rounded-lg transition-transform cursor-pointer flex items-center justify-center ${
+                          color === c ? 'scale-115 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
                         }`}
                         style={{ backgroundColor: c }}
                       />
@@ -702,17 +683,17 @@ export const WalletList: React.FC<WalletListProps> = ({
               </div>
 
               {/* Submit Buttons */}
-              <div className="flex space-x-2.5 pt-3">
+              <div className="flex space-x-3 pt-3">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="flex-1 min-h-[44px] py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold hover:bg-slate-200 cursor-pointer"
+                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-bold hover:bg-slate-300 cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
+                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs active:scale-95 transition-all cursor-pointer"
                 >
                   Tạo Ví Ngay
                 </button>
@@ -722,26 +703,25 @@ export const WalletList: React.FC<WalletListProps> = ({
         </div>
       )}
 
-      {/* 5. Modal Chỉnh Sửa Ví / Thẻ */}
+      {/* 5. Modal Sửa Ví / Thẻ (Flat White) */}
       {isEditModalOpen && editingWallet && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-slide-up max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-xl border-2 border-slate-300 dark:border-slate-700 animate-slide-up max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">
                 Chỉnh Sửa Thông Tin Ví / Thẻ
               </h3>
               <button
                 onClick={() => setIsEditModalOpen(false)}
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95"
+                className="w-9 h-9 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveEditWallet} className="mt-4 space-y-4">
-              {/* Tên ví */}
               <div>
-                <label className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Tên ví / Tên thẻ *
                 </label>
                 <input
@@ -749,19 +729,18 @@ export const WalletList: React.FC<WalletListProps> = ({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full min-h-[42px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
                 />
               </div>
 
-              {/* Chủ sở hữu */}
               <div>
-                <label className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Chủ sở hữu
                 </label>
                 <select
                   value={editOwner}
                   onChange={(e) => setEditOwner(e.target.value)}
-                  className="w-full min-h-[42px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                  className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
                 >
                   {members.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -771,11 +750,10 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </select>
               </div>
 
-              {/* Thông tin số tài khoản / thẻ (Ẩn ở ví tiền mặt và quỹ tiết kiệm) */}
               {editingWallet.type !== WalletType.CASH && editingWallet.type !== WalletType.SAVINGS && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       {editingWallet.type === WalletType.CREDIT
                         ? '4 số cuối in trên mặt thẻ'
                         : 'Số tài khoản (STK)'}
@@ -785,12 +763,12 @@ export const WalletList: React.FC<WalletListProps> = ({
                       placeholder={editingWallet.type === WalletType.CREDIT ? 'VD: 2831' : 'VD: 2668'}
                       value={editAccountNumber}
                       onChange={(e) => setEditAccountNumber(e.target.value)}
-                      className="w-full min-h-[42px] px-3.5 py-2 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-mono font-bold"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-mono font-bold"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       {editingWallet.type === WalletType.CREDIT
                         ? 'Họ tên in trên thẻ'
                         : 'Tên chủ tài khoản'}
@@ -800,46 +778,45 @@ export const WalletList: React.FC<WalletListProps> = ({
                       placeholder="VD: NGUYỄN THÀNH NAM"
                       value={editCardHolder}
                       onChange={(e) => setEditCardHolder(e.target.value.toUpperCase())}
-                      className="w-full min-h-[42px] px-3.5 py-2 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold uppercase"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold uppercase"
                     />
                   </div>
                 </div>
               )}
 
-              {/* Thuộc tính riêng cho thẻ tín dụng */}
               {editingWallet.type === WalletType.CREDIT ? (
-                <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 space-y-3">
-                  <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 space-y-3">
+                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
                     💳 Cấu hình Thẻ Tín Dụng
                   </span>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Tổng hạn mức thẻ (VND)
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Hạn mức thẻ (VND)
                       </label>
                       <input
                         type="number"
                         value={editCreditLimit}
                         onChange={(e) => setEditCreditLimit(e.target.value)}
-                        className="w-full min-h-[40px] px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                         Dư nợ hiện tại (VND)
                       </label>
                       <input
                         type="number"
                         value={editBalance}
                         onChange={(e) => setEditBalance(e.target.value)}
-                        className="w-full min-h-[40px] px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                         Ngày chốt sao kê (1-31)
                       </label>
                       <input
@@ -848,11 +825,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                         max="31"
                         value={editStatementDay}
                         onChange={(e) => setEditStatementDay(e.target.value)}
-                        className="w-full min-h-[40px] px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[40px] px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                         Ngày đến hạn trả (1-31)
                       </label>
                       <input
@@ -861,14 +838,14 @@ export const WalletList: React.FC<WalletListProps> = ({
                         max="31"
                         value={editDueDay}
                         onChange={(e) => setEditDueDay(e.target.value)}
-                        className="w-full min-h-[40px] px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                        className="w-full min-h-[40px] px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-600 font-bold"
                       />
                     </div>
                   </div>
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {editingWallet.type === WalletType.CASH
                       ? 'Số dư tiền mặt hiện tại (VND)'
                       : editingWallet.type === WalletType.SAVINGS
@@ -879,25 +856,25 @@ export const WalletList: React.FC<WalletListProps> = ({
                     type="number"
                     value={editBalance}
                     onChange={(e) => setEditBalance(e.target.value)}
-                    className="w-full min-h-[42px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                    className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
                   />
                 </div>
               )}
 
               {/* Màu sắc thẻ */}
               <div>
-                <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Màu sắc thẻ
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                  Màu sắc thẻ (Đơn sắc)
                 </label>
                 <div className="flex items-center space-x-2.5 overflow-x-auto py-1">
-                  {['#3b82f6', '#10b981', '#6366f1', '#a855f7', '#ee4d2d', '#f59e0b', '#06b6d4', '#0f172a'].map(
+                  {['#1e3a8a', '#2563eb', '#059669', '#0e7490', '#d97706', '#dc2626', '#7c3aed', '#1e293b'].map(
                     (c) => (
                       <button
                         key={c}
                         type="button"
                         onClick={() => setEditColor(c)}
-                        className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full transition-transform cursor-pointer flex items-center justify-center ${
-                          editColor === c ? 'scale-115 ring-3 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
+                        className={`w-9 h-9 rounded-lg transition-transform cursor-pointer flex items-center justify-center ${
+                          editColor === c ? 'scale-115 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
                         }`}
                         style={{ backgroundColor: c }}
                       />
@@ -907,17 +884,17 @@ export const WalletList: React.FC<WalletListProps> = ({
               </div>
 
               {/* Submit Buttons */}
-              <div className="flex space-x-2.5 pt-3">
+              <div className="flex space-x-3 pt-3">
                 <button
                   type="button"
                   onClick={() => setIsEditModalOpen(false)}
-                  className="flex-1 min-h-[44px] py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold hover:bg-slate-200 cursor-pointer"
+                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-bold hover:bg-slate-300 cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
+                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs active:scale-95 transition-all cursor-pointer"
                 >
                   Lưu Thay Đổi
                 </button>

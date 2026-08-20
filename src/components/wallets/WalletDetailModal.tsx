@@ -101,13 +101,13 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92vh] animate-scale-up">
-        {/* Header Ví */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in">
+      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh] animate-scale-up">
+        {/* Header Ví (Solid Flat) */}
         <div
           className="p-5 sm:p-6 text-white relative overflow-hidden shrink-0"
           style={{
-            background: `linear-gradient(135deg, ${wallet.color || '#3b82f6'}, #0f172a)`,
+            backgroundColor: wallet.color || (isCredit ? '#1e3a8a' : '#2563eb'),
           }}
         >
           {/* Close button */}
