@@ -33,6 +33,9 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
+  History,
+  Clock,
+  Bookmark,
 } from 'lucide-react';
 
 export const SettingsView: React.FC = () => {
@@ -50,6 +53,10 @@ export const SettingsView: React.FC = () => {
     resetToSeedData,
     loadSampleDemoData,
     clearAllDataToZero,
+    snapshots,
+    createSnapshot,
+    restoreSnapshot,
+    deleteSnapshot,
     categories,
     addCategory,
     deleteCategory,
@@ -615,55 +622,134 @@ function resetAndStartFromNow() {
         </div>
 
         {isDataManagementExpanded && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 animate-slide-up">
-            {/* Nạp Dữ Liệu Mẫu */}
-            <button
-              type="button"
-              onClick={() => {
-                loadSampleDemoData();
-                alert('Đã nạp bộ dữ liệu mẫu thành công!');
-              }}
-              className="min-h-[76px] p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
-            >
-              <Sparkles className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
-              <span className="text-xs sm:text-sm font-semibold text-indigo-900 dark:text-indigo-200 text-center">Nạp dữ liệu mẫu</span>
-              <span className="text-[10px] text-indigo-500 text-center font-medium">Dùng thử biểu đồ</span>
-            </button>
+          <div className="space-y-4 pt-2 animate-slide-up">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {/* Nạp Dữ Liệu Mẫu */}
+              <button
+                type="button"
+                onClick={() => {
+                  loadSampleDemoData();
+                  alert('Đã nạp bộ dữ liệu mẫu thành công!');
+                }}
+                className="min-h-[76px] p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
+              >
+                <Sparkles className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-xs sm:text-sm font-semibold text-indigo-900 dark:text-indigo-200 text-center">Nạp dữ liệu mẫu</span>
+                <span className="text-[10px] text-indigo-500 text-center font-medium">Dùng thử biểu đồ</span>
+              </button>
 
-            {/* Xóa Sạch Về 0đ */}
-            <button
-              type="button"
-              onClick={() => {
-                if (confirm('Bạn có chắc chắn muốn xóa sạch toàn bộ giao dịch và đặt số dư ví về 0đ để bắt đầu ghi chép thực tế?')) {
-                  clearAllDataToZero();
-                  alert('Đã làm sạch toàn bộ dữ liệu về 0đ!');
-                }
-              }}
-              className="min-h-[76px] p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
-            >
-              <RotateCcw className="w-4.5 h-4.5 text-rose-500" />
-              <span className="text-xs sm:text-sm font-semibold text-rose-900 dark:text-rose-200 text-center">Xóa sạch về 0đ</span>
-              <span className="text-[10px] text-rose-500 text-center font-medium">Bắt đầu dùng thật</span>
-            </button>
+              {/* Xóa Sạch Về 0đ */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm('Bạn có chắc chắn muốn xóa sạch toàn bộ giao dịch và đặt số dư ví về 0đ để bắt đầu ghi chép thực tế? (Hệ thống sẽ tự động lưu 1 điểm khôi phục dự phòng)')) {
+                    clearAllDataToZero();
+                    alert('Đã làm sạch toàn bộ dữ liệu về 0đ! Bạn có thể khôi phục lại bất kỳ lúc nào ở danh sách Điểm Khôi Phục bên dưới.');
+                  }
+                }}
+                className="min-h-[76px] p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
+              >
+                <RotateCcw className="w-4.5 h-4.5 text-rose-500" />
+                <span className="text-xs sm:text-sm font-semibold text-rose-900 dark:text-rose-200 text-center">Xóa sạch về 0đ</span>
+                <span className="text-[10px] text-rose-500 text-center font-medium">Bắt đầu dùng thật</span>
+              </button>
 
-            {/* Export JSON */}
-            <button
-              type="button"
-              onClick={handleExport}
-              className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
-            >
-              <Download className="w-4.5 h-4.5 text-slate-700 dark:text-slate-300" />
-              <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
-              <span className="text-[10px] text-slate-400 text-center font-medium">Tải bản sao lưu</span>
-            </button>
+              {/* Export JSON */}
+              <button
+                type="button"
+                onClick={handleExport}
+                className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
+              >
+                <Download className="w-4.5 h-4.5 text-slate-700 dark:text-slate-300" />
+                <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
+                <span className="text-[10px] text-slate-400 text-center font-medium">Tải bản sao lưu</span>
+              </button>
 
-            {/* Import JSON */}
-            <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
-              <Upload className="w-4.5 h-4.5 text-emerald-500" />
-              <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
-              <span className="text-[10px] text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
-              <input type="file" accept=".json" onChange={handleImport} className="hidden" />
-            </label>
+              {/* Import JSON */}
+              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
+                <Upload className="w-4.5 h-4.5 text-emerald-500" />
+                <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
+                <span className="text-[10px] text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
+                <input type="file" accept=".json" onChange={handleImport} className="hidden" />
+              </label>
+            </div>
+
+            {/* Điểm Khôi Phục Tự Động (Time Machine Snapshots) */}
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center space-x-2">
+                  <History className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                    Điểm Khôi Phục Gần Nhất ({snapshots?.length || 0}/10)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    createSnapshot();
+                    alert('Đã tạo điểm khôi phục an toàn thành công!');
+                  }}
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-bold flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Bookmark className="w-3.5 h-3.5" />
+                  <span>Tạo mốc lưu ngay</span>
+                </button>
+              </div>
+
+              {snapshots && snapshots.length > 0 ? (
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {snapshots.map((snap) => (
+                    <div
+                      key={snap.id}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center space-x-1.5">
+                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                            {snap.title}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                          {new Date(snap.timestamp).toLocaleString('vi-VN')} • {snap.txCount} giao dịch
+                        </span>
+                      </div>
+
+                      <div className="flex items-center space-x-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm(`Bạn có chắc muốn quay trở lại mốc "${snap.title}"? Dữ liệu hiện tại sẽ được thay thế bằng mốc này.`)) {
+                              const ok = restoreSnapshot(snap.id);
+                              if (ok) {
+                                alert(`Đã khôi phục thành công về mốc ${new Date(snap.timestamp).toLocaleString('vi-VN')}!`);
+                              }
+                            }
+                          }}
+                          className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Quay về mốc này</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => deleteSnapshot(snap.id)}
+                          className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+                          title="Xóa mốc này"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500">
+                  Chưa có điểm khôi phục nào. Hệ thống sẽ tự động lưu trước khi xóa dữ liệu, hoặc bạn có thể bấm <strong>"Tạo mốc lưu ngay"</strong> bất kỳ lúc nào để tạo bản sao lưu dự phòng!
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

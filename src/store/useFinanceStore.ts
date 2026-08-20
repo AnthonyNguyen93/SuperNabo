@@ -16,11 +16,26 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
 let isPushingLock = false;
 let pendingPush = false;
 
+export interface DataSnapshot {
+  id: string;
+  timestamp: string;
+  title: string;
+  txCount: number;
+  data: {
+    wallets: Wallet[];
+    transactions: Transaction[];
+    categories: Category[];
+    members: MemberProfile[];
+    deletedTxIds: Record<string, string>;
+  };
+}
+
 interface FinanceState {
   wallets: Wallet[];
   transactions: Transaction[];
   categories: Category[];
   members: MemberProfile[];
+  snapshots: DataSnapshot[];
   deletedTxIds: Record<string, string>; // txId -> deletedAt ISO string
   deletedWalletIds: Record<string, string>;
   deletedMemberIds: Record<string, string>;
@@ -66,7 +81,10 @@ interface FinanceState {
   fetchFromCloud: (force?: boolean) => Promise<boolean>;
   pushToCloud: () => Promise<boolean>;
 
-  // Dữ liệu & Backup
+  // Dữ liệu, Snapshots & Backup
+  createSnapshot: (title?: string) => void;
+  restoreSnapshot: (snapshotId: string) => boolean;
+  deleteSnapshot: (snapshotId: string) => void;
   clearAllDataToZero: () => void;
   loadSampleDemoData: () => void;
   resetToSeedData: () => void;
@@ -131,6 +149,7 @@ export const useFinanceStore = create<FinanceState>()(
         transactions: [],
         categories: DEFAULT_CATEGORIES,
         members: DEFAULT_MEMBERS,
+        snapshots: [],
         deletedTxIds: {},
         deletedWalletIds: {},
         deletedMemberIds: {},
@@ -512,7 +531,66 @@ export const useFinanceStore = create<FinanceState>()(
           get().pushToCloud();
         },
 
+        createSnapshot: (title?: string) => {
+          const state = get();
+          const now = new Date().toISOString();
+          const autoTitle =
+            title ||
+            `Bản chụp lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} (${state.transactions.length} giao dịch)`;
+
+          const newSnapshot: DataSnapshot = {
+            id: `snap-${Date.now()}`,
+            timestamp: now,
+            title: autoTitle,
+            txCount: state.transactions.length,
+            data: {
+              wallets: JSON.parse(JSON.stringify(state.wallets)),
+              transactions: JSON.parse(JSON.stringify(state.transactions)),
+              categories: JSON.parse(JSON.stringify(state.categories)),
+              members: JSON.parse(JSON.stringify(state.members)),
+              deletedTxIds: { ...state.deletedTxIds },
+            },
+          };
+
+          set((s) => ({
+            // Giữ tối đa 10 điểm khôi phục gần nhất
+            snapshots: [newSnapshot, ...(s.snapshots || []).slice(0, 9)],
+          }));
+        },
+
+        restoreSnapshot: (snapshotId: string) => {
+          const snapshot = get().snapshots.find((s) => s.id === snapshotId);
+          if (!snapshot) return false;
+
+          const snapshotData = snapshot.data;
+          const restoredWallets = recalculateWalletBalances(
+            snapshotData.wallets || DEFAULT_CLEAN_WALLETS,
+            snapshotData.transactions || []
+          );
+
+          set({
+            wallets: restoredWallets,
+            transactions: snapshotData.transactions || [],
+            categories: snapshotData.categories || DEFAULT_CATEGORIES,
+            members: snapshotData.members || DEFAULT_MEMBERS,
+            deletedTxIds: snapshotData.deletedTxIds || {},
+          });
+
+          broadcastChange();
+          get().pushToCloud();
+          return true;
+        },
+
+        deleteSnapshot: (snapshotId: string) => {
+          set((s) => ({
+            snapshots: (s.snapshots || []).filter((snap) => snap.id !== snapshotId),
+          }));
+        },
+
         clearAllDataToZero: () => {
+          // Tự động chụp lại 1 snapshot trước khi xóa để nhỡ bấm nhầm vẫn cứu lại được!
+          get().createSnapshot('Trước khi làm sạch về 0đ');
+
           const now = new Date().toISOString();
           const zeroCleanWallets = DEFAULT_CLEAN_WALLETS.map((w) => ({
             ...w,
