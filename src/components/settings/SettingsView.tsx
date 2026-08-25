@@ -184,7 +184,7 @@ export const SettingsView: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* 2. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
           onClick={() => setIsDataManagementExpanded(!isDataManagementExpanded)}
@@ -198,7 +198,7 @@ export const SettingsView: React.FC = () => {
               Nạp dữ liệu mẫu, làm sạch về 0đ hoặc xuất/nhập file sao lưu JSON • Chạm để {isDataManagementExpanded ? 'thu gọn' : 'mở rộng'}
             </p>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-white/10 dark:border-white/10">
             {isDataManagementExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
@@ -240,7 +240,7 @@ export const SettingsView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleExport}
-                className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-white/10 dark:border-white/10 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <Download className="w-4.5 h-4.5 text-slate-700 dark:text-slate-300" />
                 <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
@@ -248,7 +248,7 @@ export const SettingsView: React.FC = () => {
               </button>
 
               {/* Import JSON */}
-              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
+              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-white/10 dark:border-white/10 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
                 <Upload className="w-4.5 h-4.5 text-emerald-500" />
                 <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
                 <span className="text-[10px] text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
@@ -257,7 +257,7 @@ export const SettingsView: React.FC = () => {
             </div>
 
             {/* Điểm Khôi Phục Tự Động (Time Machine Snapshots) */}
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="pt-3 border-t border-white/10 dark:border-white/10 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center space-x-2">
                   <History className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -283,7 +283,7 @@ export const SettingsView: React.FC = () => {
                   {snapshots.map((snap) => (
                     <div
                       key={snap.id}
-                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-3 text-xs"
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-white/10 dark:border-white/10/80 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center space-x-1.5">
@@ -327,7 +327,7 @@ export const SettingsView: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-white/10 dark:border-white/10 text-center text-xs text-slate-500">
                   Chưa có điểm khôi phục nào. Hệ thống sẽ tự động lưu trước khi xóa dữ liệu, hoặc bạn có thể bấm <strong>"Tạo mốc lưu ngay"</strong> bất kỳ lúc nào để tạo bản sao lưu dự phòng!
                 </div>
               )}
@@ -337,7 +337,7 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* 4. Quản Lý Thành Viên & Vai Trò (Mặc định thu gọn) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
           onClick={() => setIsMembersExpanded(!isMembersExpanded)}
@@ -356,7 +356,7 @@ export const SettingsView: React.FC = () => {
               </p>
             </div>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-white/10 dark:border-white/10">
             {isMembersExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
@@ -430,7 +430,7 @@ export const SettingsView: React.FC = () => {
             </div>
 
             {/* Form Thêm Thành Viên Mới */}
-            <form onSubmit={handleAddMember} className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <form onSubmit={handleAddMember} className="pt-3 border-t border-white/10 dark:border-white/10 space-y-3">
               <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 block">
                 Thêm thành viên mới:
               </span>
@@ -441,14 +441,14 @@ export const SettingsView: React.FC = () => {
                   placeholder="Tên thành viên (VD: Con gái, Mẹ...)"
                   value={newMemberName}
                   onChange={(e) => setNewMemberName(e.target.value)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
                 />
                 <input
                   type="text"
                   placeholder="Emoji đại diện (VD: 👧, 🐶...)"
                   value={newMemberAvatar}
                   onChange={(e) => setNewMemberAvatar(e.target.value)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
                 />
                 <div className="flex items-center space-x-2">
                   <input
@@ -473,7 +473,7 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* 5. Quản Lý Danh Mục (Mặc định thu gọn) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
           role="button"
           onClick={() => setIsCategoriesExpanded(!isCategoriesExpanded)}
@@ -487,7 +487,7 @@ export const SettingsView: React.FC = () => {
               Tùy chỉnh danh mục chi tiêu & thu nhập kèm từ khóa nhận diện tự động • Chạm để {isCategoriesExpanded ? 'thu gọn' : 'mở rộng'}
             </p>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-white/10 dark:border-white/10">
             {isCategoriesExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
@@ -498,7 +498,7 @@ export const SettingsView: React.FC = () => {
               {categories.map((c) => (
                 <div
                   key={c.id}
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm"
+                  className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-white/10 dark:border-white/10 text-xs sm:text-sm"
                 >
                   <div className="flex items-center space-x-2.5 min-w-0">
                     <div
@@ -524,7 +524,7 @@ export const SettingsView: React.FC = () => {
               ))}
             </div>
 
-            <form onSubmit={handleAddCategory} className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <form onSubmit={handleAddCategory} className="pt-4 border-t border-white/10 dark:border-white/10 space-y-3">
               <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 block">
                 Thêm danh mục mới:
               </span>
@@ -535,12 +535,12 @@ export const SettingsView: React.FC = () => {
                   placeholder="Tên danh mục (VD: Thú cưng)"
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
                 />
                 <select
                   value={newCatType}
                   onChange={(e) => setNewCatType(e.target.value as any)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
                 >
                   <option value="EXPENSE">Chi tiêu</option>
                   <option value="INCOME">Thu nhập</option>
@@ -550,7 +550,7 @@ export const SettingsView: React.FC = () => {
                   placeholder="Từ khóa (VD: meo, cho, pet)"
                   value={newCatKeywords}
                   onChange={(e) => setNewCatKeywords(e.target.value)}
-                  className="min-h-[42px] px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  className="min-h-[42px] px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
                 />
               </div>
               <button
@@ -567,8 +567,8 @@ export const SettingsView: React.FC = () => {
       {/* Edit Member Modal */}
       {editingMember && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-slide-up">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 dark:border-white/10 animate-slide-up">
+            <div className="flex items-center justify-between pb-3 border-b border-white/10 dark:border-white/10">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                 Chỉnh Sửa Thành Viên
               </h3>
@@ -591,7 +591,7 @@ export const SettingsView: React.FC = () => {
                   required
                   value={editMemberName}
                   onChange={(e) => setEditMemberName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100 font-bold"
                 />
               </div>
 

@@ -1,17 +1,18 @@
 {
-  "name": "Nabo Final - Quản Lý Tài Chính Gia Đình & Thẻ Tín Dụng",
-  "short_name": "Nabo Final",
-  "description": "Hệ thống Quản lý Tài chính Gia đình & Thẻ Tín Dụng Nabo Final",
+  "name": "Nabo Final - Tài Chính & Tiết Kiệm",
+  "short_name": "NaBo Final",
+  "description": "Hệ thống Quản lý Tài chính & Tích lũy Tiết kiệm NaBo Final",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090d16",
-  "theme_color": "#090d16",
+  "background_color": "#080c14",
+  "theme_color": "#080c14",
   "orientation": "portrait-primary",
   "icons": [
     {
       "src": "/apple-touch-icon.png",
       "sizes": "180x180",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/icon-192.png",

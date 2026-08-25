@@ -35,7 +35,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
+      <header className="sticky top-0 z-30 w-full bg-white/70 dark:bg-slate-950/70 backdrop-blur-2xl border-b border-white/20 dark:border-white/5 transition-colors">
         <div className="max-w-4xl mx-auto px-4 pt-safe-top">
           <div className="flex items-center justify-between h-16 py-1">
             {/* Logo & App Brand */}
@@ -82,7 +82,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
                   playTapSound('tick');
                   setIsDatePickerOpen(true);
                 }}
-                className="min-h-[40px] flex items-center space-x-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold border border-slate-300 dark:border-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="min-h-[40px] flex items-center space-x-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold border border-white/40 dark:border-white/10 shadow-2xs active:scale-95 transition-all cursor-pointer"
                 title="Bấm để chọn tháng / ngày xem báo cáo"
               >
                 <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -116,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
                   playTapSound('tick');
                   toggleDarkMode();
                 }}
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition-all border border-slate-300 dark:border-slate-700 flex items-center justify-center cursor-pointer shadow-2xs"
+                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition-all border border-white/40 dark:border-white/10 flex items-center justify-center cursor-pointer shadow-2xs"
                 title="Chuyển đổi giao diện Sáng/Tối"
               >
                 {isDarkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-slate-700" />}

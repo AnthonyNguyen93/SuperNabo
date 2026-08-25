@@ -2,14 +2,15 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Nabo Final - Quản Lý Tài Chính Gia Đình & Thẻ Tín Dụng',
+  title: 'Nabo Final - Tài Chính & Tiết Kiệm Thông Minh',
   description:
-    'Hệ thống quản lý tài chính thông minh Nabo Final, tối ưu chu kỳ sao kê thẻ tín dụng, bóc tách SMS ngân hàng và đồng bộ thời gian thực.',
+    'Hệ thống quản lý tài chính và tích lũy tiết kiệm thông minh Nabo Final, tối ưu dòng tiền và bóc tách tự động giao dịch.',
   manifest: '/manifest.json',
   icons: {
     icon: [
-      { url: '/favicon.ico', sizes: '32x32' },
-      { url: '/icon.png', sizes: '512x512', type: 'image/png' },
+      { url: '/favicon.png', sizes: '64x64', type: 'image/png' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
     apple: [
       { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Nabo Final',
+    title: 'NaBo Final',
   },
   formatDetection: {
     telephone: false,
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#f1f5f9',
+  themeColor: '#080c14',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -43,13 +44,16 @@ export default function RootLayout({
     <html lang="vi">
       <head>
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+        <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+        <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Nabo Final" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="NaBo Final" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="theme-color" content="#080c14" />
       </head>
-      <body className="antialiased min-h-screen bg-[#f1f5f9] dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
+      <body className="antialiased min-h-screen bg-[#f1f5f9] dark:bg-[#080c14] text-slate-900 dark:text-slate-100">
         {children}
       </body>
     </html>
