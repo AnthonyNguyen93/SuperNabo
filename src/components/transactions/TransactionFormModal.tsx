@@ -5,6 +5,7 @@ import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, Transaction, TransactionType, WalletType } from '@/types';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
+import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { X, ArrowRightLeft, TrendingDown, TrendingUp, Check, Lightbulb, CreditCard, Banknote } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -16,6 +17,92 @@ interface TransactionFormModalProps {
   initialTargetWalletId?: string;
   editingTransaction?: Transaction | null;
 }
+
+
+interface CalculatorKeypadProps {
+  currentAmount: number;
+  onChangeAmount: (val: number) => void;
+}
+
+const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ currentAmount, onChangeAmount }) => {
+  const handleKey = (key: string) => {
+    playTapSound('keypad');
+    if (key === 'C') {
+      onChangeAmount(0);
+      return;
+    }
+    if (key === '⌫') {
+      const str = String(currentAmount);
+      const next = str.length > 1 ? str.slice(0, -1) : '0';
+      onChangeAmount(Number(next));
+      return;
+    }
+    if (key === '+10k') {
+      onChangeAmount(currentAmount + 10_000);
+      return;
+    }
+    if (key === '+50k') {
+      onChangeAmount(currentAmount + 50_000);
+      return;
+    }
+    if (key === '+100k') {
+      onChangeAmount(currentAmount + 100_000);
+      return;
+    }
+    if (key === '+500k') {
+      onChangeAmount(currentAmount + 500_000);
+      return;
+    }
+    if (key === '+1tr') {
+      onChangeAmount(currentAmount + 1_000_000);
+      return;
+    }
+    if (key === '000') {
+      if (currentAmount > 0) {
+        onChangeAmount(currentAmount * 1000);
+      }
+      return;
+    }
+    const str = currentAmount === 0 ? key : String(currentAmount) + key;
+    const parsed = Number(str);
+    if (Number.isSafeInteger(parsed) && parsed < 100_000_000_000) {
+      onChangeAmount(parsed);
+    }
+  };
+
+  return (
+    <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200 dark:border-slate-800 mb-3">
+      {/* Preset Row */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2 border-b border-slate-200 dark:border-slate-800">
+        <button type="button" onClick={() => handleKey('+10k')} className="px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 active:scale-95 transition-all shrink-0 cursor-pointer">+10k</button>
+        <button type="button" onClick={() => handleKey('+50k')} className="px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 active:scale-95 transition-all shrink-0 cursor-pointer">+50k</button>
+        <button type="button" onClick={() => handleKey('+100k')} className="px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 active:scale-95 transition-all shrink-0 cursor-pointer">+100k</button>
+        <button type="button" onClick={() => handleKey('+500k')} className="px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 active:scale-95 transition-all shrink-0 cursor-pointer">+500k</button>
+        <button type="button" onClick={() => handleKey('+1tr')} className="px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 active:scale-95 transition-all shrink-0 cursor-pointer">+1tr</button>
+      </div>
+
+      {/* Grid 4x4 */}
+      <div className="grid grid-cols-4 gap-2">
+        <button type="button" onClick={() => handleKey('7')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">7</button>
+        <button type="button" onClick={() => handleKey('8')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">8</button>
+        <button type="button" onClick={() => handleKey('9')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">9</button>
+        <button type="button" onClick={() => handleKey('⌫')} className="h-12 text-sm font-bold rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">⌫</button>
+
+        <button type="button" onClick={() => handleKey('4')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">4</button>
+        <button type="button" onClick={() => handleKey('5')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">5</button>
+        <button type="button" onClick={() => handleKey('6')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">6</button>
+        <button type="button" onClick={() => handleKey('C')} className="h-12 text-sm font-bold rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">C</button>
+
+        <button type="button" onClick={() => handleKey('1')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">1</button>
+        <button type="button" onClick={() => handleKey('2')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">2</button>
+        <button type="button" onClick={() => handleKey('3')} className="h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">3</button>
+        <button type="button" onClick={() => handleKey('000')} className="h-12 text-sm font-bold rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">000</button>
+
+        <button type="button" onClick={() => handleKey('0')} className="col-span-4 h-12 text-lg font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center cursor-pointer shadow-2xs">0</button>
+      </div>
+    </div>
+  );
+};
 
 export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   isOpen,
@@ -30,6 +117,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [type, setType] = useState<TransactionType>(initialType);
   const [paymentMode, setPaymentMode] = useState<'REGULAR' | 'CARD'>('REGULAR');
   const [amountStr, setAmountStr] = useState<string>('');
+  const [showCalculator, setShowCalculator] = useState<boolean>(true);
   const [walletId, setWalletId] = useState<string>('');
   const [toWalletId, setToWalletId] = useState<string>('');
   const [categoryId, setCategoryId] = useState<string>('');
