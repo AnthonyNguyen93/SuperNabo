@@ -5,9 +5,9 @@
 :root {
   --background: #f1f5f9;
   --foreground: #0f172a;
-  --card: rgba(255, 255, 255, 0.7);
+  --card: rgba(255, 255, 255, 0.72);
   --card-foreground: #0f172a;
-  --border: rgba(255, 255, 255, 0.4);
+  --border: rgba(255, 255, 255, 0.45);
   --primary: #10b981;
   --primary-foreground: #ffffff;
 }
@@ -15,9 +15,9 @@
 .dark {
   --background: #080c14;
   --foreground: #f8fafc;
-  --card: rgba(15, 23, 42, 0.55);
+  --card: rgba(15, 23, 42, 0.62);
   --card-foreground: #f8fafc;
-  --border: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.12);
   --primary: #10b981;
   --primary-foreground: #ffffff;
 }
@@ -26,14 +26,20 @@
   box-sizing: border-box;
 }
 
+/* =========================================================================
+   GLOBAL VIETNAMESE COUNTRYSIDE AMBIENT WALLPAPER
+   ========================================================================= */
 body {
   color: var(--foreground);
-  background-color: var(--background);
+  background-color: #080c14;
   background-image: 
-    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.12) 0px, transparent 45%),
-    radial-gradient(at 100% 100%, rgba(245, 158, 11, 0.09) 0px, transparent 45%),
-    radial-gradient(at 50% 30%, rgba(59, 130, 246, 0.06) 0px, transparent 50%);
+    linear-gradient(180deg, rgba(241, 245, 249, 0.72) 0%, rgba(241, 245, 249, 0.85) 100%),
+    url('/bg-vietnam.jpg');
+  background-size: cover;
+  background-position: center top;
   background-attachment: fixed;
+  background-repeat: no-repeat;
+  min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
@@ -44,9 +50,8 @@ body {
 .dark body {
   background-color: #070a12;
   background-image: 
-    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.18) 0px, transparent 50%),
-    radial-gradient(at 100% 20%, rgba(245, 158, 11, 0.12) 0px, transparent 45%),
-    radial-gradient(at 50% 100%, rgba(99, 102, 241, 0.1) 0px, transparent 50%);
+    linear-gradient(180deg, rgba(7, 10, 18, 0.75) 0%, rgba(7, 10, 18, 0.88) 100%),
+    url('/bg-vietnam.jpg');
 }
 
 button, [role="button"], a {
@@ -56,62 +61,62 @@ button, [role="button"], a {
 }
 
 /* =========================================================================
-   PURE GLASSMORPHISM SURFACES (No hard strokes/lines)
+   ENHANCED LUMINOUS GLASSMORPHISM
    ========================================================================= */
 
-/* Frosted Glass Cards */
+/* Frosted Glass Surface */
 .glass-card, .flat-card {
-  background: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(24px) saturate(190%);
   -webkit-backdrop-filter: blur(24px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 1.5rem;
   box-shadow: 
-    0 12px 30px -6px rgba(15, 23, 42, 0.07),
-    0 4px 12px -2px rgba(15, 23, 42, 0.03);
+    0 16px 36px -6px rgba(15, 23, 42, 0.08),
+    0 6px 16px -2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 1px rgba(255, 255, 255, 0.8);
   transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .glass-card:hover, .flat-card:hover {
   transform: translateY(-2px);
   box-shadow: 
-    0 18px 36px -6px rgba(15, 23, 42, 0.1),
-    0 6px 16px -2px rgba(15, 23, 42, 0.05);
+    0 22px 45px -6px rgba(15, 23, 42, 0.12),
+    0 8px 20px -2px rgba(15, 23, 42, 0.06);
 }
 
 .dark .glass-card, .dark .flat-card {
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(15, 23, 42, 0.58);
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 1.5rem;
   box-shadow: 
-    0 16px 36px -8px rgba(0, 0, 0, 0.5),
-    0 4px 12px -2px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    0 18px 40px -8px rgba(0, 0, 0, 0.65),
+    0 6px 16px -2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
 
 .dark .glass-card:hover, .dark .flat-card:hover {
   transform: translateY(-2px);
-  background: rgba(20, 30, 52, 0.6);
-  border-color: rgba(52, 211, 153, 0.25);
+  background: rgba(20, 30, 52, 0.68);
+  border-color: rgba(52, 211, 153, 0.3);
   box-shadow: 
-    0 22px 45px -8px rgba(0, 0, 0, 0.65),
-    0 6px 18px -2px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    0 24px 50px -8px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
-/* Glass Wealth Hero Card */
+/* 3D Glass Wealth Hero Card */
 .wealth-hero-card {
-  background: linear-gradient(135deg, rgba(5, 150, 105, 0.85) 0%, rgba(4, 120, 87, 0.75) 50%, rgba(2, 44, 34, 0.85) 100%);
-  backdrop-filter: blur(30px) saturate(200%);
-  -webkit-backdrop-filter: blur(30px) saturate(200%);
-  border: 1px solid rgba(110, 231, 183, 0.3);
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.88) 0%, rgba(4, 120, 87, 0.78) 50%, rgba(2, 44, 34, 0.88) 100%);
+  backdrop-filter: blur(32px) saturate(200%);
+  -webkit-backdrop-filter: blur(32px) saturate(200%);
+  border: 1px solid rgba(110, 231, 183, 0.35);
   border-radius: 1.75rem;
   box-shadow: 
-    0 20px 40px -8px rgba(5, 150, 105, 0.35),
-    0 8px 18px -4px rgba(0, 0, 0, 0.3),
-    inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    0 20px 45px -8px rgba(5, 150, 105, 0.4),
+    0 8px 20px -4px rgba(0, 0, 0, 0.35),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.4);
   position: relative;
   overflow: hidden;
 }
@@ -123,7 +128,7 @@ button, [role="button"], a {
   right: -10%;
   width: 70%;
   height: 140%;
-  background: radial-gradient(circle, rgba(251, 191, 36, 0.28) 0%, transparent 65%);
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.32) 0%, transparent 65%);
   pointer-events: none;
 }
 
@@ -131,9 +136,9 @@ button, [role="button"], a {
 .btn-3d-emerald {
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   box-shadow: 
-    0 8px 20px -2px rgba(16, 185, 129, 0.45),
+    0 8px 22px -2px rgba(16, 185, 129, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
   color: #ffffff;
   font-weight: 700;
@@ -143,21 +148,20 @@ button, [role="button"], a {
 .btn-3d-emerald:hover {
   background: linear-gradient(135deg, #34d399 0%, #059669 100%);
   transform: translateY(-1.5px);
-  box-shadow: 0 12px 25px -2px rgba(16, 185, 129, 0.55);
+  box-shadow: 0 12px 28px -2px rgba(16, 185, 129, 0.6);
 }
 
 .btn-3d-emerald:active {
   transform: translateY(1px) scale(0.96);
-  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3);
 }
 
 /* Glass Calculator Keypad Keys */
 .calc-key-3d {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 1rem;
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
   color: #0f172a;
   font-weight: 700;
   transition: all 0.1s ease;
@@ -165,61 +169,61 @@ button, [role="button"], a {
 
 .calc-key-3d:active {
   transform: scale(0.95);
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.95);
 }
 
 .dark .calc-key-3d {
-  background: rgba(30, 41, 59, 0.55);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  background: rgba(30, 41, 59, 0.6);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
   color: #f8fafc;
 }
 
 .dark .calc-key-3d:active {
   transform: scale(0.95);
-  background: rgba(51, 65, 85, 0.7);
-  border-color: rgba(52, 211, 153, 0.3);
+  background: rgba(51, 65, 85, 0.75);
+  border-color: rgba(52, 211, 153, 0.35);
 }
 
 /* Glass Floating Bottom Dock */
 .floating-3d-dock {
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(32px) saturate(200%);
+  -webkit-backdrop-filter: blur(32px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 2rem;
   box-shadow: 
-    0 16px 40px -8px rgba(15, 23, 42, 0.12),
-    0 6px 16px -2px rgba(15, 23, 42, 0.06);
+    0 18px 45px -8px rgba(15, 23, 42, 0.14),
+    0 6px 18px -2px rgba(15, 23, 42, 0.08);
 }
 
 .dark .floating-3d-dock {
-  background: rgba(11, 16, 26, 0.75);
-  backdrop-filter: blur(30px) saturate(190%);
-  -webkit-backdrop-filter: blur(30px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(11, 16, 26, 0.78);
+  backdrop-filter: blur(32px) saturate(200%);
+  -webkit-backdrop-filter: blur(32px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 2rem;
   box-shadow: 
-    0 20px 50px -10px rgba(0, 0, 0, 0.7),
-    0 8px 20px -4px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    0 22px 55px -10px rgba(0, 0, 0, 0.75),
+    0 8px 22px -4px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 /* Form Controls */
 input, select, textarea {
-  background-color: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(203, 213, 225, 0.6);
+  background-color: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(203, 213, 225, 0.7);
   border-radius: 0.85rem;
   color: #0f172a;
   font-size: 15px;
 }
 
 .dark input, .dark select, .dark textarea {
-  background-color: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 0.85rem;
   color: #f8fafc;
 }
@@ -227,7 +231,7 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus {
   outline: none;
   border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
 }
 
 @media screen and (max-width: 768px) {
@@ -267,9 +271,9 @@ input[type='number'] {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(16, 185, 129, 0.3);
+  background: rgba(16, 185, 129, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.7);
 }

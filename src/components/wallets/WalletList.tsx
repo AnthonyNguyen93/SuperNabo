@@ -302,8 +302,24 @@ export const WalletList: React.FC<WalletListProps> = ({
           const cycle = isCredit ? calculateCreditCardCycle(wallet) : null;
           const memberInfo = getMemberLabel(wallet.owner, members);
 
-          // Màu đơn sắc phẳng cho từng thẻ (Solid Colors)
-          const solidBg = wallet.color || (isCredit ? '#1e3a8a' : isChecking ? '#2563eb' : isCash ? '#d97706' : '#059669');
+          // Luminous Glassmorphic Palettes for each card type
+          let glassBg = 'linear-gradient(135deg, rgba(5, 150, 105, 0.82) 0%, rgba(13, 148, 136, 0.68) 50%, rgba(15, 118, 110, 0.82) 100%)';
+          let borderGlass = 'rgba(110, 231, 183, 0.35)';
+          let shadowGlass = '0 20px 40px -10px rgba(5, 150, 105, 0.35)';
+
+          if (isCredit) {
+            glassBg = 'linear-gradient(135deg, rgba(79, 70, 229, 0.84) 0%, rgba(99, 102, 241, 0.68) 50%, rgba(49, 46, 129, 0.84) 100%)';
+            borderGlass = 'rgba(199, 210, 254, 0.35)';
+            shadowGlass = '0 20px 40px -10px rgba(79, 70, 229, 0.38)';
+          } else if (isCash) {
+            glassBg = 'linear-gradient(135deg, rgba(217, 119, 6, 0.84) 0%, rgba(245, 158, 11, 0.68) 50%, rgba(146, 64, 14, 0.84) 100%)';
+            borderGlass = 'rgba(253, 230, 138, 0.35)';
+            shadowGlass = '0 20px 40px -10px rgba(217, 119, 6, 0.35)';
+          } else if (isSavings) {
+            glassBg = 'linear-gradient(135deg, rgba(2, 132, 199, 0.84) 0%, rgba(14, 165, 233, 0.68) 50%, rgba(7, 89, 133, 0.84) 100%)';
+            borderGlass = 'rgba(186, 230, 253, 0.35)';
+            shadowGlass = '0 20px 40px -10px rgba(2, 132, 199, 0.35)';
+          }
 
           return (
             <div
@@ -311,8 +327,12 @@ export const WalletList: React.FC<WalletListProps> = ({
               role="button"
               tabIndex={0}
               onClick={() => onSelectWalletForDetail && onSelectWalletForDetail(wallet)}
-              className="rounded-2xl p-5 sm:p-6 text-white shadow-xs transition-all duration-200 hover:shadow-md cursor-pointer active:scale-[0.99] min-h-[200px] flex flex-col justify-between border border-black/10"
-              style={{ backgroundColor: solidBg }}
+              className="rounded-3xl p-5 sm:p-6 text-white transition-all duration-300 hover:-translate-y-1 cursor-pointer active:scale-[0.99] min-h-[200px] flex flex-col justify-between relative overflow-hidden backdrop-blur-2xl"
+              style={{
+                background: glassBg,
+                border: '1px solid ' + borderGlass,
+                boxShadow: shadowGlass + ', inset 0 1px 1.5px rgba(255, 255, 255, 0.4)',
+              }}
             >
               <div>
                 {/* Card Top: Owner, Badge & Actions */}
