@@ -1,35 +1,63 @@
 <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="v2-wealth-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0d1b18" />
-      <stop offset="50%" stop-color="#081412" />
-      <stop offset="100%" stop-color="#040b0a" />
+    <filter id="piggy-3d-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.3" />
+    </filter>
+    <linearGradient id="piggy-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#0a101d" />
+      <stop offset="100%" stop-color="#050811" />
     </linearGradient>
-    <linearGradient id="v2-emerald-grad" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="40%" stop-color="#10b981" />
-      <stop offset="100%" stop-color="#34d399" />
+    <linearGradient id="coin-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fffbeb" />
+      <stop offset="25%" stop-color="#fde047" />
+      <stop offset="60%" stop-color="#eab308" />
+      <stop offset="100%" stop-color="#ca8a04" />
     </linearGradient>
-    <linearGradient id="v2-gold-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="coin-gold-inner" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b45309" />
+      <stop offset="50%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fef08a" />
+    </linearGradient>
+    <linearGradient id="piggy-body" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="30%" stop-color="#10b981" />
+      <stop offset="75%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="piggy-snout" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#fef08a" />
-      <stop offset="35%" stop-color="#fbbf24" />
-      <stop offset="70%" stop-color="#f59e0b" />
+      <stop offset="40%" stop-color="#f59e0b" />
       <stop offset="100%" stop-color="#d97706" />
     </linearGradient>
-    <linearGradient id="v2-border-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="rgba(52, 211, 153, 0.7)" />
-      <stop offset="50%" stop-color="rgba(251, 191, 36, 0.5)" />
-      <stop offset="100%" stop-color="rgba(5, 150, 105, 0.3)" />
+    <linearGradient id="piggy-ear" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#b45309" />
     </linearGradient>
   </defs>
-  <rect x="6" y="6" width="108" height="108" rx="28" fill="url(#v2-wealth-bg)" stroke="url(#v2-border-grad)" stroke-width="2.5" />
-  <circle cx="40" cy="40" r="30" fill="#10b981" fill-opacity="0.16" />
-  <circle cx="80" cy="80" r="30" fill="#f59e0b" fill-opacity="0.14" />
-  <path d="M34 86V34C34 30.6863 36.6863 28 40 28H44C47.3137 28 50 30.6863 50 34V86C50 89.3137 47.3137 92 44 92H40C36.6863 92 34 89.3137 34 86Z" fill="url(#v2-emerald-grad)" />
-  <path d="M46 38L72 74C74 76.5 78 75.5 78 72V34C78 30.6863 80.6863 28 84 28H86" stroke="url(#v2-emerald-grad)" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M50 36H68C76.8366 36 84 41.3726 84 48C84 54.6274 76.8366 60 68 60H50" stroke="url(#v2-gold-grad)" stroke-width="8.5" stroke-linecap="round" />
-  <path d="M50 60H72C81.9411 60 90 66.268 90 74C90 81.732 81.9411 88 72 88H46" stroke="url(#v2-gold-grad)" stroke-width="8.5" stroke-linecap="round" />
-  <circle cx="86" cy="30" r="7" fill="url(#v2-gold-grad)" />
-  <circle cx="86" cy="30" r="3.5" stroke="#78350f" stroke-width="1.5" fill="none" />
-  <rect x="85.2" y="27.5" width="1.6" height="5" rx="0.8" fill="#78350f" />
+  <rect x="5" y="5" width="110" height="110" rx="28" fill="url(#piggy-bg)" stroke="rgba(52, 211, 153, 0.4)" stroke-width="2.5" />
+  <circle cx="60" cy="65" r="32" fill="#10b981" fill-opacity="0.2" />
+  <g transform="translate(60, 24)" filter="url(#piggy-3d-shadow)">
+    <ellipse cx="0" cy="0" rx="14" ry="14" fill="url(#coin-gold)" stroke="#fef08a" stroke-width="1.2" />
+    <ellipse cx="0" cy="0" rx="10" ry="10" fill="url(#coin-gold-inner)" />
+    <path d="M0 -5L1.4 -1.4L5.2 -1.4L2.2 0.8L3.3 4.4L0 2.2L-3.3 4.4L-2.2 0.8L-5.2 -1.4L-1.4 -1.4Z" fill="#78350f" />
+  </g>
+  <path d="M22 68C17 66 15 60 18 56C21 52 26 55 24 59" stroke="#34d399" stroke-width="3.5" stroke-linecap="round" fill="none" />
+  <rect x="36" y="86" width="10" height="12" rx="5" fill="#047857" />
+  <rect x="74" y="86" width="10" height="12" rx="5" fill="#047857" />
+  <ellipse cx="58" cy="68" rx="36" ry="28" fill="url(#piggy-body)" filter="url(#piggy-3d-shadow)" />
+  <ellipse cx="60" cy="43" rx="11" ry="3" fill="#047857" stroke="#34d399" stroke-width="1" />
+  <ellipse cx="60" cy="43" rx="8" ry="1.5" fill="#022c22" />
+  <path d="M40 47C36 38 46 34 50 42Z" fill="url(#piggy-ear)" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round" />
+  <path d="M74 45C72 35 83 33 85 43Z" fill="url(#piggy-ear)" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round" />
+  <circle cx="72" cy="61" r="3.2" fill="#0f172a" />
+  <circle cx="73.2" cy="59.8" r="1.1" fill="#ffffff" />
+  <g filter="url(#piggy-3d-shadow)">
+    <ellipse cx="88" cy="68" rx="11" ry="8.5" fill="url(#piggy-snout)" stroke="#fef08a" stroke-width="1" />
+    <ellipse cx="85.5" cy="68" rx="1.8" ry="2.6" fill="#78350f" />
+    <ellipse cx="91" cy="68" rx="1.8" ry="2.6" fill="#78350f" />
+  </g>
+  <ellipse cx="68" cy="69" rx="4.5" ry="2.5" fill="#f43f5e" fill-opacity="0.4" />
+  <circle cx="46" cy="68" r="8" fill="rgba(254, 240, 138, 0.2)" stroke="url(#coin-gold)" stroke-width="1" />
+  <path d="M42 73V63L49 73V63" stroke="#fef08a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
 </svg>
