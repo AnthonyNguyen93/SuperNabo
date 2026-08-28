@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, Wallet, WalletType } from '@/types';
-import { calculateCreditCardCycle, formatCompactVND, formatVND, getMemberLabel } from '@/lib/utils/formatters';
+import { calculateCreditCardCycle, formatCompactVND, formatVND, getMemberLabel, formatNumberInputWithDots, parseNumberInput } from '@/lib/utils/formatters';
 import { sortWallets } from '@/lib/sync/merger';
 import {
   CreditCard,
@@ -72,9 +72,9 @@ export const WalletList: React.FC<WalletListProps> = ({
     e.preventDefault();
     if (!name.trim()) return;
 
-    const balanceNum = parseFloat(initialBalance) || 0;
+    const balanceNum = parseNumberInput(initialBalance);
     const finalBal = type === WalletType.CREDIT ? -Math.abs(balanceNum) : balanceNum;
-    const limitNum = type === WalletType.CREDIT ? parseFloat(creditLimit) || 0 : undefined;
+    const limitNum = type === WalletType.CREDIT ? parseNumberInput(creditLimit) || 50000000 : undefined;
     const stmtDayNum = type === WalletType.CREDIT ? parseInt(statementDay, 10) || 10 : undefined;
     const dueDayNum = type === WalletType.CREDIT ? parseInt(dueDay, 10) || 25 : undefined;
 
@@ -121,11 +121,11 @@ export const WalletList: React.FC<WalletListProps> = ({
     setEditName(wallet.name);
     setEditOwner(wallet.owner ? String(wallet.owner) : members[0]?.id || 'HUSBAND');
     setEditBalance(
-      wallet.type === WalletType.CREDIT
-        ? Math.abs(wallet.balance).toString()
-        : wallet.balance.toString()
+      formatNumberInputWithDots(
+        wallet.type === WalletType.CREDIT ? Math.abs(wallet.balance) : wallet.balance
+      )
     );
-    setEditCreditLimit(wallet.creditLimit ? wallet.creditLimit.toString() : '50000000');
+    setEditCreditLimit(formatNumberInputWithDots(wallet.creditLimit ? wallet.creditLimit : 50000000));
     setEditStatementDay(wallet.statementDay ? wallet.statementDay.toString() : '10');
     setEditDueDay(wallet.dueDay ? wallet.dueDay.toString() : '25');
     setEditColor(wallet.color || '#2563eb');
@@ -138,10 +138,10 @@ export const WalletList: React.FC<WalletListProps> = ({
     e.preventDefault();
     if (!editingWallet || !editName.trim()) return;
 
-    const balanceNum = parseFloat(editBalance) || 0;
+    const balanceNum = parseNumberInput(editBalance);
     const finalBal = editingWallet.type === WalletType.CREDIT ? -Math.abs(balanceNum) : balanceNum;
     const limitNum =
-      editingWallet.type === WalletType.CREDIT ? parseFloat(editCreditLimit) || 0 : undefined;
+      editingWallet.type === WalletType.CREDIT ? parseNumberInput(editCreditLimit) || 50000000 : undefined;
     const stmtDayNum =
       editingWallet.type === WalletType.CREDIT ? parseInt(editStatementDay, 10) || 10 : undefined;
     const dueDayNum =
@@ -615,10 +615,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                         Hạn mức thẻ (VND) *
                       </label>
                       <input
-                        type="number"
-                        placeholder="VD: 50000000"
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="VD: 50.000.000"
                         value={creditLimit}
-                        onChange={(e) => setCreditLimit(e.target.value)}
+                        onChange={(e) => setCreditLimit(formatNumberInputWithDots(e.target.value))}
                         className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-white/10 dark:border-white/10 font-bold"
                       />
                     </div>
@@ -627,10 +628,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                         Dư nợ hiện tại (VND)
                       </label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         placeholder="0 nếu chưa nợ"
                         value={initialBalance}
-                        onChange={(e) => setInitialBalance(e.target.value)}
+                        onChange={(e) => setInitialBalance(formatNumberInputWithDots(e.target.value))}
                         className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-white/10 dark:border-white/10 font-bold"
                       />
                     </div>
@@ -675,10 +677,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                       : 'Số dư khả dụng ban đầu (VND)'}
                   </label>
                   <input
-                    type="number"
-                    placeholder="VD: 10000000"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="VD: 10.000.000"
                     value={initialBalance}
-                    onChange={(e) => setInitialBalance(e.target.value)}
+                    onChange={(e) => setInitialBalance(formatNumberInputWithDots(e.target.value))}
                     className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-white/10 dark:border-white/10 font-bold"
                   />
                 </div>
@@ -819,9 +822,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                         Hạn mức thẻ (VND)
                       </label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="VD: 50.000.000"
                         value={editCreditLimit}
-                        onChange={(e) => setEditCreditLimit(e.target.value)}
+                        onChange={(e) => setEditCreditLimit(formatNumberInputWithDots(e.target.value))}
                         className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-white/10 dark:border-white/10 font-bold"
                       />
                     </div>
@@ -830,9 +835,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                         Dư nợ hiện tại (VND)
                       </label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="0"
                         value={editBalance}
-                        onChange={(e) => setEditBalance(e.target.value)}
+                        onChange={(e) => setEditBalance(formatNumberInputWithDots(e.target.value))}
                         className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-white/10 dark:border-white/10 font-bold"
                       />
                     </div>
@@ -877,9 +884,11 @@ export const WalletList: React.FC<WalletListProps> = ({
                       : 'Số dư khả dụng hiện tại (VND)'}
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
                     value={editBalance}
-                    onChange={(e) => setEditBalance(e.target.value)}
+                    onChange={(e) => setEditBalance(formatNumberInputWithDots(e.target.value))}
                     className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-white/10 dark:border-white/10 font-bold"
                   />
                 </div>

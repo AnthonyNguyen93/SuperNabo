@@ -94,45 +94,18 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             </span>
           </div>
 
-          {/* Cảnh Báo Nợ Thẻ Tín Dụng & Hạn Thanh Toán Nổi Bật */}
+          {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}
           {totalCreditDebt > 0 && (
-            <div className="mt-3 p-3 rounded-xl bg-gradient-to-r from-rose-900/95 via-rose-950/95 to-red-950/95 border-2 border-rose-500 shadow-lg shadow-rose-950/50 flex items-center justify-between gap-3 text-white backdrop-blur-md">
-              <div className="flex items-center space-x-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-rose-500/30 border border-rose-400/60 flex items-center justify-center shrink-0 shadow-xs">
-                  <CreditCard className="w-5 h-5 text-rose-300 animate-pulse" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] uppercase tracking-wider font-black text-rose-300">
-                      Tổng Nợ Thẻ Tín Dụng
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-600 text-white tracking-wide uppercase">
-                      Cần trả
-                    </span>
-                  </div>
-                  <p className="text-base sm:text-lg font-black text-white tracking-tight drop-shadow-sm">
-                    {formatVND(totalCreditDebt)}
-                  </p>
-                </div>
+            <div className="mt-2.5 pt-2.5 border-t border-emerald-400/25 flex items-center justify-between flex-wrap gap-2 text-xs">
+              <div className="flex items-center gap-1.5 text-rose-300 font-bold">
+                <CreditCard className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>Nợ thẻ tín dụng: <strong className="text-rose-200 font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
               </div>
-
-              {urgentCard ? (
-                <div className="text-right shrink-0 bg-black/30 px-2.5 py-1 rounded-lg border border-rose-400/40">
-                  <span className="text-[10px] uppercase font-bold text-rose-300 block">
-                    Hạn trả gần nhất
-                  </span>
-                  <span className="text-xs sm:text-sm font-black text-amber-300 block">
-                    {urgentCard.dueDateFormatted}
-                  </span>
-                  <span className="text-[10px] font-semibold text-rose-200 block">
-                    (Còn {urgentCard.daysUntilDue} ngày)
-                  </span>
-                </div>
-              ) : (
-                <div className="text-right shrink-0 bg-black/30 px-2.5 py-1 rounded-lg border border-rose-400/40">
-                  <span className="text-[11px] font-bold text-rose-200">
-                    Chờ kỳ sao kê
-                  </span>
+              {urgentCard && (
+                <div className="text-[11px] text-amber-200 font-medium bg-black/25 px-2.5 py-0.5 rounded-full border border-amber-300/25 flex items-center gap-1">
+                  <span>Hạn trả:</span>
+                  <strong className="text-amber-300 font-bold">{urgentCard.dueDateFormatted}</strong>
+                  <span className="text-rose-300 font-semibold">(còn {urgentCard.daysUntilDue} ngày)</span>
                 </div>
               )}
             </div>

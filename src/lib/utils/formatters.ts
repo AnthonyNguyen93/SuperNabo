@@ -35,6 +35,25 @@ export function formatCompactVND(amount: number): string {
 }
 
 /**
+ * Format số tiền cho ô Input với dấu chấm phân tách hàng nghìn (VD: 100.000.000)
+ */
+export function formatNumberInputWithDots(val: string | number | undefined | null): string {
+  if (val === undefined || val === null || val === '') return '';
+  const cleanStr = val.toString().replace(/[^\d]/g, '');
+  if (!cleanStr) return '';
+  return new Intl.NumberFormat('vi-VN').format(Number(cleanStr));
+}
+
+/**
+ * Chuyển chuỗi có dấu chấm phân tách về số nguyên chuẩn
+ */
+export function parseNumberInput(val: string | undefined | null): number {
+  if (!val) return 0;
+  const cleanStr = val.toString().replace(/[^\d]/g, '');
+  return parseFloat(cleanStr) || 0;
+}
+
+/**
  * Format ngày tháng trực quan cho người dùng Việt Nam
  */
 export function formatDisplayDate(dateStr: string): string {
