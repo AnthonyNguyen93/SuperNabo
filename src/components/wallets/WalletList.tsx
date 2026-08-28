@@ -885,28 +885,6 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               )}
 
-              {/* Màu sắc thẻ */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Màu sắc thẻ (Đơn sắc)
-                </label>
-                <div className="flex items-center space-x-2.5 overflow-x-auto py-1">
-                  {['#1e3a8a', '#2563eb', '#059669', '#0e7490', '#d97706', '#dc2626', '#7c3aed', '#1e293b'].map(
-                    (c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setEditColor(c)}
-                        className={`w-9 h-9 rounded-lg transition-transform cursor-pointer flex items-center justify-center ${
-                          editColor === c ? 'scale-115 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
-                        }`}
-                        style={{ backgroundColor: c }}
-                      />
-                    )
-                  )}
-                </div>
-              </div>
-
               {/* Submit Buttons */}
               <div className="flex space-x-3 pt-3">
                 <button

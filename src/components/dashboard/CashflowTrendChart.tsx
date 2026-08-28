@@ -37,7 +37,7 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
         y -= 1;
       }
       const s = getMonthlySummary(y, m);
-      const net = s.totalIncome === 0 ? (s.cashFlowNet ?? 0) : s.netSavings;
+      const net = s.netSavings; // Thu nhập - Chi tiêu thực tế trong tháng
 
       return {
         monthKey: `T${m}`,
@@ -82,14 +82,14 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
         isClickable ? 'hover:border-amber-500 active:scale-[0.99] cursor-pointer' : ''
       } ${className}`}
     >
-      {/* Header: Tiêu đề & Mũi tên tăng trưởng (Không icon, không nút chi tiết) */}
+      {/* Header: Tiêu đề & Mũi tên tăng trưởng */}
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
           <span className="text-sm font-bold text-slate-900 dark:text-white block">
-            Xu Hướng Dòng Tiền 6 Tháng
+            Xu Hướng Dòng Tiền Tích Lũy
           </span>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-            Biểu đồ sóng tích lũy qua từng tháng
+            Tổng thu nhập - Tổng chi tiêu tích lũy qua từng tháng
           </p>
         </div>
 
