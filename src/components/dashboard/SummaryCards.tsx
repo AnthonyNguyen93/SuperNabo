@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND } from '@/lib/utils/formatters';
-import { TrendingUp, TrendingDown, Wallet, ArrowRight, Sparkles, Building2, Banknote, CreditCard } from 'lucide-react';
+import { formatVND, calculateCreditCardCycle } from '@/lib/utils/formatters';
+import { TrendingUp, TrendingDown, Wallet, ArrowRight, Sparkles, CreditCard, AlertTriangle } from 'lucide-react';
 import { WalletType } from '@/types';
 import { NavTab } from '../navigation/BottomNav';
 import { CashflowTrendChart } from './CashflowTrendChart';
@@ -17,24 +17,28 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
   const { wallets, getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
-  // Số tiền khả dụng = Tổng số dư ví ngân hàng (CHECKING) + Tiền mặt (CASH) + Tiết kiệm (SAVINGS) của 2 vợ chồng (KHÔNG tính thẻ tín dụng)
+  // Số tiền khả dụng = CHỈ TÍNH tiền ở tài khoản ngân hàng (CHECKING) + tiền mặt (CASH)
+  // LOẠI TRỪ HOÀN TOÀN: Tiết kiệm (SAVINGS) và Thẻ tín dụng (CREDIT)
   const availableWallets = wallets.filter(
-    (w) => !w.isArchived && w.type !== WalletType.CREDIT
+    (w) => !w.isArchived && (w.type === WalletType.CHECKING || w.type === WalletType.CASH)
   );
   const totalAvailableCash = availableWallets.reduce((sum, w) => sum + (w.balance || 0), 0);
 
-  // Thống kê phân loại
-  const bankBalance = availableWallets
-    .filter((w) => w.type === WalletType.CHECKING)
-    .reduce((sum, w) => sum + (w.balance || 0), 0);
+  // Tính tổng nợ thẻ tín dụng và chu kỳ hạn trả gần nhất
+  const creditCards = wallets.filter(
+    (w) => !w.isArchived && w.type === WalletType.CREDIT
+  );
+  const totalCreditDebt = creditCards.reduce(
+    (sum, w) => sum + Math.abs(w.balance < 0 ? w.balance : 0),
+    0
+  );
 
-  const cashBalance = availableWallets
-    .filter((w) => w.type === WalletType.CASH)
-    .reduce((sum, w) => sum + (w.balance || 0), 0);
+  const creditCycles = creditCards
+    .map((c) => calculateCreditCardCycle(c))
+    .filter((cycle): cycle is NonNullable<typeof cycle> => cycle !== null && cycle.currentDebt > 0)
+    .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
 
-  const savingsBalance = availableWallets
-    .filter((w) => w.type === WalletType.SAVINGS)
-    .reduce((sum, w) => sum + (w.balance || 0), 0);
+  const urgentCard = creditCycles[0];
 
   const handleGoToWallets = () => {
     playTapSound('tick');
@@ -65,7 +69,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
                 <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
               </div>
               <span className="text-[11px] text-emerald-200/90 font-medium">
-                Tổng tiền mặt & ngân hàng 2 vợ chồng (không tính thẻ tín dụng)
+                Tổng tiền mặt & ngân hàng 2 vợ chồng (không tính tiết kiệm & thẻ tín dụng)
               </span>
             </div>
           </div>
@@ -90,28 +94,49 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             </span>
           </div>
 
-          {/* Phân bổ chi tiết ngân hàng, tiền mặt & nợ thẻ */}
-          <div className="mt-2.5 flex items-center gap-2 flex-wrap text-[11px] font-semibold text-emerald-100">
-            <span className="bg-black/20 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-400/25">
-              <Building2 className="w-3 h-3 text-cyan-300" />
-              Ngân hàng: {formatVND(bankBalance)}
-            </span>
-            <span className="bg-black/20 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-400/25">
-              <Banknote className="w-3 h-3 text-amber-300" />
-              Tiền mặt: {formatVND(cashBalance)}
-            </span>
-            {savingsBalance > 0 && (
-              <span className="bg-black/20 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-400/25">
-                🐷 Tiết kiệm: {formatVND(savingsBalance)}
-              </span>
-            )}
-            {summary.creditCardDebt > 0 && (
-              <span className="bg-rose-950/40 text-rose-200 px-2 py-0.5 rounded-md flex items-center gap-1 border border-rose-400/30">
-                <CreditCard className="w-3 h-3 text-rose-300" />
-                Nợ thẻ: {formatVND(summary.creditCardDebt)}
-              </span>
-            )}
-          </div>
+          {/* Cảnh Báo Nợ Thẻ Tín Dụng & Hạn Thanh Toán Nổi Bật */}
+          {totalCreditDebt > 0 && (
+            <div className="mt-3 p-3 rounded-xl bg-gradient-to-r from-rose-900/95 via-rose-950/95 to-red-950/95 border-2 border-rose-500 shadow-lg shadow-rose-950/50 flex items-center justify-between gap-3 text-white backdrop-blur-md">
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-rose-500/30 border border-rose-400/60 flex items-center justify-center shrink-0 shadow-xs">
+                  <CreditCard className="w-5 h-5 text-rose-300 animate-pulse" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] uppercase tracking-wider font-black text-rose-300">
+                      Tổng Nợ Thẻ Tín Dụng
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-600 text-white tracking-wide uppercase">
+                      Cần trả
+                    </span>
+                  </div>
+                  <p className="text-base sm:text-lg font-black text-white tracking-tight drop-shadow-sm">
+                    {formatVND(totalCreditDebt)}
+                  </p>
+                </div>
+              </div>
+
+              {urgentCard ? (
+                <div className="text-right shrink-0 bg-black/30 px-2.5 py-1 rounded-lg border border-rose-400/40">
+                  <span className="text-[10px] uppercase font-bold text-rose-300 block">
+                    Hạn trả gần nhất
+                  </span>
+                  <span className="text-xs sm:text-sm font-black text-amber-300 block">
+                    {urgentCard.dueDateFormatted}
+                  </span>
+                  <span className="text-[10px] font-semibold text-rose-200 block">
+                    (Còn {urgentCard.daysUntilDue} ngày)
+                  </span>
+                </div>
+              ) : (
+                <div className="text-right shrink-0 bg-black/30 px-2.5 py-1 rounded-lg border border-rose-400/40">
+                  <span className="text-[11px] font-bold text-rose-200">
+                    Chờ kỳ sao kê
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Mini Chart: Xu Hướng Dòng Tiền Tích Lũy */}
