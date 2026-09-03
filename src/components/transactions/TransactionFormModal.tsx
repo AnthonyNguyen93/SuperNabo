@@ -6,7 +6,8 @@ import { Member, Transaction, TransactionType, WalletType } from '@/types';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
-import { X, ArrowRightLeft, TrendingDown, TrendingUp, Check, Lightbulb, CreditCard, Banknote } from 'lucide-react';
+import { evaluateExpression, formatExpressionDisplay } from '@/lib/utils/calculator';
+import { X, ArrowRightLeft, TrendingDown, TrendingUp, Check, Lightbulb, CreditCard, Banknote, Calculator } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface TransactionFormModalProps {
@@ -18,87 +19,60 @@ interface TransactionFormModalProps {
   editingTransaction?: Transaction | null;
 }
 
-
 interface CalculatorKeypadProps {
-  currentAmount: number;
-  onChangeAmount: (val: number) => void;
+  onKey: (key: string) => void;
+  onClose: () => void;
 }
 
-const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ currentAmount, onChangeAmount }) => {
-  const handleKey = (key: string) => {
-    playTapSound('keypad');
-    if (key === 'C') {
-      onChangeAmount(0);
-      return;
-    }
-    if (key === '⌫') {
-      const str = String(currentAmount);
-      const next = str.length > 1 ? str.slice(0, -1) : '0';
-      onChangeAmount(Number(next));
-      return;
-    }
-    if (key === '+10k') {
-      onChangeAmount(currentAmount + 10_000);
-      return;
-    }
-    if (key === '+50k') {
-      onChangeAmount(currentAmount + 50_000);
-      return;
-    }
-    if (key === '+100k') {
-      onChangeAmount(currentAmount + 100_000);
-      return;
-    }
-    if (key === '+500k') {
-      onChangeAmount(currentAmount + 500_000);
-      return;
-    }
-    if (key === '+1tr') {
-      onChangeAmount(currentAmount + 1_000_000);
-      return;
-    }
-    if (key === '000') {
-      if (currentAmount > 0) {
-        onChangeAmount(currentAmount * 1000);
-      }
-      return;
-    }
-    const str = currentAmount === 0 ? key : String(currentAmount) + key;
-    const parsed = Number(str);
-    if (Number.isSafeInteger(parsed) && parsed < 100_000_000_000) {
-      onChangeAmount(parsed);
-    }
-  };
-
+const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) => {
   return (
-    <div className="p-3 bg-slate-100/80 dark:bg-slate-900/90 rounded-2xl border border-slate-200 dark:border-slate-800 mb-3 shadow-inner">
-      {/* Preset Row */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2.5 border-b border-slate-200 dark:border-slate-800">
-        <button type="button" onClick={() => handleKey('+10k')} className="px-3 py-1.5 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer">+10k</button>
-        <button type="button" onClick={() => handleKey('+50k')} className="px-3 py-1.5 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer">+50k</button>
-        <button type="button" onClick={() => handleKey('+100k')} className="px-3 py-1.5 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer">+100k</button>
-        <button type="button" onClick={() => handleKey('+500k')} className="px-3 py-1.5 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer">+500k</button>
-        <button type="button" onClick={() => handleKey('+1tr')} className="px-3 py-1.5 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer">+1tr</button>
+    <div className="p-2.5 sm:p-3 bg-slate-100/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-lg animate-fade-in">
+      {/* Preset Row: Nạp nhanh tiền chẵn */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2 border-b border-slate-200 dark:border-slate-800 no-scrollbar">
+        {['+10k', '+50k', '+100k', '+500k', '+1tr'].map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            onClick={() => onKey(preset)}
+            className="px-3 py-1 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer"
+          >
+            {preset}
+          </button>
+        ))}
       </div>
 
-      {/* 3D Tactile Grid 4x4 */}
-      <div className="grid grid-cols-4 gap-2">
-        <button type="button" onClick={() => handleKey('7')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">7</button>
-        <button type="button" onClick={() => handleKey('8')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">8</button>
-        <button type="button" onClick={() => handleKey('9')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">9</button>
-        <button type="button" onClick={() => handleKey('⌫')} className="h-12 text-sm calc-key-3d !bg-rose-50 dark:!bg-rose-950/60 text-rose-600 dark:text-rose-400 !border-rose-300 dark:!border-rose-800 !border-b-rose-400 flex items-center justify-center cursor-pointer">⌫</button>
+      {/* 4-column Calculator Grid Chuẩn Công Thái Học */}
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-2 text-base font-bold select-none">
+        {/* Row 1: C, ÷, ×, ⌫ */}
+        <button type="button" onClick={() => onKey('C')} className="h-11 sm:h-12 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800 active:scale-95 font-black">C</button>
+        <button type="button" onClick={() => onKey('÷')} className="h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-xl font-black">÷</button>
+        <button type="button" onClick={() => onKey('×')} className="h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-xl font-black">×</button>
+        <button type="button" onClick={() => onKey('⌫')} className="h-11 sm:h-12 rounded-xl bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 active:scale-95 text-lg font-black">⌫</button>
 
-        <button type="button" onClick={() => handleKey('4')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">4</button>
-        <button type="button" onClick={() => handleKey('5')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">5</button>
-        <button type="button" onClick={() => handleKey('6')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">6</button>
-        <button type="button" onClick={() => handleKey('C')} className="h-12 text-sm calc-key-3d !bg-amber-50 dark:!bg-amber-950/60 text-amber-600 dark:text-amber-400 !border-amber-300 dark:!border-amber-800 !border-b-amber-400 flex items-center justify-center cursor-pointer">C</button>
+        {/* Row 2: 7, 8, 9, - */}
+        <button type="button" onClick={() => onKey('7')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">7</button>
+        <button type="button" onClick={() => onKey('8')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">8</button>
+        <button type="button" onClick={() => onKey('9')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">9</button>
+        <button type="button" onClick={() => onKey('-')} className="h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-2xl font-black">-</button>
 
-        <button type="button" onClick={() => handleKey('1')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">1</button>
-        <button type="button" onClick={() => handleKey('2')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">2</button>
-        <button type="button" onClick={() => handleKey('3')} className="h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">3</button>
-        <button type="button" onClick={() => handleKey('000')} className="h-12 text-sm calc-key-3d !bg-emerald-50 dark:!bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 !border-emerald-300 dark:!border-emerald-800 !border-b-emerald-400 flex items-center justify-center cursor-pointer">000</button>
+        {/* Row 3: 4, 5, 6, + */}
+        <button type="button" onClick={() => onKey('4')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">4</button>
+        <button type="button" onClick={() => onKey('5')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">5</button>
+        <button type="button" onClick={() => onKey('6')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">6</button>
+        <button type="button" onClick={() => onKey('+')} className="h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-2xl font-black">+</button>
 
-        <button type="button" onClick={() => handleKey('0')} className="col-span-4 h-12 text-lg calc-key-3d flex items-center justify-center cursor-pointer">0</button>
+        {/* Row 4: 1, 2, 3, = */}
+        <button type="button" onClick={() => onKey('1')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">1</button>
+        <button type="button" onClick={() => onKey('2')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">2</button>
+        <button type="button" onClick={() => onKey('3')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">3</button>
+        <button type="button" onClick={() => onKey('=')} className="h-11 sm:h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md active:scale-95 text-2xl font-black">=</button>
+
+        {/* Row 5: 0, 000, Xong (span 2) */}
+        <button type="button" onClick={() => onKey('0')} className="h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">0</button>
+        <button type="button" onClick={() => onKey('000')} className="h-11 sm:h-12 rounded-xl bg-slate-200/80 dark:bg-slate-700/80 text-slate-800 dark:text-slate-200 active:scale-95 text-sm font-black">000</button>
+        <button type="button" onClick={onClose} className="col-span-2 h-11 sm:h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-md active:scale-95 text-sm font-black flex items-center justify-center space-x-1 cursor-pointer">
+          <span>Xong ✓</span>
+        </button>
       </div>
     </div>
   );
@@ -116,7 +90,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
   const [type, setType] = useState<TransactionType>(initialType);
   const [paymentMode, setPaymentMode] = useState<'REGULAR' | 'CARD'>('REGULAR');
-  const [amountStr, setAmountStr] = useState<string>('');
+  const [amountExpr, setAmountExpr] = useState<string>('');
   const [showCalculator, setShowCalculator] = useState<boolean>(true);
   const [walletId, setWalletId] = useState<string>('');
   const [toWalletId, setToWalletId] = useState<string>('');
@@ -134,7 +108,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       if (editingTransaction) {
         // Chế độ chỉnh sửa giao dịch cũ
         setType(editingTransaction.type);
-        setAmountStr(editingTransaction.amount ? editingTransaction.amount.toString() : '');
+        setAmountExpr(editingTransaction.amount ? editingTransaction.amount.toString() : '');
+        setShowCalculator(false);
         setNote(editingTransaction.note || '');
         setDate(editingTransaction.date ? editingTransaction.date.slice(0, 16) : new Date().toISOString().slice(0, 16));
         setCategoryId(editingTransaction.categoryId || '');
@@ -152,9 +127,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           setWalletId('');
         }
       } else if (!prevIsOpenRef.current) {
-        // Chế độ tạo giao dịch mới
+        // Chế độ tạo giao dịch mới: Bật ngay máy tính
         setType(initialType);
-        setAmountStr('');
+        setAmountExpr('');
+        setShowCalculator(true);
         setNote('');
         setDate(new Date().toISOString().slice(0, 16));
         setMemberId(defaultMember);
@@ -201,7 +177,64 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const currentCategories = categories.filter((c) => c.type === (type === TransactionType.INCOME ? 'INCOME' : 'EXPENSE'));
 
   const handleQuickAmount = (val: number) => {
-    setAmountStr(val.toString());
+    playTapSound('keypad');
+    setAmountExpr(val.toString());
+  };
+
+  const handleKeypadAction = (key: string) => {
+    if (key === 'C') {
+      playTapSound('delete');
+      setAmountExpr('');
+      return;
+    }
+    if (key === '⌫') {
+      playTapSound('delete');
+      setAmountExpr((prev) => (prev.length > 0 ? prev.slice(0, -1) : ''));
+      return;
+    }
+    if (['+10k', '+50k', '+100k', '+500k', '+1tr'].includes(key)) {
+      playTapSound('keypad');
+      const addMap: Record<string, number> = {
+        '+10k': 10000,
+        '+50k': 50000,
+        '+100k': 100000,
+        '+500k': 500000,
+        '+1tr': 1000000,
+      };
+      const currentVal = evaluateExpression(amountExpr);
+      const nextVal = currentVal + (addMap[key] || 0);
+      setAmountExpr(String(nextVal));
+      return;
+    }
+    if (['+', '-', '×', '÷'].includes(key)) {
+      playTapSound('operator');
+      if (!amountExpr) {
+        setAmountExpr('0' + key);
+        return;
+      }
+      const lastChar = amountExpr[amountExpr.length - 1];
+      if (['+', '-', '×', '÷', '*', '/'].includes(lastChar)) {
+        setAmountExpr((prev) => prev.slice(0, -1) + key);
+      } else {
+        setAmountExpr((prev) => prev + key);
+      }
+      return;
+    }
+    if (key === '=') {
+      playTapSound('success');
+      const res = evaluateExpression(amountExpr);
+      setAmountExpr(res > 0 ? String(res) : '');
+      return;
+    }
+    // Phím số
+    playTapSound('keypad');
+    if (key === '000') {
+      if (amountExpr && !['+', '-', '×', '÷', '*', '/'].includes(amountExpr.slice(-1))) {
+        setAmountExpr((prev) => prev + '000');
+      }
+      return;
+    }
+    setAmountExpr((prev) => (prev === '0' ? key : prev + key));
   };
 
   const handleSelectWallet = (selectedId: string) => {
@@ -210,11 +243,13 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     if (targetW && targetW.owner) {
       setMemberId(String(targetW.owner));
     }
+    if (showCalculator) setShowCalculator(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = parseFloat(amountStr);
+    // Case 1: Tự động tính toán biểu thức nếu chưa bấm dấu =
+    const amount = evaluateExpression(amountExpr);
     if (isNaN(amount) || amount <= 0) {
       alert('Vui lòng nhập số tiền hợp lệ lớn hơn 0');
       return;
@@ -362,60 +397,98 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {/* Nhập số tiền */}
+          {/* Nhập số tiền & Máy tính */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
                 Số tiền (VND) *
               </label>
-              {/* Nút Tối Đa khi chuyển tiền hoặc trả nợ thẻ */}
-              {type === TransactionType.TRANSFER && (() => {
-                const targetWallet = wallets.find((w) => w.id === toWalletId);
-                const targetDebt = targetWallet && targetWallet.type === WalletType.CREDIT ? Math.abs(targetWallet.balance < 0 ? targetWallet.balance : 0) : 0;
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setAmountStr(targetDebt.toString())}
-                    className="min-h-[36px] text-xs font-bold px-3 py-1 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 active:scale-95 text-white shadow-xs transition-all flex items-center space-x-1 cursor-pointer"
-                  >
-                    <span>⚡ Trả hết nợ: {formatVND(targetDebt)}</span>
-                  </button>
-                );
+              <div className="flex items-center space-x-2">
+                {type === TransactionType.TRANSFER && (() => {
+                  const targetWallet = wallets.find((w) => w.id === toWalletId);
+                  const targetDebt =
+                    targetWallet && targetWallet.type === WalletType.CREDIT
+                      ? Math.abs(targetWallet.balance < 0 ? targetWallet.balance : 0)
+                      : 0;
+                  if (targetDebt <= 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAmountExpr(targetDebt.toString());
+                      }}
+                      className="min-h-[32px] text-xs font-bold px-2.5 py-1 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-xs active:scale-95 transition-all flex items-center space-x-1 cursor-pointer"
+                    >
+                      <span>⚡ Trả hết nợ: {formatVND(targetDebt)}</span>
+                    </button>
+                  );
+                })()}
+
+                <button
+                  type="button"
+                  onClick={() => setShowCalculator(!showCalculator)}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-xl text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer ${
+                    showCalculator
+                      ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 border border-indigo-300 dark:border-indigo-700'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Calculator className="w-3.5 h-3.5" />
+                  <span>{showCalculator ? 'Thu gọn' : 'Bàn phím'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Ô số tiền tương tác (Bấm để bật/mở rộng bàn phím) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setShowCalculator(true)}
+              className={`w-full min-h-[56px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border transition-all cursor-pointer flex flex-col justify-center select-none ${
+                showCalculator
+                  ? 'border-indigo-500 ring-2 ring-indigo-500/25'
+                  : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-2xl font-black text-slate-900 dark:text-white tracking-tight break-all">
+                  {formatExpressionDisplay(amountExpr || '0')}
+                </span>
+                <span className="text-sm font-extrabold text-slate-400 shrink-0 ml-2">
+                  VNĐ
+                </span>
+              </div>
+
+              {/* Hiển thị tính trước kết quả nếu có phép tính (+ - × ÷) */}
+              {/[+\-×÷*/]/.test(amountExpr) && (() => {
+                const liveVal = evaluateExpression(amountExpr);
+                if (liveVal > 0) {
+                  return (
+                    <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      = {formatVND(liveVal)}
+                    </div>
+                  );
+                }
+                return null;
               })()}
             </div>
 
-            <div className="relative">
-              <input
-                type="text"
-                inputMode="numeric"
-                required
-                autoFocus
-                placeholder="0"
-                value={amountStr ? Number(amountStr.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
-                onChange={(e) => {
-                  const rawVal = e.target.value.replace(/\D/g, '');
-                  setAmountStr(rawVal);
-                }}
-                className="w-full min-h-[54px] pl-4 pr-14 py-3 text-2xl font-black rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40 tracking-tight"
-              />
-              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-extrabold text-slate-400">
-                VNĐ
-              </span>
-            </div>
-
-            {/* Quick Amount Buttons */}
-            <div className="flex items-center space-x-2 overflow-x-auto pt-2.5 pb-1">
-              {[50000, 100000, 200000, 500000, 1000000, 2000000, 5000000].map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => handleQuickAmount(val)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-bold whitespace-nowrap active:scale-95 transition-all cursor-pointer"
-                >
-                  {val >= 1000000 ? `${val / 1000000}Tr` : `${val / 1000}k`}
-                </button>
-              ))}
-            </div>
+            {/* Bàn phím máy tính trực quan */}
+            {showCalculator && (
+              <div className="mt-2.5">
+                <CalculatorKeypad
+                  onKey={handleKeypadAction}
+                  onClose={() => {
+                    playTapSound('tick');
+                    const finalVal = evaluateExpression(amountExpr);
+                    if (finalVal > 0) {
+                      setAmountExpr(String(finalVal));
+                    }
+                    setShowCalculator(false);
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* LỰA CHỌN PHƯƠNG THỨC: GIAO DỊCH THƯỜNG VS GIAO DỊCH QUA THẺ (Cho Expense & Income) */}
@@ -516,7 +589,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                         <button
                           key={mem.id}
                           type="button"
-                          onClick={() => setMemberId(mem.id)}
+                          onClick={() => {
+                            setMemberId(mem.id);
+                            if (showCalculator) setShowCalculator(false);
+                          }}
                           className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition-all flex items-center space-x-1.5 shrink-0 cursor-pointer active:scale-95 ${
                             isSelected
                               ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 ring-2 ring-indigo-500/30'
@@ -544,7 +620,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 ) : (
                   <select
                     value={walletId}
-                    onChange={(e) => setWalletId(e.target.value)}
+                    onChange={(e) => {
+                      setWalletId(e.target.value);
+                      if (showCalculator) setShowCalculator(false);
+                    }}
                     className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold"
                   >
                     {wallets.map((w) => (
@@ -565,7 +644,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 ) : (
                   <select
                     value={toWalletId}
-                    onChange={(e) => setToWalletId(e.target.value)}
+                    onChange={(e) => {
+                      setToWalletId(e.target.value);
+                      if (showCalculator) setShowCalculator(false);
+                    }}
                     className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold"
                   >
                     {wallets.map((w) => (
@@ -592,7 +674,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setCategoryId(cat.id)}
+                      onClick={() => {
+                        setCategoryId(cat.id);
+                        if (showCalculator) setShowCalculator(false);
+                      }}
                       className={`min-h-[64px] flex flex-col items-center justify-center p-2 rounded-2xl border transition-all text-center cursor-pointer active:scale-95 ${
                         isSelected
                           ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 font-bold shadow-sm ring-2 ring-indigo-500/30'
@@ -626,6 +711,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 type="text"
                 placeholder="VD: Cà phê Highlands, Tiền điện EVN..."
                 value={note}
+                onFocus={() => {
+                  if (showCalculator) setShowCalculator(false);
+                }}
                 onChange={(e) => setNote(e.target.value)}
                 className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
               />
@@ -638,6 +726,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               <input
                 type="datetime-local"
                 value={date}
+                onFocus={() => {
+                  if (showCalculator) setShowCalculator(false);
+                }}
                 onChange={(e) => setDate(e.target.value)}
                 className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
               />
