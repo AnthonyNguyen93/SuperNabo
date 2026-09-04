@@ -7,7 +7,7 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression, formatExpressionDisplay } from '@/lib/utils/calculator';
-import { X, ArrowRightLeft, TrendingDown, TrendingUp, Check, Lightbulb, CreditCard, Banknote, Calculator, Volume2, VolumeX, ChevronDown } from 'lucide-react';
+import { X, ArrowRightLeft, TrendingDown, TrendingUp, Check, Lightbulb, CreditCard, Banknote, Calculator, ChevronDown } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface TransactionFormModalProps {
@@ -86,7 +86,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   initialTargetWalletId,
   editingTransaction,
 }) => {
-  const { wallets, categories, members, isVibrateOnly, toggleSoundMode, addTransaction, updateTransaction } = useFinanceStore();
+  const { wallets, categories, members, addTransaction, updateTransaction } = useFinanceStore();
 
   const [type, setType] = useState<TransactionType>(initialType);
   const [paymentMode, setPaymentMode] = useState<'REGULAR' | 'CARD'>('REGULAR');
@@ -375,21 +375,6 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           </div>
 
           <div className="flex items-center space-x-2 shrink-0">
-            {/* Nút bật/tắt chế độ Rung hoặc Chuông */}
-            <button
-              type="button"
-              onClick={toggleSoundMode}
-              title={isVibrateOnly ? 'Đang ở chế độ Rung (Tắt âm)' : 'Đang ở chế độ Âm thanh'}
-              className={`min-h-[38px] px-2.5 py-1.5 rounded-xl transition-all flex items-center space-x-1 text-xs font-bold cursor-pointer active:scale-95 ${
-                isVibrateOnly
-                  ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-              }`}
-            >
-              {isVibrateOnly ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              <span className="text-[11px] hidden sm:inline">{isVibrateOnly ? 'Rung' : 'Chuông'}</span>
-            </button>
-
             {/* Nút X tròn to dễ bấm */}
             <button
               type="button"

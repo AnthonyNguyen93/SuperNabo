@@ -44,8 +44,6 @@ interface FinanceState {
   selectedYear: number;
   selectedMonth: number; // 1 - 12
   isDarkMode: boolean;
-  isVibrateOnly: boolean; // Chế độ chỉ rung khi bấm phím
-  toggleSoundMode: () => void;
 
   // Trạng thái đồng bộ đám mây
   isSyncing: boolean;
@@ -160,11 +158,6 @@ export const useFinanceStore = create<FinanceState>()(
         selectedYear: new Date().getFullYear(),
         selectedMonth: new Date().getMonth() + 1,
         isDarkMode: false,
-        isVibrateOnly: false,
-
-        toggleSoundMode: () => {
-          set((state) => ({ isVibrateOnly: !state.isVibrateOnly }));
-        },
 
         isSyncing: false,
         syncStatus: 'synced',
