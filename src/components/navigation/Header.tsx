@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { Moon, Sun, Zap, RefreshCw, Calendar } from 'lucide-react';
+import { Moon, Sun, Zap, RefreshCw, Calendar, Volume2, VolumeX } from 'lucide-react';
 import { format } from 'date-fns';
 import { DatePickerModal } from './DatePickerModal';
 import { NaboLogo } from '@/components/ui/NaboLogo';
@@ -16,6 +16,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
   const {
     isDarkMode,
     toggleDarkMode,
+    isVibrateOnly,
+    toggleSoundMode,
     selectedMonth,
     selectedYear,
     syncStatus,
@@ -107,6 +109,23 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
                 title="Nhập nhanh (Smart Paste ⚡)"
               >
                 <Zap className="w-5 h-5 fill-emerald-500/20 text-emerald-600 dark:text-emerald-400" />
+              </button>
+
+              {/* Âm thanh / Chỉ Rung Toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound('tick');
+                  toggleSoundMode();
+                }}
+                className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl active:scale-95 transition-all border flex items-center justify-center cursor-pointer shadow-2xs ${
+                  isVibrateOnly
+                    ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-white/40 dark:border-white/10 hover:bg-slate-200'
+                }`}
+                title={isVibrateOnly ? 'Đang ở chế độ Chỉ Rung (Tắt âm thanh) - Bấm để bật Chuông' : 'Đang ở chế độ Âm thanh - Bấm để chuyển sang Chỉ Rung'}
+              >
+                {isVibrateOnly ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
               </button>
 
               {/* Dark / Light Mode Toggle */}

@@ -71,6 +71,8 @@ export function triggerHaptic(duration: number | number[] = 14) {
 
 export type SoundTone = 'tick' | 'pop' | 'success' | 'keypad' | 'operator' | 'delete';
 
+import { useFinanceStore } from '@/store/useFinanceStore';
+
 /**
  * Phát âm thanh phản hồi xúc giác đanh, rõ trên loa điện thoại
  */
@@ -82,6 +84,12 @@ export function playTapSound(tone: SoundTone = 'tick') {
 
   try {
     triggerHaptic(tone === 'success' ? [15, 30, 20] : 14);
+
+    // Nếu người dùng bật chế độ Chỉ Rung (Vibrate Only) hoặc tắt tiếng
+    const isVibrateOnly = useFinanceStore.getState?.()?.isVibrateOnly;
+    if (isVibrateOnly) {
+      return;
+    }
 
     const ctx = getAudioContext();
     if (!ctx) return;

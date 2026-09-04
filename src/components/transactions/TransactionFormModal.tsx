@@ -7,7 +7,7 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression, formatExpressionDisplay } from '@/lib/utils/calculator';
-import { X, ArrowRightLeft, TrendingDown, TrendingUp, Check, Lightbulb, CreditCard, Banknote, Calculator } from 'lucide-react';
+import { X, ArrowRightLeft, TrendingDown, TrendingUp, Check, Lightbulb, CreditCard, Banknote, Calculator, Volume2, VolumeX, ChevronDown } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface TransactionFormModalProps {
@@ -86,7 +86,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   initialTargetWalletId,
   editingTransaction,
 }) => {
-  const { wallets, categories, members, addTransaction, updateTransaction } = useFinanceStore();
+  const { wallets, categories, members, isVibrateOnly, toggleSoundMode, addTransaction, updateTransaction } = useFinanceStore();
 
   const [type, setType] = useState<TransactionType>(initialType);
   const [paymentMode, setPaymentMode] = useState<'REGULAR' | 'CARD'>('REGULAR');
@@ -100,6 +100,17 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 16));
 
   const prevIsOpenRef = React.useRef(false);
+
+  // Khóa cuộn trang nền khi mở modal để chống xô lệch màn hình trên điện thoại
+  useEffect(() => {
+    if (isOpen) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -322,23 +333,42 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-slide-up max-h-[92vh] overflow-y-auto pb-safe-bottom">
-        {/* Header Modal */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+    <div className="fixed inset-0 z-50 flex flex-col justify-end sm:justify-center sm:items-center bg-black/60 backdrop-blur-xs overscroll-none animate-fade-in">
+      <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 animate-slide-up">
+        {/* Fixed Header */}
+        <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md z-10">
           <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
             {editingTransaction ? 'Chỉnh Sửa Giao Dịch' : 'Thêm Giao Dịch Mới'}
           </h3>
-          <button
-            onClick={onClose}
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center space-x-2">
+            {/* Nút bật/tắt chế độ Rung hoặc Chuông */}
+            <button
+              type="button"
+              onClick={toggleSoundMode}
+              title={isVibrateOnly ? 'Đang ở chế độ Rung (Tắt âm)' : 'Đang ở chế độ Âm thanh'}
+              className={`px-2.5 py-1.5 rounded-xl transition-all flex items-center space-x-1 text-xs font-bold cursor-pointer active:scale-95 ${
+                isVibrateOnly
+                  ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+              }`}
+            >
+              {isVibrateOnly ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span className="text-[11px]">{isVibrateOnly ? 'Rung' : 'Chuông'}</span>
+            </button>
+
+            <button
+              onClick={onClose}
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        {/* 3 Tabs: Chi Tiêu - Thu Nhập - Chuyển Tiền / Trả Thẻ */}
-        <div className="grid grid-cols-3 gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl mt-4">
+        {/* Scrollable Form Body */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-4">
+          {/* 3 Tabs: Chi Tiêu - Thu Nhập - Chuyển Tiền / Trả Thẻ */}
+          <div className="grid grid-cols-3 gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl">
           <button
             type="button"
             onClick={() => {
@@ -396,7 +426,6 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* Nhập số tiền & Máy tính */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -472,23 +501,6 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 return null;
               })()}
             </div>
-
-            {/* Bàn phím máy tính trực quan */}
-            {showCalculator && (
-              <div className="mt-2.5">
-                <CalculatorKeypad
-                  onKey={handleKeypadAction}
-                  onClose={() => {
-                    playTapSound('tick');
-                    const finalVal = evaluateExpression(amountExpr);
-                    if (finalVal > 0) {
-                      setAmountExpr(String(finalVal));
-                    }
-                    setShowCalculator(false);
-                  }}
-                />
-              </div>
-            )}
           </div>
 
           {/* LỰA CHỌN PHƯƠNG THỨC: GIAO DỊCH THƯỜNG VS GIAO DỊCH QUA THẺ (Cho Expense & Income) */}
@@ -734,18 +746,76 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               />
             </div>
           </div>
+        </form>
 
-          {/* Submit Button */}
-          <div className="pt-2">
+        {/* Bottom-Docked Section: Luôn gắn cố định ở đáy y hệt bàn phím điện thoại */}
+        {showCalculator ? (
+          <div className="shrink-0 bg-white/98 dark:bg-slate-900/98 border-t border-slate-200 dark:border-slate-800 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.12)] z-30 pb-[max(12px,env(safe-area-inset-bottom))] animate-slide-up">
+            {/* Mini Toolbar */}
+            <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-50 dark:bg-slate-850 border-b border-slate-200/60 dark:border-slate-800/60 text-xs">
+              <div className="flex items-center space-x-1.5 font-bold text-slate-500 dark:text-slate-400">
+                <span>Bàn phím máy tính</span>
+                {/[+\-×÷*/]/.test(amountExpr) && (() => {
+                  const liveVal = evaluateExpression(amountExpr);
+                  if (liveVal > 0) {
+                    return (
+                      <span className="text-emerald-600 dark:text-emerald-400 font-extrabold ml-1.5">
+                        = {formatVND(liveVal)}
+                      </span>
+                    );
+                  }
+                  return null;
+                })()}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound('tick');
+                  const finalVal = evaluateExpression(amountExpr);
+                  if (finalVal > 0) setAmountExpr(String(finalVal));
+                  setShowCalculator(false);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-extrabold flex items-center space-x-1 active:scale-95 cursor-pointer text-xs"
+              >
+                <span>Thu gọn</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Phím máy tính */}
+            <div className="p-2 sm:p-2.5">
+              <CalculatorKeypad
+                onKey={handleKeypadAction}
+                onClose={() => {
+                  playTapSound('tick');
+                  const finalVal = evaluateExpression(amountExpr);
+                  if (finalVal > 0) setAmountExpr(String(finalVal));
+                  setShowCalculator(false);
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="shrink-0 p-3 sm:p-4 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 flex items-center space-x-2 z-30 pb-[max(14px,env(safe-area-inset-bottom))]">
             <button
-              type="submit"
-              className="w-full min-h-[50px] py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 active:scale-98 text-white text-base font-extrabold shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center space-x-2 cursor-pointer"
+              type="button"
+              onClick={() => setShowCalculator(true)}
+              className="min-h-[48px] px-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center space-x-1.5 font-bold text-xs active:scale-95 cursor-pointer"
+            >
+              <Calculator className="w-4 h-4" />
+              <span>Bàn phím</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSubmit}
+              className="flex-1 min-h-[48px] py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 active:scale-98 text-white text-sm sm:text-base font-extrabold shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center space-x-2 cursor-pointer"
             >
               <Check className="w-5 h-5 stroke-[3]" />
               <span>{editingTransaction ? 'Lưu Thay Đổi Giao Dịch' : 'Ghi Nhận Giao Dịch'}</span>
             </button>
           </div>
-        </form>
+        )}
       </div>
     </div>
   );
