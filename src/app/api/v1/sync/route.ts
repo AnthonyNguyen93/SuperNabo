@@ -197,6 +197,7 @@ async function triggerPushNotificationsInBackground({
         const walletName = getWalletName(tx.walletId);
         const toWalletName = getWalletName(tx.toWalletId);
 
+        const isIncome = tx.type === 'INCOME';
         let title = '';
         let body = '';
 
@@ -217,14 +218,15 @@ async function triggerPushNotificationsInBackground({
           title,
           body,
           senderMember: memberName,
-          excludeSender: true,
+          // Với THU NHẬP (Lương, Thưởng): CẢ 2 VỢ CHỒNG ĐỀU NHẬN ĐƯỢC THÔNG BÁO!
+          excludeSender: !isIncome,
           data: { url: '/', txId: tx.id },
         });
       }
     }
   }
 
-  // Gửi thông báo cho các giao dịch bị sửa số tiền
+  // Gửi thông báo cho các giao dịch bị sửa số tiền (Gửi cho tất cả để minh bạch tài chính)
   for (const item of modifiedAmountTxs) {
     const { tx, prevAmount } = item;
     const memberName = getMemberDisplayName(tx.member as string);
@@ -240,7 +242,7 @@ async function triggerPushNotificationsInBackground({
       title,
       body,
       senderMember: memberName,
-      excludeSender: true,
+      excludeSender: false,
       data: { url: '/', txId: tx.id },
     });
   }
