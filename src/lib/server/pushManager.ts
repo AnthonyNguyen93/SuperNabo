@@ -10,7 +10,7 @@ export const VAPID_PRIVATE_KEY =
   process.env.VAPID_PRIVATE_KEY || 'hTbpqLCjUvImpwmwEnpNh7kaUi63GQVop0ticZaE_44';
 
 export const VAPID_SUBJECT =
-  process.env.VAPID_SUBJECT || 'mailto:familyfin@anhnam.local';
+  process.env.VAPID_SUBJECT || 'mailto:anthonynguyen93@users.noreply.github.com';
 
 // Khởi tạo VAPID keys cho web-push
 try {
@@ -188,6 +188,11 @@ export class PushNotificationManager {
           },
           payload,
           {
+            vapidDetails: {
+              subject: VAPID_SUBJECT,
+              publicKey: VAPID_PUBLIC_KEY,
+              privateKey: VAPID_PRIVATE_KEY,
+            },
             TTL: 60 * 60 * 24, // 24 hours
             urgency: 'high',
           }
@@ -232,7 +237,13 @@ export class PushNotificationManager {
     });
 
     return webPush.sendNotification(subscription, payload, {
+      vapidDetails: {
+        subject: VAPID_SUBJECT,
+        publicKey: VAPID_PUBLIC_KEY,
+        privateKey: VAPID_PRIVATE_KEY,
+      },
       urgency: 'high',
+      TTL: 60 * 60 * 24,
     });
   }
 }

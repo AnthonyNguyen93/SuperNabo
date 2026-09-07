@@ -70,9 +70,14 @@ export async function POST(req: NextRequest) {
     );
   } catch (error: any) {
     console.error('Push API Error:', error);
+    const statusCode = error?.statusCode || 500;
+    const bodyStr = error?.body ? (typeof error.body === 'string' ? error.body : JSON.stringify(error.body)) : '';
+    const errText = bodyStr
+      ? `${error?.message || 'Push Error'} (${statusCode}): ${bodyStr}`
+      : (error?.message || 'Push API error');
     return NextResponse.json(
-      { success: false, error: error?.message || 'Push API error' },
-      { status: 500 }
+      { success: false, error: errText, statusCode, details: bodyStr },
+      { status: statusCode >= 400 && statusCode < 600 ? statusCode : 500 }
     );
   }
 }
