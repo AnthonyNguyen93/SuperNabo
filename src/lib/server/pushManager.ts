@@ -12,7 +12,6 @@ export const VAPID_PRIVATE_KEY =
 export const VAPID_SUBJECT =
   process.env.VAPID_SUBJECT || 'mailto:anthonynguyen93@users.noreply.github.com';
 
-// Khởi tạo VAPID keys cho web-push
 try {
   webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 } catch (err) {
@@ -22,6 +21,70 @@ try {
 const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
 const DATA_DIR = isVercel ? path.join('/tmp', 'familyfin') : path.join(process.cwd(), 'data');
 const SUBSCRIPTIONS_FILE = path.join(DATA_DIR, 'push-subscriptions.json');
+
+// In-memory cache cho subscriptions
+const memorySubsCache: Record<string, { subs: PushSubscriptionEntry[]; cachedAt: number }> = {};
+const SUBS_CACHE_TTL_MS = 2000;
+
+function getKvCredentials(): { url: string | undefined; token: string | undefined } {
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.KV_REST_API_URL ||
+    process.env.STORAGE_KV_REST_API_URL ||
+    process.env.STORAGE_REST_API_URL ||
+    process.env.STORAGE_URL;
+
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN ||
+    process.env.STORAGE_KV_REST_API_TOKEN ||
+    process.env.STORAGE_REST_API_TOKEN ||
+    process.env.STORAGE_TOKEN;
+
+  return { url, token };
+}
+
+async function fetchRemoteKvSubs(familyCode: string): Promise<PushSubscriptionEntry[] | null> {
+  const { url, token } = getKvCredentials();
+  if (url && token) {
+    try {
+      const res = await fetch(`${url}/get/familyfin_push_${encodeURIComponent(familyCode)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.result) {
+          const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
+          if (Array.isArray(parsed)) return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn('Upstash KV push subs fetch error:', err);
+    }
+  }
+  return null;
+}
+
+async function saveRemoteKvSubs(familyCode: string, subs: PushSubscriptionEntry[]): Promise<boolean> {
+  const { url, token } = getKvCredentials();
+  if (url && token) {
+    try {
+      const res = await fetch(`${url}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(['SET', `familyfin_push_${familyCode}`, JSON.stringify(subs)]),
+      });
+      return res.ok;
+    } catch (err) {
+      console.warn('Upstash KV push subs save error:', err);
+    }
+  }
+  return false;
+}
 
 export interface PushSubscriptionEntry {
   endpoint: string;
@@ -36,11 +99,7 @@ export interface PushSubscriptionEntry {
   updatedAt: string;
 }
 
-/**
- * Đọc danh sách đăng ký Push Subscription từ file lưu trữ riêng biệt
- * (Hoàn toàn cách ly với family-db.json để bảo vệ an toàn 100% dữ liệu tài chính gia đình)
- */
-function readSubscriptions(): PushSubscriptionEntry[] {
+function readLocalSubscriptions(): PushSubscriptionEntry[] {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -52,30 +111,47 @@ function readSubscriptions(): PushSubscriptionEntry[] {
     const parsed = JSON.parse(content);
     return Array.isArray(parsed) ? parsed : [];
   } catch (err) {
-    console.warn('Error reading push subscriptions file:', err);
     return [];
   }
 }
 
-/**
- * Ghi danh sách đăng ký Push Subscription vào file
- */
-function writeSubscriptions(subs: PushSubscriptionEntry[]) {
+function writeLocalSubscriptions(subs: PushSubscriptionEntry[]) {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     fs.writeFileSync(SUBSCRIPTIONS_FILE, JSON.stringify(subs, null, 2), 'utf-8');
-  } catch (err) {
-    console.warn('Error writing push subscriptions file:', err);
-  }
+  } catch (err) {}
 }
 
 export class PushNotificationManager {
   /**
-   * Lưu hoặc cập nhật đăng ký Web Push từ thiết bị (iPhone / Android / Desktop)
+   * Lấy danh sách đăng ký Push (hỗ trợ cả Upstash Cloud KV và Local File)
    */
-  static saveSubscription(data: {
+  static async getSubscriptions(familyCode: string = 'FAMILY-FIN-8888'): Promise<PushSubscriptionEntry[]> {
+    const now = Date.now();
+    const cached = memorySubsCache[familyCode];
+    if (cached && now - cached.cachedAt < SUBS_CACHE_TTL_MS) {
+      return cached.subs;
+    }
+
+    // 1. Thử lấy từ Cloud KV (Upstash / Vercel KV)
+    const remoteSubs = await fetchRemoteKvSubs(familyCode);
+    if (remoteSubs) {
+      memorySubsCache[familyCode] = { subs: remoteSubs, cachedAt: now };
+      return remoteSubs;
+    }
+
+    // 2. Lấy từ Local file
+    const local = readLocalSubscriptions().filter((s) => s.familyCode === familyCode);
+    memorySubsCache[familyCode] = { subs: local, cachedAt: now };
+    return local;
+  }
+
+  /**
+   * Lưu hoặc cập nhật đăng ký Web Push từ thiết bị (lưu cả Cloud KV lẫn Local File)
+   */
+  static async saveSubscription(data: {
     subscription: {
       endpoint: string;
       keys: { p256dh: string; auth: string };
@@ -83,12 +159,13 @@ export class PushNotificationManager {
     familyCode: string;
     memberName?: string;
     deviceName?: string;
-  }): boolean {
+  }): Promise<boolean> {
     if (!data.subscription?.endpoint || !data.subscription?.keys) {
       return false;
     }
 
-    const current = readSubscriptions();
+    const familyCode = data.familyCode || 'FAMILY-FIN-8888';
+    const current = await this.getSubscriptions(familyCode);
     const existingIndex = current.findIndex(
       (s) => s.endpoint === data.subscription.endpoint
     );
@@ -97,9 +174,9 @@ export class PushNotificationManager {
     const entry: PushSubscriptionEntry = {
       endpoint: data.subscription.endpoint,
       keys: data.subscription.keys,
-      familyCode: data.familyCode || 'FAMILY-FIN-8888',
+      familyCode,
       memberName: data.memberName || 'Thành viên',
-      deviceName: data.deviceName || 'Thiết bị',
+      deviceName: data.deviceName || 'iPhone',
       createdAt: existingIndex >= 0 ? current[existingIndex].createdAt : now,
       updatedAt: now,
     };
@@ -110,32 +187,38 @@ export class PushNotificationManager {
       current.push(entry);
     }
 
-    writeSubscriptions(current);
+    // Cập nhật memory cache
+    memorySubsCache[familyCode] = { subs: current, cachedAt: Date.now() };
+
+    // Lưu local file
+    const allLocal = readLocalSubscriptions();
+    const localIdx = allLocal.findIndex((s) => s.endpoint === data.subscription.endpoint);
+    if (localIdx >= 0) allLocal[localIdx] = entry;
+    else allLocal.push(entry);
+    writeLocalSubscriptions(allLocal);
+
+    // Lưu lên Remote Cloud KV
+    await saveRemoteKvSubs(familyCode, current);
+
     return true;
   }
 
   /**
    * Hủy đăng ký một thiết bị
    */
-  static removeSubscription(endpoint: string) {
-    const current = readSubscriptions();
+  static async removeSubscription(endpoint: string, familyCode: string = 'FAMILY-FIN-8888') {
+    const current = await this.getSubscriptions(familyCode);
     const filtered = current.filter((s) => s.endpoint !== endpoint);
-    if (filtered.length !== current.length) {
-      writeSubscriptions(filtered);
-    }
-  }
+    memorySubsCache[familyCode] = { subs: filtered, cachedAt: Date.now() };
 
-  /**
-   * Lấy tất cả đăng ký của một mã gia đình
-   */
-  static getSubscriptions(familyCode: string = 'FAMILY-FIN-8888'): PushSubscriptionEntry[] {
-    const all = readSubscriptions();
-    return all.filter((s) => s.familyCode === familyCode);
+    const allLocal = readLocalSubscriptions().filter((s) => s.endpoint !== endpoint);
+    writeLocalSubscriptions(allLocal);
+
+    await saveRemoteKvSubs(familyCode, filtered);
   }
 
   /**
    * Gửi thông báo Push đến gia đình (Gửi cho vợ/chồng)
-   * Có tùy chọn loại trừ người gửi (excludeSenderMember) để không báo ngược lại chính máy người vừa bấm lưu
    */
   static async sendFamilyPush({
     familyCode = 'FAMILY-FIN-8888',
@@ -143,6 +226,7 @@ export class PushNotificationManager {
     body,
     senderMember,
     excludeSender = true,
+    excludeEndpoint,
     data = { url: '/' },
   }: {
     familyCode?: string;
@@ -150,10 +234,12 @@ export class PushNotificationManager {
     body: string;
     senderMember?: string;
     excludeSender?: boolean;
+    excludeEndpoint?: string;
     data?: any;
   }) {
-    const targets = this.getSubscriptions(familyCode);
+    const targets = await this.getSubscriptions(familyCode);
     if (targets.length === 0) {
+      console.log(`[PushManager] No subscribers found for family ${familyCode}`);
       return { sent: 0, total: 0 };
     }
 
@@ -170,10 +256,17 @@ export class PushNotificationManager {
     const expiredEndpoints: string[] = [];
 
     const promises = targets.map(async (target) => {
-      // Nếu bật excludeSender và tên người gửi khớp với đăng ký thiết bị này -> bỏ qua máy của chính họ
+      // 1. Loại trừ theo endpoint thiết bị gửi nếu có
+      if (excludeEndpoint && target.endpoint === excludeEndpoint) {
+        return;
+      }
+
+      // 2. Loại trừ theo tên người gửi nếu có (chỉ loại trừ nếu tên người gửi rõ ràng, không phải Cả nhà/Chung)
       if (
         excludeSender &&
         senderMember &&
+        senderMember !== 'Cả nhà (Chung)' &&
+        senderMember !== 'FAMILY' &&
         target.memberName &&
         target.memberName.trim().toLowerCase() === senderMember.trim().toLowerCase()
       ) {
@@ -199,22 +292,20 @@ export class PushNotificationManager {
         );
         sentCount++;
       } catch (err: any) {
-        // HTTP 410 (Gone) hoặc 404 (Not Found): Token/đăng ký đã hết hạn hoặc người dùng đã xóa PWA
         if (err.statusCode === 410 || err.statusCode === 404) {
           expiredEndpoints.push(target.endpoint);
         } else {
-          console.warn(`Web push error for ${target.memberName}:`, err?.message || err);
+          console.warn(`Web push error for ${target.memberName}:`, err?.message || err, err?.body);
         }
       }
     });
 
     await Promise.allSettled(promises);
 
-    // Dọn dẹp các endpoint đã hết hạn
     if (expiredEndpoints.length > 0) {
-      const all = readSubscriptions();
-      const updated = all.filter((s) => !expiredEndpoints.includes(s.endpoint));
-      writeSubscriptions(updated);
+      const remaining = targets.filter((s) => !expiredEndpoints.includes(s.endpoint));
+      memorySubsCache[familyCode] = { subs: remaining, cachedAt: Date.now() };
+      saveRemoteKvSubs(familyCode, remaining).catch(() => {});
     }
 
     return { sent: sentCount, total: targets.length };

@@ -221,3 +221,32 @@ export async function sendTestNotification(): Promise<{ success: boolean; messag
     };
   }
 }
+
+/**
+ * Tự động đồng bộ lại subscription lên Cloud khi mở app nếu người dùng đã cấp quyền
+ */
+export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-FIN-8888') {
+  if (typeof window === 'undefined' || !isPushSupported()) return;
+  try {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const sub = await getExistingSubscription();
+    if (!sub) return;
+
+    const savedMember = localStorage.getItem('familyfin_device_member') || 'HUSBAND';
+    const memberName = savedMember === 'WIFE' ? 'NGUYỄN NHẬT HÀ' : 'NGUYỄN THÀNH NAM';
+
+    await fetch('/api/v1/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'subscribe',
+        subscription: sub.toJSON(),
+        familyCode,
+        memberName,
+        deviceName: isIosDevice() ? 'iPhone' : 'Web Device',
+      }),
+    });
+  } catch (e) {
+    // silent
+  }
+}

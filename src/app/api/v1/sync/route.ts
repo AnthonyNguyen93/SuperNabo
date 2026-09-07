@@ -63,15 +63,17 @@ export async function POST(req: NextRequest) {
       updatedBy,
     });
 
-    // 3. Kích hoạt gửi thông báo Web Push chạy ngầm tới vợ/chồng
-    triggerPushNotificationsInBackground({
-      familyCode,
-      previousData,
-      incomingTransactions: transactions || [],
-      mergedData,
-    }).catch((err) => {
-      console.warn('Background push notification error:', err);
-    });
+    // 3. Kích hoạt gửi thông báo Web Push tới vợ/chồng (phải AWAIT trên Vercel Serverless để không bị freeze container)
+    try {
+      await triggerPushNotificationsInBackground({
+        familyCode,
+        previousData,
+        incomingTransactions: transactions || [],
+        mergedData,
+      });
+    } catch (pushErr) {
+      console.warn('Background push notification error:', pushErr);
+    }
 
     return NextResponse.json(
       {

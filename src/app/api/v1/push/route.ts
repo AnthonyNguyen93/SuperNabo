@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const saved = PushNotificationManager.saveSubscription({
+      const saved = await PushNotificationManager.saveSubscription({
         subscription,
         familyCode: familyCode || 'FAMILY-FIN-8888',
         memberName: memberName || 'Thành viên',
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
 
     if (action === 'unsubscribe') {
       if (subscription?.endpoint) {
-        PushNotificationManager.removeSubscription(subscription.endpoint);
+        await PushNotificationManager.removeSubscription(subscription.endpoint);
       }
       return NextResponse.json({
         success: true,
