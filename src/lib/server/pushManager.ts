@@ -225,7 +225,7 @@ export class PushNotificationManager {
     title,
     body,
     senderMember,
-    excludeSender = true,
+    excludeSender = false,
     excludeEndpoint,
     data = { url: '/' },
   }: {
@@ -256,20 +256,9 @@ export class PushNotificationManager {
     const expiredEndpoints: string[] = [];
 
     const promises = targets.map(async (target) => {
-      // 1. Loại trừ theo endpoint thiết bị gửi nếu có
-      if (excludeEndpoint && target.endpoint === excludeEndpoint) {
-        return;
-      }
-
-      // 2. Loại trừ theo tên người gửi nếu có (chỉ loại trừ nếu tên người gửi rõ ràng, không phải Cả nhà/Chung)
-      if (
-        excludeSender &&
-        senderMember &&
-        senderMember !== 'Cả nhà (Chung)' &&
-        senderMember !== 'FAMILY' &&
-        target.memberName &&
-        target.memberName.trim().toLowerCase() === senderMember.trim().toLowerCase()
-      ) {
+      // Gửi thông báo đến TẤT CẢ các thiết bị đăng ký trong gia đình (máy tính, điện thoại chồng, điện thoại vợ)
+      // Người dùng yêu cầu máy nào cũng phải nhận được thông báo để nắm rõ biến động tiền nong
+      if (excludeSender && excludeEndpoint && target.endpoint === excludeEndpoint) {
         return;
       }
 

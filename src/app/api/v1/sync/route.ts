@@ -63,13 +63,14 @@ export async function POST(req: NextRequest) {
       updatedBy,
     });
 
-    // 3. Kích hoạt gửi thông báo Web Push tới vợ/chồng (phải AWAIT trên Vercel Serverless để không bị freeze container)
+    // 3. Kích hoạt gửi thông báo Web Push tới tất cả các máy trong gia đình
     try {
       await triggerPushNotificationsInBackground({
         familyCode,
         previousData,
         incomingTransactions: transactions || [],
         mergedData,
+        incomingDeletedTxIds: deletedTxIds || {},
       });
     } catch (pushErr) {
       console.warn('Background push notification error:', pushErr);
@@ -97,24 +98,25 @@ export async function POST(req: NextRequest) {
 }
 
 /**
- * Xử lý phát hiện giao dịch mới hoặc giao dịch bị sửa số tiền, sau đó gửi Web Push tới người thân
+ * Xử lý phát hiện giao dịch mới, giao dịch bị sửa số tiền, hoặc giao dịch bị xóa,
+ * sau đó gửi Web Push tới TẤT CẢ các thiết bị trong gia đình (máy nào cũng nhận được).
  */
 async function triggerPushNotificationsInBackground({
   familyCode,
   previousData,
   incomingTransactions,
   mergedData,
+  incomingDeletedTxIds = {},
 }: {
   familyCode: string;
   previousData: any;
   incomingTransactions: Transaction[];
   mergedData: any;
+  incomingDeletedTxIds?: Record<string, string>;
 }) {
-  if (!incomingTransactions || incomingTransactions.length === 0) return;
-
   const prevTransactions: Transaction[] = previousData.transactions || [];
   // Nếu máy chủ trước đó chưa có giao dịch nào (lần sync đầu tiên khởi tạo DB), không spam thông báo
-  if (prevTransactions.length === 0) return;
+  if (prevTransactions.length === 0 && incomingTransactions.length === 0) return;
 
   const prevTxMap = new Map<string, Transaction>(
     prevTransactions.map((t) => [t.id, t])
@@ -174,7 +176,7 @@ async function triggerPushNotificationsInBackground({
     }
   }
 
-  // Gửi thông báo cho các giao dịch mới
+  // Gửi thông báo cho các giao dịch mới (Gửi tới TẤT CẢ các thiết bị của gia đình)
   if (newTxs.length > 0) {
     if (newTxs.length > 3) {
       // Nếu nhập hàng loạt (ví dụ dùng Nút Sét nhập 5-10 giao dịch cùng lúc), gom thành 1 thông báo tổng hợp sang trọng
@@ -185,7 +187,7 @@ async function triggerPushNotificationsInBackground({
         title: `⚡ ${author} vừa thêm ${newTxs.length} giao dịch mới`,
         body: `Tổng số tiền: ${formatVND(totalAmount)}. Chạm để xem chi tiết!`,
         senderMember: author,
-        excludeSender: true,
+        excludeSender: false,
         data: { url: '/' },
       });
     } else {
@@ -197,7 +199,6 @@ async function triggerPushNotificationsInBackground({
         const walletName = getWalletName(tx.walletId);
         const toWalletName = getWalletName(tx.toWalletId);
 
-        const isIncome = tx.type === 'INCOME';
         let title = '';
         let body = '';
 
@@ -218,8 +219,7 @@ async function triggerPushNotificationsInBackground({
           title,
           body,
           senderMember: memberName,
-          // Với THU NHẬP (Lương, Thưởng): CẢ 2 VỢ CHỒNG ĐỀU NHẬN ĐƯỢC THÔNG BÁO!
-          excludeSender: !isIncome,
+          excludeSender: false,
           data: { url: '/', txId: tx.id },
         });
       }
@@ -245,5 +245,53 @@ async function triggerPushNotificationsInBackground({
       excludeSender: false,
       data: { url: '/', txId: tx.id },
     });
+  }
+
+  // Gửi thông báo cho các giao dịch VỪA BỊ XÓA (Gửi tới TẤT CẢ các thiết bị vì ảnh hưởng đến tổng tiền)
+  const prevDeletedIds = previousData?.deletedTxIds || {};
+  const newlyDeletedIds = Object.keys(incomingDeletedTxIds).filter(
+    (id) => !prevDeletedIds[id]
+  );
+
+  if (newlyDeletedIds.length > 0) {
+    const deletedTxs: Transaction[] = [];
+    for (const id of newlyDeletedIds) {
+      const found = prevTransactions.find((t) => t.id === id);
+      if (found) {
+        deletedTxs.push(found);
+      }
+    }
+
+    if (deletedTxs.length > 0) {
+      if (deletedTxs.length > 3) {
+        const totalDeletedAmount = deletedTxs.reduce((sum, t) => sum + (t.amount || 0), 0);
+        await PushNotificationManager.sendFamilyPush({
+          familyCode,
+          title: `🗑️ Đã xóa ${deletedTxs.length} giao dịch`,
+          body: `Tổng số tiền đã xóa: ${formatVND(totalDeletedAmount)}. Số dư tổng tiền đã được cập nhật lại!`,
+          excludeSender: false,
+          data: { url: '/' },
+        });
+      } else {
+        for (const delTx of deletedTxs) {
+          const memberName = getMemberDisplayName(delTx.member as string);
+          const amountStr = formatVND(delTx.amount);
+          const catOrNote = getCategoryName(delTx.categoryId, delTx.note);
+          const walletName = getWalletName(delTx.walletId);
+
+          const title = `🗑️ Xóa giao dịch: ${amountStr}`;
+          const body = `${memberName} vừa xóa giao dịch "${catOrNote}" (${amountStr}) khỏi ${walletName}. Tổng tiền đã được tính lại.`;
+
+          await PushNotificationManager.sendFamilyPush({
+            familyCode,
+            title,
+            body,
+            senderMember: memberName,
+            excludeSender: false,
+            data: { url: '/' },
+          });
+        }
+      }
+    }
   }
 }

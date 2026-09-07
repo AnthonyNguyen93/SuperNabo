@@ -78,6 +78,14 @@ const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) =
   );
 };
 
+const getTodayLocalDate = (): string => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   isOpen,
   onClose,
@@ -97,7 +105,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [categoryId, setCategoryId] = useState<string>('');
   const [memberId, setMemberId] = useState<string>('');
   const [note, setNote] = useState<string>('');
-  const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 16));
+  const [date, setDate] = useState<string>(getTodayLocalDate());
 
   const prevIsOpenRef = React.useRef(false);
 
@@ -125,7 +133,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         setAmountExpr(editingTransaction.amount ? editingTransaction.amount.toString() : '');
         setShowCalculator(false);
         setNote(editingTransaction.note || '');
-        setDate(editingTransaction.date ? editingTransaction.date.slice(0, 16) : new Date().toISOString().slice(0, 16));
+        setDate(editingTransaction.date ? editingTransaction.date.slice(0, 10) : getTodayLocalDate());
         setCategoryId(editingTransaction.categoryId || '');
         setToWalletId(editingTransaction.toWalletId || '');
         setMemberId(editingTransaction.member ? String(editingTransaction.member) : defaultMember);
@@ -138,7 +146,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           setWalletId(editingTransaction.walletId);
         } else {
           setPaymentMode('REGULAR');
-          setWalletId('');
+          const isWife =
+            editingTransaction.member === 'WIFE' ||
+            (typeof editingTransaction.member === 'string' && editingTransaction.member.toLowerCase().includes('hà'));
+          setWalletId(isWife ? 'w-bidv-vo' : 'w-mb-chong');
         }
       } else if (!prevIsOpenRef.current) {
         // Chế độ tạo giao dịch mới: Bật ngay máy tính
@@ -146,7 +157,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         setAmountExpr('');
         setShowCalculator(true);
         setNote('');
-        setDate(new Date().toISOString().slice(0, 16));
+        setDate(getTodayLocalDate());
         setMemberId(defaultMember);
 
         if (initialType === TransactionType.TRANSFER) {
@@ -161,8 +172,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           } else if (wallets.length > 1) {
             setToWalletId(wallets[1].id);
           }
+        } else if (initialType === TransactionType.INCOME) {
+          // THU NHẬP: Lương chồng về MB, lương vợ về BIDV
+          const isWife = defaultMember === 'WIFE';
+          setWalletId(isWife ? 'w-bidv-vo' : 'w-mb-chong');
+          setCategoryId(isWife ? 'cat-sal-wife' : 'cat-sal-hus');
+          setPaymentMode('REGULAR');
         } else {
-          // Nếu có truyền ví nguồn vào thì ưu tiên chọn qua thẻ, còn lại mặc định Giao dịch thường
+          // EXPENSE: Nếu có truyền ví nguồn vào thì ưu tiên chọn qua thẻ, còn lại mặc định Giao dịch thường
           if (initialSourceWalletId && wallets.some((w) => w.id === initialSourceWalletId)) {
             setPaymentMode('CARD');
             setWalletId(initialSourceWalletId);
@@ -172,14 +189,16 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             }
           } else {
             setPaymentMode('REGULAR');
-            setWalletId('');
+            setWalletId(defaultMember === 'WIFE' ? 'w-bidv-vo' : 'w-mb-chong');
           }
         }
 
         // Danh mục mặc định
-        const availableCats = categories.filter((c) => c.type === (initialType === TransactionType.INCOME ? 'INCOME' : 'EXPENSE'));
-        if (availableCats.length > 0) {
-          setCategoryId(availableCats[0].id);
+        if (initialType !== TransactionType.INCOME) {
+          const availableCats = categories.filter((c) => c.type === 'EXPENSE');
+          if (availableCats.length > 0) {
+            setCategoryId(availableCats[0].id);
+          }
         }
       }
     }
@@ -269,6 +288,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       return;
     }
 
+    const defaultMember = members.find((m) => m.isDefault)?.id || members[0]?.id || 'FAMILY';
+    const finalMember = memberId || defaultMember;
+
     let finalWalletId: string | undefined = undefined;
 
     if (type === TransactionType.TRANSFER) {
@@ -282,19 +304,29 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       }
       finalWalletId = walletId;
     } else {
-      if (paymentMode === 'CARD') {
-        if (!walletId && wallets.length > 0) {
-          finalWalletId = wallets[0].id;
-        } else {
-          finalWalletId = walletId || undefined;
-        }
+      if (paymentMode === 'CARD' && walletId) {
+        finalWalletId = walletId;
       } else {
-        finalWalletId = undefined; // Giao dịch thường / tiền mặt
+        // Giao dịch thường / tiền mặt:
+        // Đảm bảo số dư tổng tiền LUÔN LUÔN nhảy số!
+        // Lương/thu nhập chồng về MB (w-mb-chong), vợ về BIDV (w-bidv-vo)
+        const isWife =
+          finalMember === 'WIFE' ||
+          (typeof finalMember === 'string' && finalMember.toLowerCase().includes('hà')) ||
+          categoryId === 'cat-sal-wife' ||
+          note.toLowerCase().includes('lương vợ') ||
+          note.toLowerCase().includes('vợ');
+
+        if (type === TransactionType.INCOME) {
+          finalWalletId = walletId || (isWife ? 'w-bidv-vo' : 'w-mb-chong');
+        } else {
+          finalWalletId = walletId || (isWife ? 'w-bidv-vo' : 'w-mb-chong');
+        }
       }
     }
 
-    const defaultMember = members.find((m) => m.isDefault)?.id || members[0]?.id || 'FAMILY';
-    const finalMember = memberId || defaultMember;
+    // Đảm bảo ngày lưu dạng YYYY-MM-DDT12:00:00.000Z để chống hoàn toàn lệch ngày do múi giờ
+    const safeDate = `${date}T12:00:00.000Z`;
 
     if (editingTransaction) {
       // Cập nhật giao dịch cũ
@@ -305,7 +337,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         toWalletId: type === TransactionType.TRANSFER ? toWalletId : undefined,
         categoryId: type !== TransactionType.TRANSFER ? categoryId : undefined,
         member: finalMember,
-        date: new Date(date).toISOString(),
+        date: safeDate,
         note: note.trim() || undefined,
       });
     } else {
@@ -317,7 +349,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         toWalletId: type === TransactionType.TRANSFER ? toWalletId : undefined,
         categoryId: type !== TransactionType.TRANSFER ? categoryId : undefined,
         member: finalMember,
-        date: new Date(date).toISOString(),
+        date: safeDate,
         note: note.trim() || undefined,
         source: 'MANUAL',
       });
@@ -417,10 +449,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               type="button"
               onClick={() => {
                 setType(TransactionType.INCOME);
-                const incCats = categories.filter((c) => c.type === 'INCOME');
-                if (incCats.length > 0 && !incCats.some((c) => c.id === categoryId)) {
-                  setCategoryId(incCats[0].id);
-                }
+                const isWife = memberId === 'WIFE' || (typeof memberId === 'string' && memberId.toLowerCase().includes('hà'));
+                setWalletId(isWife ? 'w-bidv-vo' : 'w-mb-chong');
+                const targetCat = isWife ? 'cat-sal-wife' : 'cat-sal-hus';
+                setCategoryId(targetCat);
               }}
               className={`min-h-[42px] py-2 px-1 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center space-x-1 cursor-pointer active:scale-95 min-w-0 ${
                 type === TransactionType.INCOME
@@ -531,6 +563,16 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           {/* LỰA CHỌN PHƯƠNG THỨC: GIAO DỊCH THƯỜNG VS GIAO DỊCH QUA THẺ (Cho Expense & Income) */}
           {type !== TransactionType.TRANSFER ? (
             <div className="space-y-3">
+              {type === TransactionType.INCOME && (
+                <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2 animate-fade-in">
+                  <span className="text-base shrink-0">💰</span>
+                  <span>
+                    {memberId === 'WIFE'
+                      ? 'Lương / Thu nhập của Vợ (Hà) tự động cộng vào Tài khoản BIDV'
+                      : 'Lương / Thu nhập của Chồng (Nam) tự động cộng vào Tài khoản MB'}
+                  </span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                   Hình thức ghi nhận
@@ -628,6 +670,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                           type="button"
                           onClick={() => {
                             setMemberId(mem.id);
+                            if (type === TransactionType.INCOME) {
+                              const isWife = mem.id === 'WIFE' || (mem.name && mem.name.toLowerCase().includes('hà'));
+                              setWalletId(isWife ? 'w-bidv-vo' : 'w-mb-chong');
+                              setCategoryId(isWife ? 'cat-sal-wife' : 'cat-sal-hus');
+                            }
                             if (showCalculator) setShowCalculator(false);
                           }}
                           className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition-all flex items-center space-x-1.5 shrink-0 cursor-pointer active:scale-95 ${
@@ -713,6 +760,23 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       type="button"
                       onClick={() => {
                         setCategoryId(cat.id);
+                        if (type === TransactionType.INCOME) {
+                          if (
+                            cat.id === 'cat-sal-hus' ||
+                            cat.name.toLowerCase().includes('chồng') ||
+                            cat.name.toLowerCase().includes('nam')
+                          ) {
+                            setMemberId('HUSBAND');
+                            setWalletId('w-mb-chong');
+                          } else if (
+                            cat.id === 'cat-sal-wife' ||
+                            cat.name.toLowerCase().includes('vợ') ||
+                            cat.name.toLowerCase().includes('hà')
+                          ) {
+                            setMemberId('WIFE');
+                            setWalletId('w-bidv-vo');
+                          }
+                        }
                         if (showCalculator) setShowCalculator(false);
                       }}
                       className={`min-h-[64px] min-w-0 w-full flex flex-col items-center justify-center p-1.5 rounded-2xl border transition-all text-center cursor-pointer active:scale-95 ${
@@ -738,7 +802,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             </div>
           )}
 
-          {/* Ghi chú & Ngày giờ */}
+          {/* Ghi chú & Ngày giao dịch */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -758,16 +822,16 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Thời gian giao dịch
+                Ngày giao dịch
               </label>
               <input
-                type="datetime-local"
+                type="date"
                 value={date}
                 onFocus={() => {
                   if (showCalculator) setShowCalculator(false);
                 }}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold"
               />
             </div>
           </div>

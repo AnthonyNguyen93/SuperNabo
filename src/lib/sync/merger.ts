@@ -27,15 +27,26 @@ export function recalculateWalletBalances(
     const amountNum = typeof tx.amount === 'number' ? tx.amount : parseFloat(tx.amount) || 0;
     if (amountNum <= 0) continue;
 
+    // Xác định ví nguồn (nếu không gán ví cụ thể: Vợ về BIDV, Chồng về MB)
+    let effectiveWalletId = tx.walletId;
+    if (!effectiveWalletId) {
+      const isWife =
+        tx.member === 'WIFE' ||
+        (typeof tx.member === 'string' && tx.member.toLowerCase().includes('hà')) ||
+        tx.categoryId === 'cat-sal-wife' ||
+        (tx.note && tx.note.toLowerCase().includes('vợ'));
+      effectiveWalletId = isWife ? 'w-bidv-vo' : 'w-mb-chong';
+    }
+
     // Ví nguồn
-    if (tx.walletId) {
-      if (deltas[tx.walletId] === undefined) deltas[tx.walletId] = 0;
+    if (effectiveWalletId) {
+      if (deltas[effectiveWalletId] === undefined) deltas[effectiveWalletId] = 0;
       if (tx.type === TransactionType.EXPENSE) {
-        deltas[tx.walletId] -= amountNum;
+        deltas[effectiveWalletId] -= amountNum;
       } else if (tx.type === TransactionType.INCOME) {
-        deltas[tx.walletId] += amountNum;
+        deltas[effectiveWalletId] += amountNum;
       } else if (tx.type === TransactionType.TRANSFER) {
-        deltas[tx.walletId] -= amountNum;
+        deltas[effectiveWalletId] -= amountNum;
       }
     }
 
@@ -107,11 +118,16 @@ export function mergeTransactions(
     }
   }
 
-  // 3. Sắp xếp theo date giảm dần, sau đó theo createdAt giảm dần
+  // 3. Sắp xếp theo ngày (YYYY-MM-DD) giảm dần, nếu cùng ngày: cái nào tạo sau / gần nhất (createdAt) lên đầu
   return Array.from(txMap.values()).sort((a, b) => {
-    const dateDiff = new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime();
-    if (dateDiff !== 0) return dateDiff;
-    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    const dayA = a.date ? a.date.slice(0, 10) : '';
+    const dayB = b.date ? b.date.slice(0, 10) : '';
+    if (dayB !== dayA) {
+      return dayB.localeCompare(dayA);
+    }
+    const createdA = new Date(a.createdAt || a.date || 0).getTime();
+    const createdB = new Date(b.createdAt || b.date || 0).getTime();
+    return createdB - createdA;
   });
 }
 

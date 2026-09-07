@@ -55,20 +55,31 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   const cycle = isCredit ? calculateCreditCardCycle(activeWallet) : null;
 
   // Lọc các giao dịch liên quan đến ví này
-  const walletTransactions = transactions.filter((tx) => {
-    const isRelated = tx.walletId === activeWallet.id || tx.toWalletId === activeWallet.id;
-    if (!isRelated) return false;
+  const walletTransactions = transactions
+    .filter((tx) => {
+      const isRelated = tx.walletId === activeWallet.id || tx.toWalletId === activeWallet.id;
+      if (!isRelated) return false;
 
-    if (filterPeriod === 'MONTH') {
-      try {
-        const d = parseISO(tx.date);
-        return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
-      } catch (e) {
-        return true;
+      if (filterPeriod === 'MONTH') {
+        try {
+          const d = parseISO(tx.date);
+          return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
+        } catch (e) {
+          return true;
+        }
       }
-    }
-    return true;
-  });
+      return true;
+    })
+    .sort((a, b) => {
+      // 1. So sánh ngày giao dịch (chỉ lấy YYYY-MM-DD, bỏ hẳn giờ phút)
+      const dayA = a.date ? a.date.slice(0, 10) : '';
+      const dayB = b.date ? b.date.slice(0, 10) : '';
+      if (dayB !== dayA) return dayB.localeCompare(dayA);
+      // 2. Nếu cùng ngày: Tạo sau / gần nhất lên đầu
+      const createdA = new Date(a.createdAt || a.date).getTime();
+      const createdB = new Date(b.createdAt || b.date).getTime();
+      return createdB - createdA;
+    });
 
   // Tính tổng chi / tổng thu qua ví này trong kỳ được chọn
   let totalSpent = 0;
@@ -296,7 +307,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
 
               let formattedDate = tx.date;
               try {
-                formattedDate = format(parseISO(tx.date), 'dd/MM/yyyy HH:mm', { locale: vi });
+                formattedDate = format(parseISO(tx.date), 'dd/MM/yyyy', { locale: vi });
               } catch (e) {}
 
               return (

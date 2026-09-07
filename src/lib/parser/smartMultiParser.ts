@@ -186,11 +186,23 @@ export class SmartMultiParser {
       }
     }
 
+    // 4. Nhận diện Thành viên (Member Matching)
+    let member = defaultMemberId;
+    if (/(?:nam|thành nam|thanh nam|chồng|chong)/i.test(lower)) {
+      member = 'HUSBAND';
+    } else if (/(?:hà|nhật hà|nhat ha|vợ|vo)/i.test(lower)) {
+      member = 'WIFE';
+    }
+
     if (selectedWallet) {
       matchedWalletId = selectedWallet.id;
     } else {
-      // Mặc định chọn ví đầu tiên
-      matchedWalletId = wallets[0]?.id || '';
+      // Mặc định chọn ví theo loại giao dịch & người thực hiện
+      if (type === TransactionType.INCOME) {
+        matchedWalletId = member === 'WIFE' ? 'w-bidv-vo' : 'w-mb-chong';
+      } else {
+        matchedWalletId = member === 'WIFE' ? 'w-bidv-vo' : (wallets[0]?.id || 'w-mb-chong');
+      }
     }
 
     // Nếu là TRANSFER: tự động tìm thẻ tín dụng làm ví đích
@@ -201,36 +213,33 @@ export class SmartMultiParser {
       }
     }
 
-    // 4. Nhận diện Thành viên (Member Matching)
-    let member = defaultMemberId;
-    if (/(?:nam|thành nam|thanh nam|chồng|chong)/i.test(lower)) {
-      member = 'NAM';
-    } else if (/(?:hà|nhật hà|nhat ha|vợ|vo)/i.test(lower)) {
-      member = 'HA';
-    }
-
     // 5. Nhận diện Danh mục (Category Matching)
     const availableCats = categories.filter((c) => c.type === (type === TransactionType.INCOME ? 'INCOME' : 'EXPENSE'));
     let matchedCategoryId = availableCats[0]?.id || categories[0]?.id || '';
 
-    // Dictionary từ khóa nhận diện danh mục
-    const catKeywords: Record<string, RegExp> = {
-      'Ăn uống': /(?:uống nước|uong nuoc|nước|nuoc|cà phê|ca phe|cafe|coffee|trà sữa|tra sua|ăn|an|phở|pho|cơm|com|bún|bun|bánh|banh|quán|quan|nhậu|nhau|ăn trưa|ăn tối|ăn sáng|bữa trưa|bữa tối)/i,
-      'Mua sắm': /(?:mua áo|mua ao|áo|ao|quần|quan|váy|vay|giày|giay|dép|dep|mua sắm|mua sam|shopee|lazada|tiki|tiktok|siêu thị|sieu thi|chợ|cho|vinmart|winmart|coopmart|bách hóa|bach hoa)/i,
-      'Đi lại': /(?:xăng|xang|đổ xăng|do xang|grab|be|taxi|gửi xe|gui xe|bảo dưỡng|bao duong|rửa xe|rua xe|vé|ve xe)/i,
-      'Nhà cửa': /(?:tiền điện|tien dien|điện|dien|tiền nước|tien nuoc|nước sinh hoạt|tiền mạng|tien mang|internet|wifi|tiền nhà|tien nha|thuê nhà|phí dịch vụ|phi dich vu)/i,
-      'Sức khỏe': /(?:thuốc|thuoc|khám|kham|bệnh viện|benh vien|nha khoa|răng|rang|tiêm|tiem|vitamin)/i,
-      'Giáo dục': /(?:học|hoc|học phí|hoc phi|sách|sach|vở|vo|khóa học|khoa hoc|sữa|sua|bỉm|bim|đồ chơi|do choi)/i,
-      'Lương': /(?:lương|luong|tiền lương|tien luong|salary)/i,
-      'Thưởng': /(?:thưởng|thuong|bonus|quà|qua|tiền thưởng|tien thuong)/i,
-      'Thu nhập khác': /(?:tiền về|tien ve|hoàn tiền|hoan tien|được cho|duoc cho|lãi|lai)/i,
-    };
+    // Ưu tiên danh mục lương theo thành viên
+    if (type === TransactionType.INCOME && /(?:lương|luong|salary)/i.test(lower)) {
+      matchedCategoryId = member === 'WIFE' ? 'cat-sal-wife' : 'cat-sal-hus';
+    } else {
+      // Dictionary từ khóa nhận diện danh mục
+      const catKeywords: Record<string, RegExp> = {
+        'Ăn uống': /(?:uống nước|uong nuoc|nước|nuoc|cà phê|ca phe|cafe|coffee|trà sữa|tra sua|ăn|an|phở|pho|cơm|com|bún|bun|bánh|banh|quán|quan|nhậu|nhau|ăn trưa|ăn tối|ăn sáng|bữa trưa|bữa tối)/i,
+        'Mua sắm': /(?:mua áo|mua ao|áo|ao|quần|quan|váy|vay|giày|giay|dép|dep|mua sắm|mua sam|shopee|lazada|tiki|tiktok|siêu thị|sieu thi|chợ|cho|vinmart|winmart|coopmart|bách hóa|bach hoa)/i,
+        'Đi lại': /(?:xăng|xang|đổ xăng|do xang|grab|be|taxi|gửi xe|gui xe|bảo dưỡng|bao duong|rửa xe|rua xe|vé|ve xe)/i,
+        'Nhà cửa': /(?:tiền điện|tien dien|điện|dien|tiền nước|tien nuoc|nước sinh hoạt|tiền mạng|tien mang|internet|wifi|tiền nhà|tien nha|thuê nhà|phí dịch vụ|phi dich vu)/i,
+        'Sức khỏe': /(?:thuốc|thuoc|khám|kham|bệnh viện|benh vien|nha khoa|răng|rang|tiêm|tiem|vitamin)/i,
+        'Giáo dục': /(?:học|hoc|học phí|hoc phi|sách|sach|vở|vo|khóa học|khoa hoc|sữa|sua|bỉm|bim|đồ chơi|do choi)/i,
+        'Lương': /(?:lương|luong|tiền lương|tien luong|salary)/i,
+        'Thưởng': /(?:thưởng|thuong|bonus|quà|qua|tiền thưởng|tien thuong)/i,
+        'Thu nhập khác': /(?:tiền về|tien ve|hoàn tiền|hoan tien|được cho|duoc cho|lãi|lai)/i,
+      };
 
-    for (const cat of availableCats) {
-      const reg = catKeywords[cat.name] || new RegExp(cat.name, 'i');
-      if (reg.test(lower)) {
-        matchedCategoryId = cat.id;
-        break;
+      for (const cat of availableCats) {
+        const reg = catKeywords[cat.name] || new RegExp(cat.name, 'i');
+        if (reg.test(lower)) {
+          matchedCategoryId = cat.id;
+          break;
+        }
       }
     }
 

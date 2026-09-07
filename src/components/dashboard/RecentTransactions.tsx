@@ -66,6 +66,17 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
     } catch (e) {
       return false;
     }
+  }).sort((a, b) => {
+    // 1. So sánh ngày giao dịch (chỉ lấy YYYY-MM-DD, bỏ hẳn giờ phút để không bị nhảy loạn)
+    const dayA = a.date ? a.date.slice(0, 10) : '';
+    const dayB = b.date ? b.date.slice(0, 10) : '';
+    if (dayB !== dayA) {
+      return dayB.localeCompare(dayA);
+    }
+    // 2. Nếu cùng một ngày: Giao dịch nào tạo sau / gần nhất (createdAt) xuất hiện ở ĐẦU DANH SÁCH!
+    const createdA = new Date(a.createdAt || a.date).getTime();
+    const createdB = new Date(b.createdAt || b.date).getTime();
+    return createdB - createdA;
   });
 
   const daysInCurrentMonth = getDaysInMonth(new Date(selectedYear, selectedMonth - 1, 1));
