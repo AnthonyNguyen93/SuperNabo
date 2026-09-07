@@ -1,0 +1,65 @@
+// FamilyFin PWA Service Worker - Web Push & Background Sync for iOS / Android / Desktop
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(clients.claim());
+});
+
+// Nhận thông báo Push từ máy chủ (Hỗ trợ iOS 16.4+ PWA & Web Standards)
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'FamilyFin - Tài Chính Gia Đình',
+    body: 'Có cập nhật tài chính mới từ gia đình!',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: 'familyfin-tx',
+    data: { url: '/' },
+  };
+
+  if (event.data) {
+    try {
+      const json = event.data.json();
+      data = { ...data, ...json };
+    } catch (e) {
+      data.body = event.data.text() || data.body;
+    }
+  }
+
+  const options = {
+    body: data.body,
+    icon: data.icon || '/icon-192.png',
+    badge: data.badge || '/icon-192.png',
+    vibrate: [200, 100, 200],
+    tag: data.tag || `familyfin-${Date.now()}`,
+    renotify: true,
+    data: data.data || { url: '/' },
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, options)
+  );
+});
+
+// Khi người dùng bấm vào thông báo trên màn hình khóa hoặc Notification Center
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      // Nếu đã có tab/app đang mở, focus vào đó
+      for (const client of clientList) {
+        if (client.url.includes(self.location.origin) && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      // Nếu chưa mở, mở cửa sổ PWA mới
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
+});

@@ -1,10 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { MemberProfile } from '@/types';
+import {
+  isPushSupported,
+  isIosDevice,
+  isStandaloneMode,
+  getExistingSubscription,
+  subscribeUserToPush,
+  unsubscribeUserFromPush,
+  sendTestNotification,
+} from '@/lib/utils/pushClient';
 import {
   Download,
   Upload,
@@ -24,6 +33,13 @@ import {
   History,
   Clock,
   Bookmark,
+  Bell,
+  BellRing,
+  BellOff,
+  Smartphone,
+  ShieldCheck,
+  AlertCircle,
+  Send,
 } from 'lucide-react';
 
 export const SettingsView: React.FC = () => {
@@ -99,6 +115,78 @@ export const SettingsView: React.FC = () => {
   const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
   const [isMembersExpanded, setIsMembersExpanded] = useState(false);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
+
+  // Web Push Notifications state
+  const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>('default');
+  const [isPushSubscribed, setIsPushSubscribed] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [activeMemberId, setActiveMemberId] = useState<string>('HUSBAND');
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [isIosStandalone, setIsIosStandalone] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+
+  useEffect(() => {
+    setIsIos(isIosDevice());
+    setIsIosStandalone(isStandaloneMode());
+    const savedMember = typeof window !== 'undefined' ? localStorage.getItem('familyfin_device_member') : null;
+    if (savedMember) {
+      setActiveMemberId(savedMember);
+    }
+
+    async function checkSub() {
+      if (!isPushSupported()) {
+        setPushStatus('unsupported');
+        return;
+      }
+      if (typeof Notification !== 'undefined') {
+        setPushStatus(Notification.permission as any);
+      }
+      const sub = await getExistingSubscription();
+      setIsPushSubscribed(!!sub);
+    }
+    checkSub();
+  }, []);
+
+  const handleTogglePush = async () => {
+    setPushLoading(true);
+    setPushMessage(null);
+    try {
+      if (isPushSubscribed) {
+        const res = await unsubscribeUserFromPush();
+        setIsPushSubscribed(false);
+        setPushMessage(res.message);
+      } else {
+        const curMember = members.find((m) => m.id === activeMemberId);
+        const curMemberName = curMember ? curMember.name : (activeMemberId === 'WIFE' ? 'Nguyễn Nhật Hà' : 'Nguyễn Thành Nam');
+        const res = await subscribeUserToPush({
+          familyCode: familySyncCode,
+          memberName: curMemberName,
+        });
+        setPushMessage(res.message);
+        if (res.success) {
+          setIsPushSubscribed(true);
+          setPushStatus('granted');
+        }
+      }
+    } catch (err: any) {
+      setPushMessage(err?.message || 'Lỗi khi xử lý thông báo');
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleSendTest = async () => {
+    setPushLoading(true);
+    setPushMessage('Đang gửi thông báo thử nghiệm...');
+    try {
+      const res = await sendTestNotification();
+      setPushMessage(res.message);
+    } catch (err: any) {
+      setPushMessage(err?.message || 'Không thể gửi thử nghiệm');
+    } finally {
+      setPushLoading(false);
+    }
+  };
 
   const handleExport = () => {
     const jsonStr = exportDataJSON();
@@ -183,6 +271,145 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
+              <BellRing className="w-5 h-5 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-2">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Thông Báo Tức Thì Trên iPhone
+                </h3>
+                <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                  Web Push
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Đổ chuông & báo rung khi vợ/chồng tạo giao dịch mới hoặc sửa số tiền
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Trạng thái hiện tại */}
+        <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              Trạng thái trên máy này:
+            </span>
+            {isPushSubscribed ? (
+              <span className="inline-flex items-center space-x-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/50 dark:border-emerald-700/50">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                <span>Đang nhận thông báo</span>
+              </span>
+            ) : pushStatus === 'denied' ? (
+              <span className="inline-flex items-center space-x-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300/50">
+                <AlertCircle className="w-3.5 h-3.5" />
+                <span>Đã chặn trong Safari/iOS</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center space-x-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-700/60 dark:text-slate-300">
+                <BellOff className="w-3.5 h-3.5 text-slate-400" />
+                <span>Chưa kích hoạt</span>
+              </span>
+            )}
+          </div>
+
+          {/* Chọn thành viên sở hữu thiết bị này */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              iPhone này do ai sử dụng?
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {members.filter((m) => m.id !== 'FAMILY').map((m) => {
+                const isSelected = activeMemberId === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveMemberId(m.id);
+                      localStorage.setItem('familyfin_device_member', m.id);
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-500/30 ring-2 ring-indigo-500/20'
+                        : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span>{m.avatar || '👤'}</span>
+                    <span className="truncate">{m.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              (Khi {members.find((m) => m.id === activeMemberId)?.name || 'bạn'} tạo giao dịch, hệ thống sẽ gửi thông báo sang máy của người thân và không tự báo máy của bạn)
+            </p>
+          </div>
+
+          {/* Hướng dẫn trên iOS nếu chưa Add to Home Screen */}
+          {isIos && !isIosStandalone && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+              <div className="flex items-center space-x-1.5 font-bold">
+                <Smartphone className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Yêu cầu đối với iPhone (iOS):</span>
+              </div>
+              <p className="text-[11.5px] leading-relaxed text-amber-800 dark:text-amber-300">
+                Để nhận chuông & thông báo trên màn hình khóa iPhone, bạn chỉ cần bấm nút <strong>Chia sẻ (biểu tượng mũi tên ⎋)</strong> ở cuối Safari &gt; Chọn <strong>&quot;Thêm vào MH chính&quot; (Add to Home Screen)</strong>, sau đó mở app từ icon màn hình chính để bấm nút Bật bên dưới.
+              </p>
+            </div>
+          )}
+
+          {/* Nút bật/tắt & Nút test */}
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <button
+              type="button"
+              disabled={pushLoading}
+              onClick={handleTogglePush}
+              className={`flex-1 min-h-[44px] px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95 shadow-xs ${
+                isPushSubscribed
+                  ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/25 ring-2 ring-indigo-500/30'
+              }`}
+            >
+              {isPushSubscribed ? (
+                <>
+                  <BellOff className="w-4 h-4" />
+                  <span>Tắt thông báo trên máy này</span>
+                </>
+              ) : (
+                <>
+                  <Bell className="w-4 h-4" />
+                  <span>{pushLoading ? 'Đang kết nối...' : 'Bật thông báo trên iPhone này'}</span>
+                </>
+              )}
+            </button>
+
+            {isPushSubscribed && (
+              <button
+                type="button"
+                disabled={pushLoading}
+                onClick={handleSendTest}
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-bold text-xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Thử chuông ngay</span>
+              </button>
+            )}
+          </div>
+
+          {pushMessage && (
+            <div className="text-xs font-semibold text-center text-indigo-600 dark:text-indigo-400 animate-fade-in">
+              {pushMessage}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* 2. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <div
