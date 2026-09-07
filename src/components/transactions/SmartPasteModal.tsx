@@ -89,7 +89,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         toWalletId: it.type === TransactionType.TRANSFER ? it.toWalletId : undefined,
         categoryId: it.type !== TransactionType.TRANSFER ? it.categoryId : undefined,
         member: it.member || defaultMember,
-        date: it.date || new Date().toISOString(),
+        date: (it.date || new Date().toLocaleDateString('en-CA')).slice(0, 10),
         note: it.note.trim() || undefined,
         source: 'PARSER_MULTI',
         rawMessage: it.rawText,

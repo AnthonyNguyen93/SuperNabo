@@ -86,9 +86,16 @@ export function mergeTransactions(
 ): Transaction[] {
   const txMap = new Map<string, Transaction>();
 
+  const normalizeTx = (t: Transaction): Transaction => {
+    if (!t.date) return t;
+    const datePart = (t.date.includes('T') ? t.date.split('T')[0] : t.date.split(' ')[0]).slice(0, 10);
+    return datePart !== t.date ? { ...t, date: datePart } : t;
+  };
+
   // 1. Nạp danh sách local
-  for (const tx of localTxs) {
-    if (!tx || !tx.id) continue;
+  for (const rawTx of localTxs) {
+    if (!rawTx || !rawTx.id) continue;
+    const tx = normalizeTx(rawTx);
     const deletedAt = deletedTxIds[tx.id];
     if (deletedAt && new Date(deletedAt).getTime() >= new Date(tx.updatedAt || tx.createdAt || 0).getTime()) {
       continue; // Đã bị xoá
@@ -97,8 +104,9 @@ export function mergeTransactions(
   }
 
   // 2. Hợp nhất với danh sách remote
-  for (const tx of remoteTxs) {
-    if (!tx || !tx.id) continue;
+  for (const rawTx of remoteTxs) {
+    if (!rawTx || !rawTx.id) continue;
+    const tx = normalizeTx(rawTx);
     const deletedAt = deletedTxIds[tx.id];
     if (deletedAt && new Date(deletedAt).getTime() >= new Date(tx.updatedAt || tx.createdAt || 0).getTime()) {
       continue; // Đã bị xoá

@@ -325,8 +325,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       }
     }
 
-    // Đảm bảo ngày lưu dạng YYYY-MM-DDT12:00:00.000Z để chống hoàn toàn lệch ngày do múi giờ
-    const safeDate = `${date}T12:00:00.000Z`;
+    // Lưu ngày thuần túy dạng YYYY-MM-DD (chỉ để lại ngày tháng năm, bỏ hoàn toàn giờ phút)
+    const cleanDate = date
+      ? (date.includes('T') ? date.slice(0, 10) : date.split(' ')[0])
+      : getTodayLocalDate();
 
     if (editingTransaction) {
       // Cập nhật giao dịch cũ
@@ -337,7 +339,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         toWalletId: type === TransactionType.TRANSFER ? toWalletId : undefined,
         categoryId: type !== TransactionType.TRANSFER ? categoryId : undefined,
         member: finalMember,
-        date: safeDate,
+        date: cleanDate,
         note: note.trim() || undefined,
       });
     } else {
@@ -349,7 +351,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         toWalletId: type === TransactionType.TRANSFER ? toWalletId : undefined,
         categoryId: type !== TransactionType.TRANSFER ? categoryId : undefined,
         member: finalMember,
-        date: safeDate,
+        date: cleanDate,
         note: note.trim() || undefined,
         source: 'MANUAL',
       });
@@ -822,7 +824,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Ngày giao dịch
+                Ngày giao dịch (ngày/tháng/năm)
               </label>
               <input
                 type="date"

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, TransactionType, Category, Transaction } from '@/types';
-import { formatCompactVND, formatVND, getMemberLabel } from '@/lib/utils/formatters';
+import { formatCompactVND, formatVND, getMemberLabel, formatDisplayDate } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import {
   ResponsiveContainer,
@@ -611,7 +611,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 truncate mt-0.5 font-normal">
-                          {tx.note || tx.date} • {tx.date.substring(0, 10)}
+                          {tx.note || 'Không có ghi chú'} • {formatDisplayDate(tx.date)}
                         </p>
                       </div>
                     </div>

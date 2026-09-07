@@ -66,7 +66,7 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
       toWalletId: targetCashId,
       member: selectedMember as any,
       note: note.trim() || 'Rút tiền mặt từ ATM',
-      date: new Date().toISOString(),
+      date: new Date().toLocaleDateString('en-CA'),
       source: 'MANUAL',
       isAutoCategorized: true,
     });

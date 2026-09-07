@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND, getMemberLabel, calculateCreditCardCycle } from '@/lib/utils/formatters';
+import { formatVND, getMemberLabel, calculateCreditCardCycle, formatDisplayDate } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import {
   X,
@@ -305,10 +305,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               const isIncome = tx.type === TransactionType.INCOME;
               const isTransfer = tx.type === TransactionType.TRANSFER;
 
-              let formattedDate = tx.date;
-              try {
-                formattedDate = format(parseISO(tx.date), 'dd/MM/yyyy', { locale: vi });
-              } catch (e) {}
+              const formattedDate = formatDisplayDate(tx.date);
 
               return (
                 <div key={tx.id} className="py-3 flex items-center justify-between group">
@@ -336,7 +333,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 truncate mt-0.5 font-medium">
-                        {tx.note || formattedDate} • {formattedDate}
+                        {tx.note || 'Không có ghi chú'} • {formattedDate}
                       </p>
                     </div>
                   </div>

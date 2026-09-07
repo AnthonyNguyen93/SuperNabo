@@ -164,8 +164,8 @@ async function triggerPushNotificationsInBackground({
   for (const tx of incomingTransactions) {
     const prevTx = prevTxMap.get(tx.id);
     if (!prevTx) {
-      // Chỉ thông báo nếu giao dịch mới phát sinh trong vòng 48h (tránh thông báo lịch sử cũ)
-      const txTime = new Date(tx.date || tx.createdAt).getTime();
+      // Chỉ thông báo nếu giao dịch mới tạo trong vòng 48h (tránh thông báo lịch sử cũ)
+      const txTime = new Date(tx.createdAt || tx.date).getTime();
       const now = Date.now();
       if (!isNaN(txTime) && now - txTime < 48 * 60 * 60 * 1000) {
         newTxs.push(tx);
