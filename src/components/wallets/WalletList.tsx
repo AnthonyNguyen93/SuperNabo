@@ -5,6 +5,8 @@ import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, Wallet, WalletType } from '@/types';
 import { calculateCreditCardCycle, formatCompactVND, formatVND, getMemberLabel } from '@/lib/utils/formatters';
 import { sortWallets } from '@/lib/sync/merger';
+import { BANK_OPTIONS, BankId, getBankBranding, getWalletBranding } from '@/lib/constants/bankBranding';
+import { BankLogo } from './BankLogo';
 import {
   CreditCard,
   Landmark,
@@ -43,6 +45,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [statementDay, setStatementDay] = useState('10');
   const [dueDay, setDueDay] = useState('25');
   const [color, setColor] = useState('#2563eb');
+  const [bankId, setBankId] = useState<BankId>('OTHER');
   const [accountNumber, setAccountNumber] = useState('');
   const [cardHolder, setCardHolder] = useState('');
 
@@ -54,6 +57,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [editStatementDay, setEditStatementDay] = useState('');
   const [editDueDay, setEditDueDay] = useState('');
   const [editColor, setEditColor] = useState('#2563eb');
+  const [editBankId, setEditBankId] = useState<BankId>('OTHER');
   const [editAccountNumber, setEditAccountNumber] = useState('');
   const [editCardHolder, setEditCardHolder] = useState('');
 
@@ -86,6 +90,10 @@ export const WalletList: React.FC<WalletListProps> = ({
       balance: finalBal,
       currency: 'VND',
       color,
+      bankId:
+        type === WalletType.CHECKING || type === WalletType.CREDIT
+          ? bankId
+          : undefined,
       icon:
         type === WalletType.CREDIT
           ? 'CreditCard'
@@ -129,6 +137,7 @@ export const WalletList: React.FC<WalletListProps> = ({
     setEditStatementDay(wallet.statementDay ? wallet.statementDay.toString() : '10');
     setEditDueDay(wallet.dueDay ? wallet.dueDay.toString() : '25');
     setEditColor(wallet.color || '#2563eb');
+    setEditBankId(getWalletBranding(wallet)?.id || 'OTHER');
     setEditAccountNumber(wallet.accountNumber || '');
     setEditCardHolder(wallet.cardHolder || '');
     setIsEditModalOpen(true);
@@ -156,6 +165,10 @@ export const WalletList: React.FC<WalletListProps> = ({
       statementDay: stmtDayNum,
       dueDay: dueDayNum,
       color: editColor,
+      bankId:
+        editingWallet.type === WalletType.CHECKING || editingWallet.type === WalletType.CREDIT
+          ? editBankId
+          : undefined,
       accountNumber:
         editingWallet.type === WalletType.CASH || editingWallet.type === WalletType.SAVINGS
           ? undefined
@@ -222,6 +235,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                 setInitialBalance('');
                 setAccountNumber('');
                 setCardHolder('');
+                setBankId('OTHER');
                 setIsAddModalOpen(true);
               }}
               className="min-h-[42px] flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs"
@@ -301,6 +315,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           const isSavings = wallet.type === WalletType.SAVINGS;
           const cycle = isCredit ? calculateCreditCardCycle(wallet) : null;
           const memberInfo = getMemberLabel(wallet.owner, members);
+          const bankBrand = getWalletBranding(wallet);
 
           // Luminous Glassmorphic Palettes for each card type
           let glassBg = 'linear-gradient(135deg, rgba(5, 150, 105, 0.82) 0%, rgba(13, 148, 136, 0.68) 50%, rgba(15, 118, 110, 0.82) 100%)';
@@ -319,6 +334,12 @@ export const WalletList: React.FC<WalletListProps> = ({
             glassBg = 'linear-gradient(135deg, rgba(2, 132, 199, 0.84) 0%, rgba(14, 165, 233, 0.68) 50%, rgba(7, 89, 133, 0.84) 100%)';
             borderGlass = 'rgba(186, 230, 253, 0.35)';
             shadowGlass = '0 20px 40px -10px rgba(2, 132, 199, 0.35)';
+          }
+
+          if (bankBrand && bankBrand.id !== 'OTHER') {
+            glassBg = bankBrand.background;
+            borderGlass = bankBrand.border;
+            shadowGlass = bankBrand.shadow;
           }
 
           return (
@@ -396,14 +417,17 @@ export const WalletList: React.FC<WalletListProps> = ({
                   </div>
                 </div>
 
-                {/* EMV Chip Simulation (Flat Gold Chip for Credit Card) */}
-                {isCredit ? (
-                  <div className="my-3 w-10 h-7 rounded-md bg-amber-300 border border-amber-500/60 flex items-center justify-center shadow-xs">
-                    <div className="w-6 h-4 border border-amber-700/40 rounded-xs" />
-                  </div>
-                ) : (
-                  <div className="my-2" />
-                )}
+                {/* Dấu nhận diện ngân hàng và chip thẻ */}
+                <div className="my-3 flex min-h-8 items-center justify-between gap-3">
+                  {isCredit ? (
+                    <div className="w-10 h-7 rounded-md bg-amber-300 border border-amber-500/60 flex items-center justify-center shadow-xs">
+                      <div className="w-6 h-4 border border-amber-700/40 rounded-xs" />
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+                  {bankBrand && bankBrand.id !== 'OTHER' && <BankLogo brand={bankBrand} />}
+                </div>
 
                 {/* Card Name, Cardholder & Account Number */}
                 <div className="space-y-1">
@@ -547,6 +571,30 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               </div>
 
+              {(type === WalletType.CHECKING || type === WalletType.CREDIT) && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Ngân hàng *
+                  </label>
+                  <select
+                    value={bankId}
+                    onChange={(e) => setBankId(e.target.value as BankId)}
+                    className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-white/10 dark:border-white/10 font-bold"
+                  >
+                    {BANK_OPTIONS.map((bank) => (
+                      <option key={bank.id} value={bank.id}>
+                        {bank.name}
+                      </option>
+                    ))}
+                  </select>
+                  {bankId !== 'OTHER' && (
+                    <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      Thẻ sẽ tự dùng màu và dấu nhận diện của {getBankBranding(bankId).name}.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Tên ví */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -684,8 +732,8 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               )}
 
-              {/* Màu sắc thẻ */}
-              <div>
+              {/* Màu sắc chỉ áp dụng cho ví không thuộc ngân hàng */}
+              {(type === WalletType.CASH || type === WalletType.SAVINGS) && <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
                   Màu sắc thẻ (Đơn sắc)
                 </label>
@@ -704,7 +752,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     )
                   )}
                 </div>
-              </div>
+              </div>}
 
               {/* Submit Buttons */}
               <div className="flex space-x-3 pt-3">
@@ -773,6 +821,25 @@ export const WalletList: React.FC<WalletListProps> = ({
                   ))}
                 </select>
               </div>
+
+              {(editingWallet.type === WalletType.CHECKING || editingWallet.type === WalletType.CREDIT) && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Ngân hàng
+                  </label>
+                  <select
+                    value={editBankId}
+                    onChange={(e) => setEditBankId(e.target.value as BankId)}
+                    className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-white/10 dark:border-white/10 font-bold"
+                  >
+                    {BANK_OPTIONS.map((bank) => (
+                      <option key={bank.id} value={bank.id}>
+                        {bank.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {editingWallet.type !== WalletType.CASH && editingWallet.type !== WalletType.SAVINGS && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -885,8 +952,8 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               )}
 
-              {/* Màu sắc thẻ */}
-              <div>
+              {/* Màu sắc chỉ áp dụng cho ví không thuộc ngân hàng */}
+              {(editingWallet.type === WalletType.CASH || editingWallet.type === WalletType.SAVINGS) && <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
                   Màu sắc thẻ (Đơn sắc)
                 </label>
@@ -905,7 +972,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     )
                   )}
                 </div>
-              </div>
+              </div>}
 
               {/* Submit Buttons */}
               <div className="flex space-x-3 pt-3">
