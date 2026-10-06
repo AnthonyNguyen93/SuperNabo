@@ -37,6 +37,8 @@ export interface Wallet {
   currency: string;            // Default: 'VND'
   color: string;
   icon: string;
+  // Metadata hiển thị tuỳ chọn. Không tham gia vào tính số dư hoặc giao dịch.
+  bankId?: string;
   accountNumber?: string;      // Số tài khoản hoặc 4 số cuối thẻ
   cardHolder?: string;         // Họ tên chủ tài khoản / chủ thẻ (VD: NGUYỄN THÀNH NAM)
   
