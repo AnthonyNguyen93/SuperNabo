@@ -316,6 +316,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           const cycle = isCredit ? calculateCreditCardCycle(wallet) : null;
           const memberInfo = getMemberLabel(wallet.owner, members);
           const bankBrand = getWalletBranding(wallet);
+          const isLightBankCard = Boolean(bankBrand && bankBrand.id !== 'OTHER');
 
           // Luminous Glassmorphic Palettes for each card type
           let glassBg = 'linear-gradient(135deg, rgba(5, 150, 105, 0.82) 0%, rgba(13, 148, 136, 0.68) 50%, rgba(15, 118, 110, 0.82) 100%)';
@@ -337,9 +338,9 @@ export const WalletList: React.FC<WalletListProps> = ({
           }
 
           if (bankBrand && bankBrand.id !== 'OTHER') {
-            glassBg = bankBrand.background;
-            borderGlass = bankBrand.border;
-            shadowGlass = bankBrand.shadow;
+            glassBg = '#ffffff';
+            borderGlass = '#e2e8f0';
+            shadowGlass = '0 16px 30px -18px rgba(15, 23, 42, 0.3)';
           }
 
           return (
@@ -348,7 +349,7 @@ export const WalletList: React.FC<WalletListProps> = ({
               role="button"
               tabIndex={0}
               onClick={() => onSelectWalletForDetail && onSelectWalletForDetail(wallet)}
-              className="rounded-3xl p-5 sm:p-6 text-white transition-all duration-300 hover:-translate-y-1 cursor-pointer active:scale-[0.99] min-h-[200px] flex flex-col justify-between relative overflow-hidden backdrop-blur-2xl"
+              className={`rounded-3xl p-5 sm:p-6 ${isLightBankCard ? 'text-slate-900' : 'text-white'} transition-all duration-300 hover:-translate-y-1 cursor-pointer active:scale-[0.99] min-h-[200px] flex flex-col justify-between relative overflow-hidden backdrop-blur-2xl`}
               style={{
                 background: glassBg,
                 border: '1px solid ' + borderGlass,
@@ -359,10 +360,10 @@ export const WalletList: React.FC<WalletListProps> = ({
                 {/* Card Top: Owner, Badge & Actions */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/20">
+                    <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${isLightBankCard ? 'bg-slate-100 text-slate-600' : 'bg-white/20'}`}>
                       {memberInfo.name}
                     </span>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-black/25 uppercase tracking-wide flex items-center space-x-1">
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg uppercase tracking-wide flex items-center space-x-1 ${isLightBankCard ? 'bg-slate-100 text-slate-600' : 'bg-black/25'}`}>
                       {isChecking && (
                         <>
                           <Landmark className="w-3.5 h-3.5" />
@@ -397,7 +398,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                         e.stopPropagation();
                         handleOpenEditModal(wallet);
                       }}
-                      className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-lg bg-white/20 hover:bg-white/30 text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
+                      className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-lg transition-all flex items-center justify-center cursor-pointer active:scale-95 ${isLightBankCard ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-white/20 hover:bg-white/30 text-white'}`}
                       title="Chỉnh sửa ví"
                     >
                       <Edit2 className="w-4 h-4" />
@@ -434,7 +435,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                   <div className="flex items-center justify-between">
                     <h4 className="text-xl font-black tracking-tight">{wallet.name}</h4>
                     {wallet.cardHolder && (
-                      <span className="text-xs font-mono uppercase font-black px-2 py-0.5 rounded bg-white/20 tracking-wider">
+                      <span className={`text-xs font-mono uppercase font-black px-2 py-0.5 rounded tracking-wider ${isLightBankCard ? 'bg-slate-100 text-slate-600' : 'bg-white/20'}`}>
                         {wallet.cardHolder}
                       </span>
                     )}
@@ -466,7 +467,7 @@ export const WalletList: React.FC<WalletListProps> = ({
 
               {/* Balance & Actions Section */}
               <div>
-                <div className="mt-3 pt-3 border-t border-white/20 flex items-end justify-between">
+                <div className={`mt-3 pt-3 border-t flex items-end justify-between ${isLightBankCard ? 'border-slate-200' : 'border-white/20'}`}>
                   <div>
                     <span className="text-xs opacity-85 uppercase font-bold block">
                       {isCredit
@@ -499,15 +500,21 @@ export const WalletList: React.FC<WalletListProps> = ({
 
                 {/* Credit Card Statement Info Footer */}
                 {isCredit && cycle && (
-                  <div className="mt-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between bg-black/35 p-2.5 rounded-xl font-medium gap-1">
+                  <div
+                    className={`mt-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-xl font-medium gap-1 ${
+                      isLightBankCard
+                        ? 'border border-slate-300 bg-transparent text-slate-700'
+                        : 'bg-black/35'
+                    }`}
+                  >
                     <span>
                       Hạn mức: <strong>{formatCompactVND(wallet.creditLimit || 0)}</strong> (Còn:{' '}
-                      <strong className="text-emerald-300">
+                      <strong className={isLightBankCard ? 'text-emerald-600' : 'text-emerald-300'}>
                         {formatCompactVND(cycle.availableLimit)}
                       </strong>
                       )
                     </span>
-                    <span className="font-extrabold text-amber-300">
+                    <span className={`font-extrabold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
                       Hạn trả: Ngày {cycle.dueDay} (còn {cycle.daysUntilDue} ngày)
                     </span>
                   </div>

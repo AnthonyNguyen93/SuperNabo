@@ -4,16 +4,22 @@ interface BankLogoProps {
   brand: BankBranding;
 }
 
+const officialWordmarks: Partial<Record<string, string>> = {
+  MB: 'https://embedded.vnisc.com.vn/Resources/images/logo_banking/MBBank.webp',
+  BIDV: 'https://s-vnba-cdn.aicms.vn/vnba-media/23/8/16/bidv-logo_64dc2f79a6d0c.jpg',
+  VPBANK: 'https://www.vpbank.com.vn/sites/default/files/logo.jpg',
+};
+
 export function BankLogo({ brand }: BankLogoProps) {
+  const logoUrl = officialWordmarks[brand.id];
+
   return (
-    <div className="flex items-center gap-2" aria-label={brand.name}>
-      <span
-        aria-hidden="true"
-        className={`flex h-8 w-8 items-center justify-center rounded-xl text-[10px] font-black tracking-tighter text-slate-800 shadow-sm ${brand.markClassName}`}
-      >
-        {brand.wordmark.slice(0, 2).toUpperCase()}
-      </span>
-      <span className="text-sm font-black tracking-tight text-white drop-shadow-sm">{brand.wordmark}</span>
+    <div className="flex h-10 w-28 items-center justify-end" title={brand.name}>
+      {logoUrl ? (
+        <img src={logoUrl} alt={`Logo ${brand.name}`} className="max-h-10 max-w-28 object-contain object-right" />
+      ) : (
+        <span className="text-xs font-black tracking-tight text-slate-600">{brand.wordmark}</span>
+      )}
     </div>
   );
 }
