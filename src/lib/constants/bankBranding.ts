@@ -16,6 +16,7 @@ export type BankId =
   | 'OCB'
   | 'SHB'
   | 'SEABANK'
+  | 'HSBC'
   | 'OTHER';
 
 export interface BankBranding {
@@ -27,7 +28,28 @@ export interface BankBranding {
   border: string;
   shadow: string;
   markClassName: string;
+  logoUrl?: string;
+  logoDisplay?: 'full' | 'mark';
 }
+
+const BANK_LOGOS: Partial<Record<BankId, { url: string; display?: 'full' | 'mark' }>> = {
+  MB: { url: 'https://embedded.vnisc.com.vn/Resources/images/logo_banking/MBBank.webp' },
+  BIDV: { url: 'https://s-vnba-cdn.aicms.vn/vnba-media/23/8/16/bidv-logo_64dc2f79a6d0c.jpg' },
+  VIETINBANK: { url: 'https://logo.clearbit.com/vietinbank.vn?size=128', display: 'mark' },
+  VIETCOMBANK: { url: 'https://logo.clearbit.com/vietcombank.com.vn?size=128', display: 'mark' },
+  VPBANK: { url: 'https://www.vpbank.com.vn/sites/default/files/logo.jpg' },
+  TECHCOMBANK: { url: 'https://logo.clearbit.com/techcombank.com?size=128', display: 'mark' },
+  ACB: { url: 'https://logo.clearbit.com/acb.com.vn?size=128', display: 'mark' },
+  TPBANK: { url: 'https://logo.clearbit.com/tpbank.com.vn?size=128', display: 'mark' },
+  SACOMBANK: { url: 'https://logo.clearbit.com/sacombank.com.vn?size=128', display: 'mark' },
+  VIB: { url: 'https://logo.clearbit.com/vib.com.vn?size=128', display: 'mark' },
+  HDBANK: { url: 'https://logo.clearbit.com/hdbank.com.vn?size=128', display: 'mark' },
+  MSB: { url: 'https://logo.clearbit.com/msb.com.vn?size=128', display: 'mark' },
+  OCB: { url: 'https://logo.clearbit.com/ocb.com.vn?size=128', display: 'mark' },
+  SHB: { url: 'https://logo.clearbit.com/shb.com.vn?size=128', display: 'mark' },
+  SEABANK: { url: 'https://logo.clearbit.com/seabank.com.vn?size=128', display: 'mark' },
+  HSBC: { url: 'https://www.hsbc.com/-/files/hsbc/header/hsbc-logo-200x25.svg' },
+};
 
 const brand = (
   id: BankId,
@@ -38,7 +60,18 @@ const brand = (
   border: string,
   shadow: string,
   markClassName: string
-): BankBranding => ({ id, name, wordmark, aliases, background, border, shadow, markClassName });
+): BankBranding => ({
+  id,
+  name,
+  wordmark,
+  aliases,
+  background,
+  border,
+  shadow,
+  markClassName,
+  logoUrl: BANK_LOGOS[id]?.url,
+  logoDisplay: BANK_LOGOS[id]?.display || 'full',
+});
 
 export const BANK_BRANDINGS: Record<BankId, BankBranding> = {
   MB: brand('MB', 'MB Bank', 'MB', ['mb bank', 'mbbank', 'ngan hang mb', 'ngân hàng mb', 'mb'], 'linear-gradient(135deg, #c8102e 0%, #ef233c 48%, #780018 100%)', 'rgba(255, 210, 216, .42)', '0 20px 40px -10px rgba(200, 16, 46, .42)', 'bg-white text-[#c8102e]'),
@@ -56,6 +89,7 @@ export const BANK_BRANDINGS: Record<BankId, BankBranding> = {
   OCB: brand('OCB', 'OCB', 'OCB', ['ocb', 'phuong dong', 'phương đông'], 'linear-gradient(135deg, #008f4f 0%, #1bb46a 50%, #00633a 100%)', 'rgba(167, 243, 208, .45)', '0 20px 40px -10px rgba(0, 143, 79, .4)', 'bg-white text-[#008f4f]'),
   SHB: brand('SHB', 'SHB', 'SHB', ['shb', 'sai gon ha noi', 'sài gòn hà nội'], 'linear-gradient(135deg, #ed6c00 0%, #f7a000 50%, #b34700 100%)', 'rgba(254, 215, 170, .47)', '0 20px 40px -10px rgba(237, 108, 0, .42)', 'bg-white text-[#b34700]'),
   SEABANK: brand('SEABANK', 'SeABank', 'SeABank', ['seabank', 'sea bank', 'dong nam a', 'đông nam á'], 'linear-gradient(135deg, #d2163f 0%, #ea3b61 50%, #8f0926 100%)', 'rgba(254, 205, 211, .46)', '0 20px 40px -10px rgba(210, 22, 63, .4)', 'bg-white text-[#b00d31]'),
+  HSBC: brand('HSBC', 'HSBC', 'HSBC', ['hsbc', 'hong kong and shanghai', 'ngan hang hsbc', 'ngân hàng hsbc'], 'linear-gradient(135deg, #db0011 0%, #ef233c 48%, #8b000c 100%)', 'rgba(254, 202, 202, .44)', '0 20px 40px -10px rgba(219, 0, 17, .38)', 'bg-white text-[#db0011]'),
   OTHER: brand('OTHER', 'Ngân hàng khác', 'BANK', [], 'linear-gradient(135deg, #334155 0%, #64748b 50%, #1e293b 100%)', 'rgba(226, 232, 240, .35)', '0 20px 40px -10px rgba(30, 41, 59, .35)', 'bg-white text-slate-700'),
 };
 
