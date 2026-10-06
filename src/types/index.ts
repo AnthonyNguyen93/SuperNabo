@@ -47,6 +47,12 @@ export interface Wallet {
   statementDay?: number;       // Ngày chốt sao kê (1 - 31)
   dueDay?: number;             // Ngày đến hạn trả nợ (1 - 31)
   gracePeriodDays?: number;    // Thời gian miễn lãi (45 hoặc 55 ngày)
+  creditDetails?: {
+    statement?: { period: string; dueDate: string; amount: number; paid: number };
+    cashbackTerms?: string;
+    sharedLimitNote?: string;
+    autopayNote?: string;
+  }; // Metadata nhập tay; không tham gia tính số dư hoặc tạo giao dịch.
   
   isArchived: boolean;
   createdAt: string;

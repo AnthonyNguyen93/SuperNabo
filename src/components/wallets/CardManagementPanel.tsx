@@ -1,0 +1,71 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Wallet } from '@/types';
+import { useFinanceStore } from '@/store/useFinanceStore';
+import { formatVND } from '@/lib/utils/formatters';
+import { remainingStatement } from '@/lib/utils/cardManagement';
+
+export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
+  const updateCreditDetails = useFinanceStore(s => s.updateCreditDetails);
+  const [tab, setTab] = useState<'overview' | 'statement' | 'cashback'>('overview');
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState('');
+  const details = wallet.creditDetails;
+  let remaining: number | undefined;
+  try { remaining = remainingStatement(details?.statement); } catch { /* Invalid imported metadata is never treated as zero. */ }
+  const missing = 'Chưa cập nhật';
+  const field = 'w-full p-2 rounded-lg border border-slate-300 bg-white text-slate-900 dark:bg-slate-800 dark:text-white';
+
+  function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    try {
+      if (tab === 'statement') {
+        const statement = {period: String(data.get('period')), dueDate: String(data.get('dueDate')), amount: Number(data.get('amount')), paid: Number(data.get('paid'))};
+        remainingStatement(statement);
+        if (!/^\d{4}-\d{2}$/.test(statement.period) || !/^\d{4}-\d{2}-\d{2}$/.test(statement.dueDate)) throw new Error('Cần nhập kỳ sao kê và hạn trả thực tế.');
+        updateCreditDetails(wallet.id, {...details, statement});
+      } else {
+        updateCreditDetails(wallet.id, {...details, cashbackTerms: String(data.get('terms')).trim(), sharedLimitNote: String(data.get('shared')).trim(), autopayNote: String(data.get('autopay')).trim()});
+      }
+      setEditing(false); setError('');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Dữ liệu không hợp lệ'); }
+  }
+
+  return <section className="p-4 border-b border-slate-200 dark:border-slate-700 space-y-3 text-sm">
+    <nav aria-label="Thông tin thẻ" className="flex flex-wrap gap-2">
+      {([['overview', 'Tổng quan'], ['statement', 'Sao kê & nhắc hạn'], ['cashback', 'Cashback & thể lệ']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => {setTab(id); setEditing(false); setError('');}} className={`px-3 py-2 rounded-lg border ${tab === id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'border-slate-300'}`}>{label}</button>)}
+    </nav>
+    {tab === 'overview' && <dl className="grid grid-cols-2 gap-3">
+      <dt>Dư nợ theo app</dt><dd className="font-bold">{formatVND(Math.max(0, -wallet.balance))}</dd>
+      <dt>Còn phải trả sao kê</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd>
+      <dt>Ngày chốt / hạn trả cấu hình</dt><dd>{wallet.statementDay ?? '—'} / {wallet.dueDay ?? '—'}</dd>
+      <dt>Hạn mức dùng chung</dt><dd>{details?.sharedLimitNote || missing}</dd>
+      <dt>Trích nợ tự động</dt><dd>{details?.autopayNote || missing}</dd>
+    </dl>}
+    {tab === 'statement' && !editing && <>
+      <dl className="grid grid-cols-2 gap-2"><dt>Kỳ sao kê</dt><dd>{details?.statement?.period || missing}</dd><dt>Dư nợ sao kê</dt><dd>{details?.statement ? formatVND(details.statement.amount) : missing}</dd><dt>Đã trả cho kỳ này</dt><dd>{details?.statement ? formatVND(details.statement.paid) : missing}</dd><dt>Còn phải thanh toán</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd><dt>Hạn trả thực tế</dt><dd>{details?.statement?.dueDate || missing}</dd></dl>
+      <p className="text-xs text-slate-500">Nhắc trước 5, 3, 1 ngày và đúng hạn: đang thiết kế, chưa gửi thông báo.</p>
+    </>}
+    {tab === 'cashback' && !editing && <p className="whitespace-pre-wrap">{details?.cashbackTerms || 'Chưa cập nhật thể lệ cashback. Không tự suy đoán theo tên ngân hàng.'}</p>}
+    {tab !== 'overview' && !editing && <button type="button" className="px-3 py-2 border rounded-lg" onClick={() => setEditing(true)}>Cập nhật thông tin</button>}
+    {editing && <form onSubmit={save} className="space-y-3">
+      {tab === 'statement' ? <>
+        <label className="block">Kỳ sao kê<input name="period" type="month" required defaultValue={details?.statement?.period} className={field}/></label>
+        <label className="block">Hạn trả thực tế<input name="dueDate" type="date" required defaultValue={details?.statement?.dueDate} className={field}/></label>
+        <label className="block">Dư nợ sao kê (đ)<input name="amount" type="number" min="0" step="1" required defaultValue={details?.statement?.amount} className={field}/></label>
+        <label className="block">Đã trả cho kỳ này (đ)<input name="paid" type="number" min="0" step="1" required defaultValue={details?.statement?.paid ?? 0} className={field}/></label>
+        <p className="text-xs text-slate-500">Chỉ lưu thông tin theo dõi. Không ghi giao dịch trả nợ, không thay đổi số dư. Nếu ghi trả nợ qua chức năng cũ, cập nhật số đã trả ở đây để đối chiếu.</p>
+      </> : <>
+        <label className="block">Cashback & thể lệ<textarea name="terms" rows={6} defaultValue={details?.cashbackTerms} className={field}/></label>
+        <label className="block">Hạn mức dùng chung<input name="shared" defaultValue={details?.sharedLimitNote} className={field}/></label>
+        <label className="block">Trích nợ tự động<input name="autopay" defaultValue={details?.autopayNote} className={field}/></label>
+        <p className="text-xs text-slate-500">Ghi rõ tiền mặt hay điểm/xu, tỷ lệ, trần thưởng, điều kiện chi tiêu và chu kỳ. Không dùng cashback dự kiến để thay đổi dư nợ.</p>
+      </>}
+      {error && <p role="alert" className="text-rose-600">{error}</p>}
+      <button className="px-3 py-2 bg-slate-900 text-white rounded-lg">Lưu thông tin</button>
+      <button type="button" className="px-3 py-2" onClick={() => setEditing(false)}>Hủy</button>
+    </form>}
+  </section>;
+}
