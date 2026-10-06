@@ -14,7 +14,8 @@
 - CARD_REMINDER_FAMILY_CODE: explicit configured family; never chosen by an unauthenticated request.
 - Existing remote Redis REST URL and token using the current cloudDb environment names.
 - VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT: must be the same legitimate pair used by existing device subscriptions. Do not rotate casually: changing pairs requires resubscribing devices.
-- The new endpoint does NOT use legacy hard-coded VAPID fallback credentials. Existing push configuration needs a separate security review.
+- Push routes and client no longer use committed VAPID fallback credentials. Missing configuration fails closed. Key rotation requires all receiving devices to explicitly disable/re-enable notification registration; automatic sync skips old-key subscriptions.
+- Generate new credentials locally with `node scripts/prepare-push-rotation.cjs <absolute-path>.env.local`. The file contains secrets: never commit or paste it into chat. User imports it into Vercel Production. This prepares the reminder kill switch as false; enable only after backup, deployment, device re-registration and delivery verification.
 
 ## Data safety and deduplication
 - Read only GET commands on family data and subscriptions; no saveFamilyData, recalc or local seeded-file fallback.
@@ -27,6 +28,7 @@
 ## Verification before merge
 - node scripts/test-card-management.cjs
 - node scripts/test-card-reminders.cjs
+- node scripts/test-push-key-rotation.cjs
 - npx tsc --noEmit
 - DATA_SANDBOX=true npm run build
 - Actual iPhone receive test from the installed app's existing Settings > test notification control.

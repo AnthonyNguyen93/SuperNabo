@@ -2,11 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   PushNotificationManager,
   VAPID_PUBLIC_KEY,
+  assertPushConfigured,
 } from '@/lib/server/pushManager';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  try {
+    assertPushConfigured();
+  } catch {
+    return NextResponse.json({ success: false, error: 'Push chưa được cấu hình trên máy chủ.' }, { status: 503 });
+  }
   return NextResponse.json({
     success: true,
     publicKey: VAPID_PUBLIC_KEY,
@@ -17,6 +23,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { action, subscription, familyCode, memberName, deviceName } = body;
+
+    if (action === 'subscribe' || action === 'test') assertPushConfigured();
 
     if (action === 'subscribe') {
       if (!subscription || !subscription.endpoint || !subscription.keys) {
@@ -81,3 +89,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
