@@ -326,8 +326,12 @@ export const useFinanceStore = create<FinanceState>()(
         addTransaction: (txData) => {
           const id = `tx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
           const now = new Date().toISOString();
+          const cleanDate = txData.date
+            ? (txData.date.includes('T') ? txData.date.split('T')[0] : txData.date.split(' ')[0]).slice(0, 10)
+            : new Date().toLocaleDateString('en-CA');
           const newTx: Transaction = {
             ...txData,
+            date: cleanDate,
             id,
             createdAt: now,
             updatedAt: now,
@@ -357,9 +361,14 @@ export const useFinanceStore = create<FinanceState>()(
             const oldTx = state.transactions.find((t) => t.id === id);
             if (!oldTx) return state;
 
+            const cleanDate = updates.date
+              ? (updates.date.includes('T') ? updates.date.split('T')[0] : updates.date.split(' ')[0]).slice(0, 10)
+              : (oldTx.date ? (oldTx.date.includes('T') ? oldTx.date.split('T')[0] : oldTx.date.split(' ')[0]).slice(0, 10) : undefined);
+
             const updatedTx: Transaction = {
               ...oldTx,
               ...updates,
+              ...(cleanDate ? { date: cleanDate } : {}),
               updatedAt: now,
             };
 

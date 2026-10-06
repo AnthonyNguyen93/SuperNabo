@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND } from '@/lib/utils/formatters';
-import { TrendingUp, TrendingDown, PiggyBank, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { formatVND, calculateCreditCardCycle } from '@/lib/utils/formatters';
+import { TrendingUp, TrendingDown, Wallet, ArrowRight, Sparkles, CreditCard, AlertTriangle } from 'lucide-react';
+import { WalletType } from '@/types';
 import { NavTab } from '../navigation/BottomNav';
 import { CashflowTrendChart } from './CashflowTrendChart';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
@@ -13,48 +14,69 @@ interface SummaryCardsProps {
 }
 
 export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => {
-  const { getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
+  const { wallets, getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
-  const handleGoToReports = () => {
+  // Số tiền khả dụng = CHỈ TÍNH tiền ở tài khoản ngân hàng (CHECKING) + tiền mặt (CASH)
+  // LOẠI TRỪ HOÀN TOÀN: Tiết kiệm (SAVINGS) và Thẻ tín dụng (CREDIT)
+  const availableWallets = wallets.filter(
+    (w) => !w.isArchived && (w.type === WalletType.CHECKING || w.type === WalletType.CASH)
+  );
+  const totalAvailableCash = availableWallets.reduce((sum, w) => sum + (w.balance || 0), 0);
+
+  // Tính tổng nợ thẻ tín dụng và chu kỳ hạn trả gần nhất
+  const creditCards = wallets.filter(
+    (w) => !w.isArchived && w.type === WalletType.CREDIT
+  );
+  const totalCreditDebt = creditCards.reduce(
+    (sum, w) => sum + Math.abs(w.balance < 0 ? w.balance : 0),
+    0
+  );
+
+  const creditCycles = creditCards
+    .map((c) => calculateCreditCardCycle(c))
+    .filter((cycle): cycle is NonNullable<typeof cycle> => cycle !== null && cycle.currentDebt > 0)
+    .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
+
+  const urgentCard = creditCycles[0];
+
+  const handleGoToWallets = () => {
     playTapSound('tick');
     if (onNavigateTab) {
-      onNavigateTab('reports');
+      onNavigateTab('wallets');
     }
   };
 
   return (
     <div className="space-y-3.5">
-      {/* 1. 3D Hero Card: Dòng Tiền & Tích Lũy Tiết Kiệm (Emerald & Wealth Gold Centerpiece) */}
+      {/* 1. 3D Hero Card: Số Tiền Khả Dụng (Ngân Hàng + Tiền Mặt 2 Vợ Chồng) */}
       <div
         role="button"
         tabIndex={0}
-        onClick={handleGoToReports}
+        onClick={handleGoToWallets}
         className="wealth-hero-card p-4 sm:p-5 text-white active:scale-[0.99] transition-all cursor-pointer"
       >
         <div className="flex items-center justify-between relative z-10">
           <div className="flex items-center space-x-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-400/20 border border-emerald-300/40 flex items-center justify-center shrink-0 shadow-xs backdrop-blur-sm">
-              <PiggyBank className="w-5 h-5 text-amber-300" />
+              <Wallet className="w-5 h-5 text-amber-300" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-emerald-100 block">
-                  Dòng Tiền & Tích Lũy T{selectedMonth}/{selectedYear}
+                  Số Tiền Khả Dụng
                 </span>
                 <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
               </div>
               <span className="text-[11px] text-emerald-200/90 font-medium">
-                {summary.totalIncome === 0 && (summary.creditExpense || 0) > 0
-                  ? 'Dòng tiền thẻ giữ nguyên (Nợ thẻ trả lương kỳ sau)'
-                  : 'Thu nhập trừ chi tiêu thực tế tích lũy'}
+                Tổng tiền mặt & ngân hàng 2 vợ chồng (không tính tiết kiệm & thẻ tín dụng)
               </span>
             </div>
           </div>
 
           <div className="flex items-center space-x-2">
             <div className="px-2.5 py-1 rounded-lg text-xs font-black bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 shadow-sm">
-              {summary.savingsRate >= 0 ? `+${summary.savingsRate.toFixed(1)}%` : `${summary.savingsRate.toFixed(1)}%`}
+              {availableWallets.length} ví khả dụng
             </div>
             <div className="w-7 h-7 rounded-lg bg-white/15 text-white hover:bg-white/25 flex items-center justify-center shrink-0 border border-white/25">
               <ArrowRight className="w-3.5 h-3.5" />
@@ -65,15 +87,32 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         <div className="mt-3.5 relative z-10">
           <div className="flex items-baseline justify-between flex-wrap gap-2">
             <span className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">
-              {formatVND(summary.netSavings)}
+              {formatVND(totalAvailableCash)}
             </span>
             <span className="text-xs font-bold text-amber-200 bg-black/25 px-2 py-0.5 rounded-full border border-amber-300/30">
-              {summary.netSavings >= 0 ? '✨ Dư dả tích lũy' : '⚠️ Chi vượt thu'}
+              ✨ Tiền sẵn sàng chi tiêu
             </span>
           </div>
+
+          {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}
+          {totalCreditDebt > 0 && (
+            <div className="mt-2.5 pt-2.5 border-t border-emerald-400/25 flex items-center justify-between flex-wrap gap-2 text-xs">
+              <div className="flex items-center gap-1.5 text-rose-300 font-bold">
+                <CreditCard className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>Nợ thẻ tín dụng: <strong className="text-rose-200 font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
+              </div>
+              {urgentCard && (
+                <div className="text-[11px] text-amber-200 font-medium bg-black/25 px-2.5 py-0.5 rounded-full border border-amber-300/25 flex items-center gap-1">
+                  <span>Hạn trả:</span>
+                  <strong className="text-amber-300 font-bold">{urgentCard.dueDateFormatted}</strong>
+                  <span className="text-rose-300 font-semibold">(còn {urgentCard.daysUntilDue} ngày)</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Mini Chart */}
+        {/* Mini Chart: Xu Hướng Dòng Tiền Tích Lũy */}
         <div className="mt-3 pt-3 border-t border-emerald-400/20 relative z-10">
           <CashflowTrendChart />
         </div>

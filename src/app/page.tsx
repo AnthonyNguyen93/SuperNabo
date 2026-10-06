@@ -14,6 +14,8 @@ import { SmartPasteModal } from '@/components/transactions/SmartPasteModal';
 import { WithdrawCashModal } from '@/components/transactions/WithdrawCashModal';
 import { Transaction, TransactionType, Wallet } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
+import { setupGlobalTapSounds, unlockAudioEngine } from '@/lib/utils/soundAndHaptics';
+import { registerPushServiceWorker, autoSyncSubscriptionIfNeeded } from '@/lib/utils/pushClient';
 
 export default function Home() {
   const [mounted, setMounted] = useState(false);
@@ -38,6 +40,10 @@ export default function Home() {
 
   useEffect(() => {
     setMounted(true);
+    setupGlobalTapSounds();
+    unlockAudioEngine();
+    registerPushServiceWorker();
+    autoSyncSubscriptionIfNeeded();
 
     // Đồng bộ theme sáng/tối chuẩn xác theo state
     const isDark = useFinanceStore.getState().isDarkMode;

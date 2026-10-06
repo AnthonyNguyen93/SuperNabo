@@ -76,7 +76,7 @@ export interface Transaction {
   note?: string;               // Ghi chú chi tiết
   
   // Mở rộng tự động hóa
-  source: 'MANUAL' | 'WEBHOOK' | 'PARSER_EMAIL' | 'PARSER_SMS';
+  source: 'MANUAL' | 'WEBHOOK' | 'PARSER_EMAIL' | 'PARSER_SMS' | 'PARSER_MULTI';
   rawMessage?: string;         // Lưu lại nội dung SMS / email gốc
   isAutoCategorized?: boolean; // Đánh dấu nếu được parser tự động gán
   

@@ -35,20 +35,60 @@ export function formatCompactVND(amount: number): string {
 }
 
 /**
- * Format ngày tháng trực quan cho người dùng Việt Nam
+ * Format số tiền cho ô Input với dấu chấm phân tách hàng nghìn (VD: 100.000.000)
  */
-export function formatDisplayDate(dateStr: string): string {
+export function formatNumberInputWithDots(val: string | number | undefined | null): string {
+  if (val === undefined || val === null || val === '') return '';
+  const cleanStr = val.toString().replace(/[^\d]/g, '');
+  if (!cleanStr) return '';
+  return new Intl.NumberFormat('vi-VN').format(Number(cleanStr));
+}
+
+/**
+ * Chuyển chuỗi có dấu chấm phân tách về số nguyên chuẩn
+ */
+export function parseNumberInput(val: string | undefined | null): number {
+  if (!val) return 0;
+  const cleanStr = val.toString().replace(/[^\d]/g, '');
+  return parseFloat(cleanStr) || 0;
+}
+
+/**
+ * Format ngày tháng chỉ để lại ngày tháng năm (dd/MM/yyyy), loại bỏ hoàn toàn giờ phút
+ */
+export function formatDisplayDate(dateStr: string | undefined | null): string {
+  if (!dateStr) return '';
   try {
-    const d = parseISO(dateStr);
-    if (isToday(d)) {
-      return `Hôm nay, ${format(d, 'HH:mm')}`;
+    const raw = String(dateStr).trim();
+    // Cắt bỏ phần giờ phút nếu có (ví dụ: 2026-09-07T14:30:00 hay 2026-09-07 14:30)
+    const datePart = raw.includes('T') ? raw.split('T')[0] : raw.split(' ')[0];
+
+    // Dạng YYYY-MM-DD
+    const isoMatch = datePart.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      const year = isoMatch[1];
+      const month = isoMatch[2].padStart(2, '0');
+      const day = isoMatch[3].padStart(2, '0');
+      return `${day}/${month}/${year}`;
     }
-    if (isYesterday(d)) {
-      return `Hôm qua, ${format(d, 'HH:mm')}`;
+
+    // Dạng DD/MM/YYYY
+    const slashMatch = datePart.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (slashMatch) {
+      const day = slashMatch[1].padStart(2, '0');
+      const month = slashMatch[2].padStart(2, '0');
+      const year = slashMatch[3];
+      return `${day}/${month}/${year}`;
     }
-    return format(d, 'dd/MM/yyyy HH:mm');
+
+    const d = parseISO(datePart);
+    if (!isNaN(d.getTime())) {
+      return format(d, 'dd/MM/yyyy');
+    }
+
+    return datePart;
   } catch (e) {
-    return dateStr;
+    return String(dateStr).slice(0, 10);
   }
 }
 

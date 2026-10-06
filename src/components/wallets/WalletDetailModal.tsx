@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND, getMemberLabel, calculateCreditCardCycle } from '@/lib/utils/formatters';
+import { formatVND, getMemberLabel, calculateCreditCardCycle, formatDisplayDate } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import {
   X,
@@ -55,20 +55,31 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   const cycle = isCredit ? calculateCreditCardCycle(activeWallet) : null;
 
   // Lọc các giao dịch liên quan đến ví này
-  const walletTransactions = transactions.filter((tx) => {
-    const isRelated = tx.walletId === activeWallet.id || tx.toWalletId === activeWallet.id;
-    if (!isRelated) return false;
+  const walletTransactions = transactions
+    .filter((tx) => {
+      const isRelated = tx.walletId === activeWallet.id || tx.toWalletId === activeWallet.id;
+      if (!isRelated) return false;
 
-    if (filterPeriod === 'MONTH') {
-      try {
-        const d = parseISO(tx.date);
-        return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
-      } catch (e) {
-        return true;
+      if (filterPeriod === 'MONTH') {
+        try {
+          const d = parseISO(tx.date);
+          return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
+        } catch (e) {
+          return true;
+        }
       }
-    }
-    return true;
-  });
+      return true;
+    })
+    .sort((a, b) => {
+      // 1. So sánh ngày giao dịch (chỉ lấy YYYY-MM-DD, bỏ hẳn giờ phút)
+      const dayA = a.date ? a.date.slice(0, 10) : '';
+      const dayB = b.date ? b.date.slice(0, 10) : '';
+      if (dayB !== dayA) return dayB.localeCompare(dayA);
+      // 2. Nếu cùng ngày: Tạo sau / gần nhất lên đầu
+      const createdA = new Date(a.createdAt || a.date).getTime();
+      const createdB = new Date(b.createdAt || b.date).getTime();
+      return createdB - createdA;
+    });
 
   // Tính tổng chi / tổng thu qua ví này trong kỳ được chọn
   let totalSpent = 0;
@@ -294,10 +305,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               const isIncome = tx.type === TransactionType.INCOME;
               const isTransfer = tx.type === TransactionType.TRANSFER;
 
-              let formattedDate = tx.date;
-              try {
-                formattedDate = format(parseISO(tx.date), 'dd/MM/yyyy HH:mm', { locale: vi });
-              } catch (e) {}
+              const formattedDate = formatDisplayDate(tx.date);
 
               return (
                 <div key={tx.id} className="py-3 flex items-center justify-between group">
@@ -325,7 +333,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 truncate mt-0.5 font-medium">
-                        {tx.note || formattedDate} • {formattedDate}
+                        {tx.note || 'Không có ghi chú'} • {formattedDate}
                       </p>
                     </div>
                   </div>

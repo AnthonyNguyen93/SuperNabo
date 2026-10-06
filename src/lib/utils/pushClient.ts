@@ -1,0 +1,252 @@
+// Frontend Web Push Notification Client for iOS & Modern Browsers
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export function isPushSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  );
+}
+
+export function isIosDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+export function isStandaloneMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as any).standalone === true
+  );
+}
+
+export async function getExistingSubscription(): Promise<PushSubscription | null> {
+  if (!isPushSupported()) return null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return null;
+    return await reg.pushManager.getSubscription();
+  } catch (err) {
+    console.warn('Get existing subscription error:', err);
+    return null;
+  }
+}
+
+export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js', {
+      scope: '/',
+    });
+    await navigator.serviceWorker.ready;
+    return reg;
+  } catch (err) {
+    console.error('Service worker registration failed:', err);
+    return null;
+  }
+}
+
+export async function subscribeUserToPush({
+  familyCode,
+  memberName,
+}: {
+  familyCode: string;
+  memberName: string;
+}): Promise<{ success: boolean; message: string }> {
+  if (!isPushSupported()) {
+    if (isIosDevice() && !isStandaloneMode()) {
+      return {
+        success: false,
+        message:
+          'Trên iPhone, bạn cần bấm nút Chia sẻ (biểu tượng mũi tên hướng lên) ở Safari và chọn "Thêm vào Màn hình chính" (Add to Home Screen) trước khi có thể bật thông báo!',
+      };
+    }
+    return {
+      success: false,
+      message: 'Trình duyệt này chưa hỗ trợ nhận thông báo Web Push.',
+    };
+  }
+
+  try {
+    // 1. Xin quyền hiển thị thông báo
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      return {
+        success: false,
+        message:
+          'Bạn đã từ chối cấp quyền thông báo. Hãy vào Cài đặt của iPhone > FamilyFin để cho phép thông báo.',
+      };
+    }
+
+    // 2. Đăng ký Service Worker
+    const registration = await registerPushServiceWorker();
+    if (!registration) {
+      return {
+        success: false,
+        message: 'Không thể khởi động Service Worker trên thiết bị.',
+      };
+    }
+
+    // 3. Lấy VAPID public key từ máy chủ
+    const keyRes = await fetch('/api/v1/push');
+    const keyData = await keyRes.json();
+    const vapidKey =
+      keyData.publicKey ||
+      'BKQr_xJOdNkYkdFBAlIhE5nuvNsXI-vssMdcZGY78PLhpOFqfAWt8w2CkJJmFDrKHPWSHSF3iki5QntdHclmBl8';
+
+    // 4. Đăng ký Push Subscription qua Apple Push Notification service (APNs) / Web Push
+    const applicationServerKey = urlBase64ToUint8Array(vapidKey);
+    let subscription = await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey as any,
+      });
+    }
+
+    // 5. Gửi thông tin subscription lên máy chủ
+    const deviceName = isIosDevice() ? 'iPhone' : 'Web Device';
+    const subRes = await fetch('/api/v1/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'subscribe',
+        subscription: subscription.toJSON(),
+        familyCode,
+        memberName,
+        deviceName,
+      }),
+    });
+
+    const subJson = await subRes.json();
+    if (subJson.success) {
+      return {
+        success: true,
+        message: 'Bật chuông & thông báo tức thì trên iPhone thành công!',
+      };
+    } else {
+      return {
+        success: false,
+        message: subJson.error || 'Lỗi khi lưu đăng ký trên máy chủ.',
+      };
+    }
+  } catch (error: any) {
+    console.error('Subscription error:', error);
+    return {
+      success: false,
+      message: error?.message || 'Có lỗi xảy ra khi bật thông báo.',
+    };
+  }
+}
+
+export async function unsubscribeUserFromPush(): Promise<{ success: boolean; message: string }> {
+  try {
+    const subscription = await getExistingSubscription();
+    if (subscription) {
+      await fetch('/api/v1/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'unsubscribe',
+          subscription: subscription.toJSON(),
+        }),
+      });
+      await subscription.unsubscribe();
+    }
+    return {
+      success: true,
+      message: 'Đã tắt nhận thông báo trên thiết bị này.',
+    };
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.message || 'Không thể hủy đăng ký thông báo.',
+    };
+  }
+}
+
+export async function sendTestNotification(): Promise<{ success: boolean; message: string }> {
+  try {
+    const subscription = await getExistingSubscription();
+    if (!subscription) {
+      return {
+        success: false,
+        message: 'Chưa có đăng ký thông báo trên máy này. Hãy bấm "Bật thông báo" trước!',
+      };
+    }
+
+    const res = await fetch('/api/v1/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'test',
+        subscription: subscription.toJSON(),
+      }),
+    });
+
+    const data = await res.json();
+    if (data.success) {
+      return {
+        success: true,
+        message: 'Đã gửi thông báo thử nghiệm! Hãy kiểm tra màn hình iPhone.',
+      };
+    } else {
+      return {
+        success: false,
+        message: data.error || 'Lỗi khi gửi thông báo thử nghiệm.',
+      };
+    }
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.message || 'Lỗi kết nối khi gửi thử nghiệm.',
+    };
+  }
+}
+
+/**
+ * Tự động đồng bộ lại subscription lên Cloud khi mở app nếu người dùng đã cấp quyền
+ */
+export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-FIN-8888') {
+  if (typeof window === 'undefined' || !isPushSupported()) return;
+  try {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const sub = await getExistingSubscription();
+    if (!sub) return;
+
+    const savedMember = localStorage.getItem('familyfin_device_member') || 'HUSBAND';
+    const memberName = savedMember === 'WIFE' ? 'NGUYỄN NHẬT HÀ' : 'NGUYỄN THÀNH NAM';
+
+    await fetch('/api/v1/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'subscribe',
+        subscription: sub.toJSON(),
+        familyCode,
+        memberName,
+        deviceName: isIosDevice() ? 'iPhone' : 'Web Device',
+      }),
+    });
+  } catch (e) {
+    // silent
+  }
+}
