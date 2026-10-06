@@ -316,7 +316,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           const cycle = isCredit ? calculateCreditCardCycle(wallet) : null;
           const memberInfo = getMemberLabel(wallet.owner, members);
           const bankBrand = getWalletBranding(wallet);
-          const isLightBankCard = Boolean(bankBrand && bankBrand.id !== 'OTHER');
+          const isLightBankCard = Boolean(bankBrand);
 
           // Luminous Glassmorphic Palettes for each card type
           let glassBg = 'linear-gradient(135deg, rgba(5, 150, 105, 0.82) 0%, rgba(13, 148, 136, 0.68) 50%, rgba(15, 118, 110, 0.82) 100%)';
@@ -337,7 +337,7 @@ export const WalletList: React.FC<WalletListProps> = ({
             shadowGlass = '0 20px 40px -10px rgba(2, 132, 199, 0.35)';
           }
 
-          if (bankBrand && bankBrand.id !== 'OTHER') {
+          if (isLightBankCard) {
             glassBg = '#ffffff';
             borderGlass = '#e2e8f0';
             shadowGlass = '0 16px 30px -18px rgba(15, 23, 42, 0.3)';
@@ -427,7 +427,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                   ) : (
                     <span />
                   )}
-                  {bankBrand && bankBrand.id !== 'OTHER' && <BankLogo brand={bankBrand} />}
+                  {bankBrand && <BankLogo brand={bankBrand} />}
                 </div>
 
                 {/* Card Name, Cardholder & Account Number */}
