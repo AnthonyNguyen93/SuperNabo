@@ -1,5 +1,6 @@
 # dependencies
 /node_modules
+/.npm-cache/
 /.pnp
 .pnp.js
 
@@ -37,3 +38,4 @@ next-env.d.ts
 .env*
 data/backup*
 data/push-subscriptions.json
+

@@ -35,7 +35,7 @@
 
 ## Current blockers (2026-10-06)
 - Reminder env configuration and actual iPhone delivery are not yet verified.
-- npm audit --omit=dev reports 1 critical and 2 high dependencies in the existing lockfile (Next.js 14.2.35 and transitive PostCSS/source-map-js). No dependencies upgraded by this reminder change. Needs focused remediation and regression testing before production release.
+- The initial runtime dependency audit findings are resolved in the dependency update candidate (Next.js 15.5.27). Production-only audit is now zero; full build-tool audit has deferred findings with a documented input-boundary assessment. See dependency-security-update.md.
 - Existing build skips lint and emits webpack cache snapshot warnings; no claim that lint passed.
 
 ## Rollback

@@ -47,6 +47,26 @@ assert.equal(store.getState().wallets[0].creditDetails.statement.paid, 25);
 assert.equal(JSON.stringify({transactions: store.getState().transactions, balances: store.getState().wallets.map(w => [w.id, w.balance, w.initialBalance])}), before);
 store.getState().updateCreditDetails('cash-test', {cashbackTerms: 'must not attach'});
 assert.equal(store.getState().wallets[1].creditDetails, undefined);
+// Legacy ledger regression: spending, payment transfer, edit, deletion and merge.
+store.setState({wallets: wallets.map(w => ({...w, balance: w.initialBalance})), transactions: [], deletedTxIds: {}});
+const expense = store.getState().addTransaction({type: 'EXPENSE', walletId: 'credit-test', amount: 200, date: '2026-10-07', source: 'MANUAL'});
+assert.equal(store.getState().wallets[0].balance, -100200);
+const payment = store.getState().addTransaction({type: 'TRANSFER', walletId: 'cash-test', toWalletId: 'credit-test', amount: 100, date: '2026-10-07', source: 'MANUAL'});
+assert.equal(store.getState().wallets[0].balance, -100100);
+assert.equal(store.getState().wallets[1].balance, 900);
+store.getState().updateTransaction(expense.id, {amount: 300});
+assert.equal(store.getState().wallets[0].balance, -100200);
+store.getState().deleteTransaction(payment.id);
+assert.equal(store.getState().wallets[0].balance, -100300);
+assert.equal(store.getState().wallets[1].balance, 1000);
+assert.ok(store.getState().deletedTxIds[payment.id]);
+const merger = loadSource(path.resolve('src/lib/sync/merger.ts'));
+const oldWallet = {...wallets[0], updatedAt: '2026-10-07T00:00:00Z'};
+const updatedWallet = {...oldWallet, creditDetails: {cashbackTerms: 'test terms'}, updatedAt: '2026-10-07T01:00:00Z'};
+assert.equal(merger.mergeWallets([updatedWallet], [oldWallet])[0].creditDetails.cashbackTerms, 'test terms');
+assert.equal(merger.mergeWallets([oldWallet], [updatedWallet])[0].creditDetails.cashbackTerms, 'test terms');
+assert.equal(merger.mergeTransactions(store.getState().transactions, [payment], store.getState().deletedTxIds).length, 1);
+console.log('Legacy spend/payment/edit/delete/merge regressions passed with isolated records');
 Promise.all([store.getState().fetchFromCloud(true), store.getState().pushToCloud()]).then(values => {
   assert.deepEqual(values, [false, false]);
   console.log('Actual store: balances and transactions unchanged; preview cloud disabled');
