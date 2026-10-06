@@ -1,23 +1,26 @@
+import { useState } from 'react';
 import { BankBranding } from '@/lib/constants/bankBranding';
 
 interface BankLogoProps {
   brand: BankBranding;
 }
 
-const officialWordmarks: Partial<Record<string, string>> = {
-  MB: 'https://embedded.vnisc.com.vn/Resources/images/logo_banking/MBBank.webp',
-  BIDV: 'https://s-vnba-cdn.aicms.vn/vnba-media/23/8/16/bidv-logo_64dc2f79a6d0c.jpg',
-  VPBANK: 'https://www.vpbank.com.vn/sites/default/files/logo.jpg',
-};
-
 export function BankLogo({ brand }: BankLogoProps) {
-  const logoUrl = officialWordmarks[brand.id];
+  const [imageFailed, setImageFailed] = useState(false);
+  const showImage = Boolean(brand.logoUrl) && !imageFailed;
+  const showWordmark = !showImage || brand.logoDisplay === 'mark';
 
   return (
-    <div className="flex h-10 w-28 items-center justify-end" title={brand.name}>
-      {logoUrl ? (
-        <img src={logoUrl} alt={`Logo ${brand.name}`} className="max-h-10 max-w-28 object-contain object-right" />
-      ) : (
+    <div className="flex h-10 max-w-32 items-center justify-end gap-1.5" title={brand.name}>
+      {showImage && (
+        <img
+          src={brand.logoUrl}
+          alt={brand.logoDisplay === 'mark' ? `Biểu tượng ${brand.name}` : `Logo ${brand.name}`}
+          className={brand.logoDisplay === 'mark' ? 'h-8 w-8 shrink-0 rounded object-contain' : 'max-h-10 max-w-28 object-contain object-right'}
+          onError={() => setImageFailed(true)}
+        />
+      )}
+      {showWordmark && (
         <span className="text-xs font-black tracking-tight text-slate-600">{brand.wordmark}</span>
       )}
     </div>
