@@ -5,6 +5,7 @@ import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND, getMemberLabel, calculateCreditCardCycle, formatDisplayDate } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
+import { CardManagementPanel } from './CardManagementPanel';
 import {
   X,
   CreditCard,
@@ -164,7 +165,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             <div>
               <span className="text-xs text-white/80 font-medium block">
                 {isCredit
-                  ? 'Dư nợ hiện tại cần trả:'
+                  ? 'Tổng dư nợ theo app:'
                   : activeWallet.type === WalletType.CASH
                   ? 'Tiền mặt hiện có:'
                   : activeWallet.type === WalletType.SAVINGS
@@ -202,6 +203,8 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             </div>
           )}
         </div>
+
+        {isCredit && <div className="overflow-y-auto shrink-0 max-h-[45vh]"><CardManagementPanel key={activeWallet.id} wallet={activeWallet} /></div>}
 
         {/* Quick Actions & Summary */}
         <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">

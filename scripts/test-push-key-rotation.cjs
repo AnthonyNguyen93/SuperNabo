@@ -1,0 +1,42 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+const vm = require('node:vm');
+function load(file, dependencies, globals) {
+  const exports = {};
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS, esModuleInterop: true}}).outputText;
+  vm.runInNewContext(code, {exports, require: name => dependencies[name] || require(name), console: {warn() {}, error() {}, log() {}}, Date, URL, Buffer, Uint8Array, ArrayBuffer, ...globals});
+  return exports;
+}
+(async () => {
+  let sends = 0;
+  const webPush = {setVapidDetails() {}, sendNotification: async () => {sends++;}};
+  const server = load('src/lib/server/pushManager.ts', {'web-push': webPush}, {process: {env: {}, cwd: () => '.'}});
+  assert.equal(server.VAPID_PUBLIC_KEY, '', 'missing configuration must never reuse a committed public key');
+  assert.equal(server.VAPID_PRIVATE_KEY, '', 'missing configuration must never reuse a committed private key');
+  await assert.rejects(server.PushNotificationManager.sendTestPush({endpoint: 'https://web.push.apple.com/test', keys: {p256dh: 'test', auth: 'test'}}));
+  assert.equal(sends, 0, 'fail closed before attempting delivery');
+  const route = load('src/app/api/v1/push/route.ts', {'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status || 200})}}, '@/lib/server/pushManager': server});
+  assert.equal((await route.GET()).status, 503);
+  let oldRemoved = 0, newCreated = 0, saved = 0;
+  let configured = true;
+  const currentKey = Buffer.from([4, 5, 6]).toString('base64url');
+  const old = {options: {applicationServerKey: Uint8Array.from([1, 2, 3]).buffer}, unsubscribe: async () => {oldRemoved++; return true;}};
+  const manager = {getSubscription: async () => old, subscribe: async () => {newCreated++; return {toJSON: () => ({endpoint: 'https://web.push.apple.com/new', keys: {p256dh: 'test', auth: 'test'}})};}};
+  const client = load('src/lib/utils/pushClient.ts', {}, {window: {PushManager: {}, Notification: {}, atob: input => Buffer.from(input, 'base64').toString('binary')}, navigator: {userAgent: 'test', serviceWorker: {register: async () => ({pushManager: manager}), ready: Promise.resolve(), getRegistration: async () => ({pushManager: manager})}}, Notification: {permission: 'granted', requestPermission: async () => 'granted'}, fetch: async (_, options) => {if (options) {saved++; return {ok: true, json: async () => ({success: true})};} return {ok: configured, json: async () => ({success: configured, publicKey: configured ? currentKey : undefined})};}});
+  assert.equal((await client.subscribeUserToPush({familyCode: 'TEST', memberName: 'test'})).success, true);
+  assert.equal(oldRemoved, 1, 'user registration must replace the old-key subscription');
+  assert.equal(newCreated, 1);
+  assert.equal(saved, 1, 'only the new subscription is saved');
+  await client.autoSyncSubscriptionIfNeeded('TEST');
+  assert.equal(saved, 1, 'background sync must not save old-key subscriptions');
+  assert.equal(oldRemoved, 1, 'background sync must not unsubscribe without user action');
+  configured = false;
+  assert.equal((await client.subscribeUserToPush({familyCode: 'TEST', memberName: 'test'})).success, false);
+  assert.equal(oldRemoved, 1, 'configuration failure preserves the existing subscription');
+  configured = true;
+  manager.getSubscription = async () => ({options: {applicationServerKey: Uint8Array.from([4, 5, 6]).buffer}, toJSON: () => ({endpoint: 'https://web.push.apple.com/current', keys: {p256dh: 'test', auth: 'test'}})});
+  assert.equal((await client.subscribeUserToPush({familyCode: 'TEST', memberName: 'test'})).success, true);
+  assert.equal(newCreated, 1, 'same-key subscriptions must be reused');
+  console.log('Push configuration fails closed and explicit re-registration rotates keys');
+})().catch(error => {console.error(error); process.exitCode = 1;});

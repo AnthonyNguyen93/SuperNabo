@@ -12,6 +12,13 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+function subscriptionUsesKey(subscription: PushSubscription, key: Uint8Array): boolean {
+  const current = subscription.options?.applicationServerKey;
+  if (!current) return false;
+  const bytes = new Uint8Array(current);
+  return bytes.length === key.length && bytes.every((value, index) => value === key[index]);
+}
+
 export function isPushSupported(): boolean {
   if (typeof window === 'undefined') return false;
   return (
@@ -107,13 +114,20 @@ export async function subscribeUserToPush({
     // 3. Lấy VAPID public key từ máy chủ
     const keyRes = await fetch('/api/v1/push');
     const keyData = await keyRes.json();
-    const vapidKey =
-      keyData.publicKey ||
-      'BKQr_xJOdNkYkdFBAlIhE5nuvNsXI-vssMdcZGY78PLhpOFqfAWt8w2CkJJmFDrKHPWSHSF3iki5QntdHclmBl8';
-
+    if (!keyRes.ok || !keyData.success || !keyData.publicKey) {
+      return { success: false, message: 'Push chưa được cấu hình trên máy chủ. Thử lại sau.' };
+    }
+    const vapidKey = keyData.publicKey;
     // 4. Đăng ký Push Subscription qua Apple Push Notification service (APNs) / Web Push
     const applicationServerKey = urlBase64ToUint8Array(vapidKey);
     let subscription = await registration.pushManager.getSubscription();
+
+    if (subscription && !subscriptionUsesKey(subscription, applicationServerKey)) {
+      if (!await subscription.unsubscribe()) {
+        return { success: false, message: 'Không thể đổi đăng ký thông báo cũ. Hãy thử lại.' };
+      }
+      subscription = null;
+    }
 
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
@@ -232,6 +246,12 @@ export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-
     const sub = await getExistingSubscription();
     if (!sub) return;
 
+    // Only a user-triggered registration may replace a subscription after key rotation.
+    const keyRes = await fetch('/api/v1/push');
+    const keyData = await keyRes.json();
+    if (!keyRes.ok || !keyData.success || !keyData.publicKey ||
+        !subscriptionUsesKey(sub, urlBase64ToUint8Array(keyData.publicKey))) return;
+
     const savedMember = localStorage.getItem('familyfin_device_member') || 'HUSBAND';
     const memberName = savedMember === 'WIFE' ? 'NGUYỄN NHẬT HÀ' : 'NGUYỄN THÀNH NAM';
 
@@ -250,3 +270,4 @@ export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-
     // silent
   }
 }
+

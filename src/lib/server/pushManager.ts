@@ -2,20 +2,15 @@ import fs from 'fs';
 import path from 'path';
 import webPush from 'web-push';
 
-export const VAPID_PUBLIC_KEY =
-  process.env.VAPID_PUBLIC_KEY ||
-  'BKQr_xJOdNkYkdFBAlIhE5nuvNsXI-vssMdcZGY78PLhpOFqfAWt8w2CkJJmFDrKHPWSHSF3iki5QntdHclmBl8';
+export const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
+export const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
+export const VAPID_SUBJECT = process.env.VAPID_SUBJECT || '';
 
-export const VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY || 'hTbpqLCjUvImpwmwEnpNh7kaUi63GQVop0ticZaE_44';
-
-export const VAPID_SUBJECT =
-  process.env.VAPID_SUBJECT || 'mailto:anthonynguyen93@users.noreply.github.com';
-
-try {
+export function assertPushConfigured() {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) {
+    throw new Error('Push chưa được cấu hình trên máy chủ.');
+  }
   webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-} catch (err) {
-  console.warn('VAPID setup warning:', err);
 }
 
 const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
@@ -237,6 +232,7 @@ export class PushNotificationManager {
     excludeEndpoint?: string;
     data?: any;
   }) {
+    assertPushConfigured();
     const targets = await this.getSubscriptions(familyCode);
     if (targets.length === 0) {
       console.log(`[PushManager] No subscribers found for family ${familyCode}`);
@@ -284,7 +280,7 @@ export class PushNotificationManager {
         if (err.statusCode === 410 || err.statusCode === 404) {
           expiredEndpoints.push(target.endpoint);
         } else {
-          console.warn(`Web push error for ${target.memberName}:`, err?.message || err, err?.body);
+          console.warn('Web push delivery failed', { status: err?.statusCode || 500 });
         }
       }
     });
@@ -307,6 +303,7 @@ export class PushNotificationManager {
     endpoint: string;
     keys: { p256dh: string; auth: string };
   }) {
+    assertPushConfigured();
     const payload = JSON.stringify({
       title: '🔔 FamilyFin - Thử Nghiệm Chuông Báo',
       body: 'iPhone của bạn đã sẵn sàng nhận thông báo tức thì từ vợ/chồng!',
@@ -327,3 +324,4 @@ export class PushNotificationManager {
     });
   }
 }
+

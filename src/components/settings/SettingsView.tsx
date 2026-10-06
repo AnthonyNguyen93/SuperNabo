@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
+import { ProductPrices } from './ProductPrices';
 import { MemberProfile } from '@/types';
 import {
   isPushSupported,
@@ -271,6 +272,7 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <ProductPrices />
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
         <div className="flex items-center justify-between">

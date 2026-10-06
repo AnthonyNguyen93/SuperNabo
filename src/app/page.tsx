@@ -154,6 +154,7 @@ export default function Home() {
 
       {/* Main Content Area (Responsive max-w-4xl centered) */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 pb-safe-nav">
+        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu riêng. Cloud/API đã tắt. Không ghi vào dữ liệu thật.</p>}
         {activeTab === 'dashboard' && (
           <div className="space-y-6 animate-fade-in">
             {/* Thẻ chỉ số tổng quan (Bấm vào nhảy sang tab Báo cáo) */}

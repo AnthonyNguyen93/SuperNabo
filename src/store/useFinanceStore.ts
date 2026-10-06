@@ -7,9 +7,10 @@ import { mergeFullState, recalculateWalletBalances, sortWallets } from '@/lib/sy
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
+const dataSandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
   try {
-    localSyncChannel = new BroadcastChannel('familyfin_sync_channel');
+    localSyncChannel = new BroadcastChannel(dataSandbox ? 'familyfin_preview_channel' : 'familyfin_sync_channel');
   } catch (e) {}
 }
 
@@ -59,6 +60,7 @@ interface FinanceState {
   // Actions - Ví
   addWallet: (wallet: Omit<Wallet, 'id' | 'createdAt' | 'updatedAt'>) => Wallet;
   updateWallet: (id: string, updates: Partial<Wallet>) => void;
+  updateCreditDetails: (id: string, details: NonNullable<Wallet['creditDetails']>) => void;
   deleteWallet: (id: string) => void;
 
   // Actions - Danh mục
@@ -199,6 +201,7 @@ export const useFinanceStore = create<FinanceState>()(
 
         // Kéo dữ liệu từ Cloud về (Auto-Pull với Smart Conflict-Free Merge)
         fetchFromCloud: async (force: boolean = false) => {
+          if (dataSandbox) return false;
           const state = get();
           try {
             const res = await fetch(
@@ -267,6 +270,7 @@ export const useFinanceStore = create<FinanceState>()(
 
         // Đẩy dữ liệu lên Cloud (Auto-Push với Smart Merge & Queue Lock)
         pushToCloud: async () => {
+          if (dataSandbox) return false;
           if (isPushingLock) {
             pendingPush = true;
             return true;
@@ -420,6 +424,12 @@ export const useFinanceStore = create<FinanceState>()(
           broadcastChange();
           get().pushToCloud();
           return newWallet;
+        },
+
+        updateCreditDetails: (id, details) => {
+          set(state => ({wallets: state.wallets.map(w => w.id === id && w.type === WalletType.CREDIT ? {...w, creditDetails: details, updatedAt: new Date().toISOString()} : w)}));
+          broadcastChange();
+          get().pushToCloud();
         },
 
         updateWallet: (id, updates) => {
@@ -925,7 +935,7 @@ export const useFinanceStore = create<FinanceState>()(
       };
     },
     {
-      name: 'familyfin-storage-v7',
+      name: dataSandbox ? 'familyfin-card-preview-v1' : 'familyfin-storage-v7',
       storage: createJSONStorage(() => localStorage),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
