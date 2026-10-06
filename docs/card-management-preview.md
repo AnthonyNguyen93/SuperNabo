@@ -13,7 +13,7 @@
 - Metadata edits have a dedicated store action; they do not recalculate balances or create payment transactions.
 - Terms are manual text, not a cashback calculator. Record currency (cash/points/coins), category, cap, period and eligibility explicitly.
 - Product quotes are in Settings and stored only on the current device, outside finance storage. Cross-device quote sync remains future work.
-- Reminder schedule text is a proposal only: no payment reminders are sent by this change.
+- Reminder planner and authenticated cron endpoint are implemented behind per-card opt-in and a server kill switch. Delivery/configuration is not yet release-verified; see card-reminders.md. Preview never sends notifications.
 - New personal cards from screenshots are NOT automatically inserted and are NOT embedded in repository source.
 
 ## Verification

@@ -48,6 +48,7 @@ export interface Wallet {
   dueDay?: number;             // Ngày đến hạn trả nợ (1 - 31)
   gracePeriodDays?: number;    // Thời gian miễn lãi (45 hoặc 55 ngày)
   creditDetails?: {
+    remindersEnabled?: boolean;
     statement?: { period: string; dueDate: string; amount: number; paid: number };
     cashbackTerms?: string;
     sharedLimitNote?: string;
@@ -145,3 +146,4 @@ export interface CreditCardStatementInfo {
   dueDateFormatted: string;    // Ngày đến hạn hiển thị
   statementDateFormatted: string;
 }
+
