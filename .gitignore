@@ -38,4 +38,4 @@ next-env.d.ts
 .env*
 data/backup*
 data/push-subscriptions.json
-
+/public/preview-card-intake.json

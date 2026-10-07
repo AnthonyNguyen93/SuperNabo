@@ -6,6 +6,7 @@ import { BottomNav, NavTab } from '@/components/navigation/BottomNav';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
 import { WalletList } from '@/components/wallets/WalletList';
+import { CardDraftPreview } from '@/components/wallets/CardDraftPreview';
 import { WalletDetailModal } from '@/components/wallets/WalletDetailModal';
 import { MonthlyReportView } from '@/components/reports/MonthlyReportView';
 import { SettingsView } from '@/components/settings/SettingsView';
@@ -172,6 +173,7 @@ export default function Home() {
 
         {activeTab === 'wallets' && (
           <div className="animate-fade-in">
+            <CardDraftPreview />
             <WalletList
               onOpenTransferModal={(sourceId, targetId) =>
                 handleOpenAddModal(TransactionType.TRANSFER, sourceId, targetId)

@@ -138,7 +138,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2 flex-wrap">
-                <h3 className="text-lg font-extrabold tracking-tight">{activeWallet.name}</h3>
+                <h3 className="text-lg font-semibold tracking-tight">{activeWallet.name}</h3>
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-white/20 text-white backdrop-blur-sm">
                   {getMemberLabel(activeWallet.owner, members).name}
                 </span>
@@ -172,7 +172,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                   ? 'Tổng tiền tích lũy:'
                   : 'Số dư khả dụng:'}
               </span>
-              <span className="text-2xl sm:text-3xl font-black tracking-tight mt-0.5 block">
+              <span className="text-2xl sm:text-3xl font-semibold tracking-tight mt-0.5 block">
                 {isCredit && cycle ? formatVND(cycle.currentDebt) : formatVND(activeWallet.balance)}
               </span>
             </div>
