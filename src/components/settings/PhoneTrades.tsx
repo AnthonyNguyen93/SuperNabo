@@ -1,12 +1,13 @@
 'use client';
-import React, {useState} from 'react';
+import React, {useEffect,useState} from 'react';
 import {PhoneTrade,summarizeTrades} from '@/lib/utils/phoneNotebook';
 import {formatVND} from '@/lib/utils/formatters';
 import {PhoneTradeForm} from './PhoneTradeForm';
 import {actionClass,fieldClass} from './NotebookFields';
 const statuses = {arriving:'Đang về',holding:'Đang giữ',sold:'Đã bán'};
-export function PhoneTrades({trades,cards,onSave,disabled}: {trades:PhoneTrade[];cards:string[];onSave:(p:PhoneTrade)=>boolean;disabled:boolean}) {
+export function PhoneTrades({trades,cards,onSave,disabled,onEditingChange}: {trades:PhoneTrade[];cards:string[];onSave:(p:PhoneTrade)=>boolean;disabled:boolean;onEditingChange?:(editing:boolean)=>void}) {
   const [editing,setEditing] = useState<PhoneTrade|'new'|null>(null);
+  useEffect(()=>{onEditingChange?.(!!editing);return()=>onEditingChange?.(false);},[editing,onEditingChange]);
   const [search,setSearch] = useState('');
   const [month,setMonth] = useState('');
   const [status,setStatus] = useState('');
@@ -38,3 +39,4 @@ export function PhoneTrades({trades,cards,onSave,disabled}: {trades:PhoneTrade[]
     </section>
   </div>;
 }
+

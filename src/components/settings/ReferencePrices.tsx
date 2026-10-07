@@ -1,10 +1,11 @@
 'use client';
-import React, {useState} from 'react';
+import React, {useEffect,useState} from 'react';
 import {PriceQuote, validQuote} from '@/lib/utils/phoneNotebook';
 import {formatVND} from '@/lib/utils/formatters';
 import {NotebookField, actionClass, fieldClass, formText, formMoney} from './NotebookFields';
-export function ReferencePrices({quotes,onAdd,disabled}: {quotes:PriceQuote[];onAdd:(q:PriceQuote)=>boolean;disabled:boolean}) {
+export function ReferencePrices({quotes,onAdd,disabled,onEditingChange}: {quotes:PriceQuote[];onAdd:(q:PriceQuote)=>boolean;disabled:boolean;onEditingChange?:(editing:boolean)=>void}) {
   const [adding,setAdding] = useState(false);
+  useEffect(()=>{onEditingChange?.(adding);return()=>onEditingChange?.(false);},[adding,onEditingChange]);
   const [search,setSearch] = useState('');
   const [error,setError] = useState('');
   function submit(e:React.FormEvent<HTMLFormElement>) {
@@ -37,3 +38,4 @@ export function ReferencePrices({quotes,onAdd,disabled}: {quotes:PriceQuote[];on
     <p className="text-xs text-slate-500">Giá tham khảo không phải giá bán thực tế và không được cộng vào dòng tiền.</p>
   </div>;
 }
+
