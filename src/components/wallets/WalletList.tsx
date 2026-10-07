@@ -20,12 +20,18 @@ import {
 } from 'lucide-react';
 
 interface WalletListProps {
+  additionalCards?: React.ReactNode;
+  additionalCreditCount?: number;
+  profileControls?: React.ReactNode;
   onOpenTransferModal: (sourceWalletId?: string, targetWalletId?: string) => void;
   onOpenWithdrawCashModal?: () => void;
   onSelectWalletForDetail?: (wallet: Wallet) => void;
 }
 
 export const WalletList: React.FC<WalletListProps> = ({
+  additionalCards,
+  additionalCreditCount = 0,
+  profileControls,
   onOpenTransferModal,
   onOpenWithdrawCashModal,
   onSelectWalletForDetail,
@@ -272,7 +278,7 @@ export const WalletList: React.FC<WalletListProps> = ({
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
           }`}
         >
-          Tất cả ({wallets.length})
+          Tất cả ({wallets.length + additionalCreditCount})
         </button>
         <button
           onClick={() => setFilterType('CHECKING')}
@@ -523,7 +529,9 @@ export const WalletList: React.FC<WalletListProps> = ({
             </div>
           );
         })}
+        {(filterType === 'ALL' || filterType === WalletType.CREDIT) && additionalCards}
       </div>
+      {profileControls}
 
       {/* 4. Modal Thêm Ví / Thẻ Mới (Flat White) */}
       {isAddModalOpen && (
@@ -991,3 +999,4 @@ export const WalletList: React.FC<WalletListProps> = ({
     </div>
   );
 };
+

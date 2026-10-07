@@ -173,14 +173,16 @@ export default function Home() {
 
         {activeTab === 'wallets' && (
           <div className="animate-fade-in">
-            <CardDraftPreview />
-            <WalletList
+            <CardDraftPreview>{(cards, count, controls) => <WalletList
+              additionalCards={cards}
+              additionalCreditCount={count}
+              profileControls={controls}
               onOpenTransferModal={(sourceId, targetId) =>
                 handleOpenAddModal(TransactionType.TRANSFER, sourceId, targetId)
               }
               onOpenWithdrawCashModal={() => setIsWithdrawModalOpen(true)}
               onSelectWalletForDetail={handleSelectWalletForDetail}
-            />
+            />}</CardDraftPreview>
           </div>
         )}
 
@@ -244,3 +246,4 @@ export default function Home() {
     </div>
   );
 }
+
