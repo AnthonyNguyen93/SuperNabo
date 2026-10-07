@@ -1,0 +1,11 @@
+# Private card intake preview
+
+`CardDraftPreview` is sandbox-only and initially reads local `public/preview-card-intake.json`. That fixture is gitignored: personal card identities and screenshots are not committed or automatically seeded in production. Metadata validation rejects debt/balance/statement fields, invalid dates and duplicate identities. The preview uses a separate profile section, not the financial store or wallet model, so unknown debt is not silently replaced with zero and shared limits are not summed in reports.
+
+User approved partial records without waiting for current debt/date information. Production displays the same separate metadata section, initially empty; it never fetches the private preview fixture. Import JSON adds non-duplicate profiles only and preserves edited existing profiles. Export permits device transfer/backup. Save to device-only `nabo-card-profiles-v1` (`nabo-preview-card-profiles-v1` in sandbox); blank dates remain null, invalid storage fails closed, failed writes keep the old state, and reload preserves saved profiles. There is no profile cloud sync. These are not spendable financial wallets.
+
+Source content is a transcription of user-provided screenshots, not verified full current bank terms. Partial/missing caps, dates and fee rules remain explicitly unconfirmed. No cashback calculator, automatic card import or reminder opt-in is implemented by this component.
+
+Before actual financial-wallet insertion: confirm each current total debt; distinguish shared MB limit and VPBank posted debt vs blocked funds; confirm current statement amount/paid/due date separately if enabling reminders. Partial metadata may stay incomplete without pretending unknown debt is zero. Use the app's normal additive creation workflow after reconciliation, back up real data, and verify existing balances/transactions remain unchanged. Never import an old screenshot's amounts as current.
+
+Verification: `node scripts/test-card-intake.cjs`, existing card/store/reminder/push/notebook scripts, TypeScript and sandbox build. Browser verifies all three drafts, expandable terms, unchanged existing wallet count, and clean localhost console. Build skips legacy lint.

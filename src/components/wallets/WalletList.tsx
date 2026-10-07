@@ -433,9 +433,9 @@ export const WalletList: React.FC<WalletListProps> = ({
                 {/* Card Name, Cardholder & Account Number */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xl font-black tracking-tight">{wallet.name}</h4>
+                    <h4 className="text-xl font-semibold tracking-tight">{wallet.name}</h4>
                     {wallet.cardHolder && (
-                      <span className={`text-xs font-mono uppercase font-black px-2 py-0.5 rounded tracking-wider ${isLightBankCard ? 'bg-slate-100 text-slate-600' : 'bg-white/20'}`}>
+                      <span className={`text-xs font-mono uppercase font-medium px-2 py-0.5 rounded tracking-wider ${isLightBankCard ? 'bg-slate-100 text-slate-600' : 'bg-white/20'}`}>
                         {wallet.cardHolder}
                       </span>
                     )}
@@ -443,14 +443,14 @@ export const WalletList: React.FC<WalletListProps> = ({
 
                   {/* Account / Card Number (Ẩn ở Ví tiền mặt & Tiết kiệm) */}
                   {isCredit && (
-                    <p className="text-sm font-mono tracking-widest opacity-95 font-bold">
+                    <p className="text-sm font-mono tracking-widest opacity-95 font-medium">
                       {wallet.accountNumber
                         ? `Thẻ: •••• •••• •••• ${wallet.accountNumber}`
                         : 'Chưa cài 4 số cuối thẻ'}
                     </p>
                   )}
                   {isChecking && (
-                    <p className="text-sm font-mono tracking-widest opacity-95 font-bold">
+                    <p className="text-sm font-mono tracking-widest opacity-95 font-medium">
                       {wallet.accountNumber
                         ? `STK: •••• ${wallet.accountNumber}`
                         : 'Chưa cài số tài khoản'}
@@ -469,7 +469,7 @@ export const WalletList: React.FC<WalletListProps> = ({
               <div>
                 <div className={`mt-3 pt-3 border-t flex items-end justify-between ${isLightBankCard ? 'border-slate-200' : 'border-white/20'}`}>
                   <div>
-                    <span className="text-xs opacity-85 uppercase font-bold block">
+                    <span className="text-xs opacity-85 uppercase font-semibold block">
                       {isCredit
                         ? 'Dư nợ hiện tại:'
                         : isCash
@@ -478,7 +478,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                         ? 'Tổng tiền tích lũy:'
                         : 'Số dư khả dụng:'}
                     </span>
-                    <div className="text-2xl sm:text-3xl font-black tracking-tight mt-0.5">
+                    <div className="text-2xl sm:text-3xl font-semibold tracking-tight mt-0.5">
                       {isCredit ? formatVND(cycle?.currentDebt || 0) : formatVND(wallet.balance)}
                     </div>
                   </div>
@@ -490,7 +490,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                         e.stopPropagation();
                         onOpenTransferModal(undefined, wallet.id);
                       }}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-sm font-black transition-all active:scale-95 flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-sm font-semibold transition-all active:scale-95 flex items-center space-x-1.5 cursor-pointer shadow-xs"
                     >
                       <ArrowRightLeft className="w-4 h-4 text-slate-900" />
                       <span>Trả nợ thẻ</span>
@@ -514,7 +514,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                       </strong>
                       )
                     </span>
-                    <span className={`font-extrabold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
+                    <span className={`font-semibold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
                       Hạn trả: Ngày {cycle.dueDay} (còn {cycle.daysUntilDue} ngày)
                     </span>
                   </div>
@@ -530,7 +530,7 @@ export const WalletList: React.FC<WalletListProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-xl border border-white/10 dark:border-white/10 animate-slide-up max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-white/10 dark:border-white/10">
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
                 Thêm Ví / Thẻ Ngân Hàng Mới
               </h3>
               <button
@@ -790,7 +790,7 @@ export const WalletList: React.FC<WalletListProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-xl border border-white/10 dark:border-white/10 animate-slide-up max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-white/10 dark:border-white/10">
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
                 Chỉnh Sửa Thông Tin Ví / Thẻ
               </h3>
               <button
