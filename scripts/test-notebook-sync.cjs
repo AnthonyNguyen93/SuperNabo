@@ -9,7 +9,7 @@ function load(file) {
   file = path.resolve(file);
   if (cache[file]) return cache[file];
   const exports = {};
-  const requireLocal = name => name.startsWith('@/') ? load('src/'+name.slice(2)+'.ts') : require(name);
+  const requireLocal = name => name.startsWith('@/') ? load('src/'+name.slice(2)+'.ts') : name.startsWith('.') ? load(path.resolve(path.dirname(file),name+'.ts')) : require(name);
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,require:requireLocal,Buffer,process,URL,console,AbortSignal,fetch:(...args)=>fakeFetch(...args)});
   return cache[file] = exports;
 }
@@ -38,18 +38,7 @@ assert.equal(auth.validOrigin('https://app.example','app.example','https:'),true
 assert.equal(auth.validOrigin('https://evil.example','app.example','https:'),false);
 assert.equal(auth.validOrigin(null,'app.example','https:'),false);
 assert.equal(auth.validOrigin('http://app.example','app.example','https:'),false);
-const crypto = require('node:crypto');
-const salt = 'ab'.repeat(16), secret = 'cd'.repeat(32);
-const config = {family:'TEST-FAMILY',salt,passwordHash:crypto.scryptSync('test-password',salt,64).toString('hex'),secret};
-assert.equal(auth.verifyPassword('test-password',config),true);
-assert.equal(auth.verifyPassword('wrong-password',config),false);
-const cookie = auth.signSession(config,1000);
-assert.equal(auth.verifySession(cookie,config,'TEST-FAMILY',1001),true);
-assert.equal(auth.verifySession(cookie,config,'OTHER-FAMILY',1001),false);
-assert.equal(auth.verifySession(cookie+'x',config,'TEST-FAMILY',1001),false);
-assert.equal(auth.verifySession(cookie,config,'TEST-FAMILY',1000+31*86400),false);
-assert.equal(auth.verifySession(cookie,{...config,secret:'ef'.repeat(32)},'TEST-FAMILY',1001),false);
-console.log('PASS: independent edits merge; same-record conflicts preserve both sides; strict metadata boundary; signed family-scoped expiring sessions');
+console.log('PASS: independent edits merge; conflicts preserve both sides; strict metadata and same-origin boundary');
 async function persistenceTests() {
   const original = {...process.env};
   try {
@@ -66,7 +55,15 @@ async function persistenceTests() {
     assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
     assert.equal((await cloud.getResource('TEST','profiles')).revision,0);
     assert.equal((await cloud.getResource('OTHER','notebook')).revision,0);
+    const http = load('src/lib/server/notebookHttp.ts');
+    const requestFor = family => ({nextUrl:new URL('http://localhost/api/notebook/profiles'+(family===null?'':'?family='+encodeURIComponent(family)))});
+    assert.equal(http.resourceFamily(requestFor('OTHER')),null,'preview cannot access a real family');
+    assert.equal(http.resourceFamily(requestFor('PREVIEW-NOTEBOOK')),'PREVIEW-NOTEBOOK');
     process.env.VERCEL_ENV='production';
+    delete process.env.NOTEBOOK_ACCESS_CONFIG;
+    assert.equal(http.resourceFamily(requestFor('TEST-FAMILY')),'TEST-FAMILY','notebook and profiles do not require password configuration');
+    for (const invalid of [null,'','../family','family with spaces','a'.repeat(101)]) assert.equal(http.resourceFamily(requestFor(invalid)),null);
+
     process.env.UPSTASH_REDIS_REST_URL='https://example.invalid';process.env.UPSTASH_REDIS_REST_TOKEN='test-only';
     fakeFetch = async () => ({ok:false});
     await assert.rejects(()=>cloud.getResource('TEST','notebook')); // No local fallback in production.

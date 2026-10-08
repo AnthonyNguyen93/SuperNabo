@@ -5,14 +5,14 @@ import {cardProfileKey} from '@/lib/utils/cardIntake';
 import {mergeLegacyQuotes,readNotebook} from '@/lib/utils/phoneNotebook';
 import {ResourceCache,ResourceData,ResourceKind,emptyResource,reconcileSnapshot,readSnapshot,sameData,validateResource} from '@/lib/utils/notebookSync';
 const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
-export type SyncStatus = 'loading'|'login'|'syncing'|'synced'|'pending'|'conflict'|'locked';
+export type SyncStatus = 'loading'|'syncing'|'synced'|'pending'|'conflict'|'locked';
 interface WorkingCopy {key:string;raw:string|null;cache:ResourceCache}
 export function useNotebookCloud(kind:ResourceKind) {
   const actualFamily = useFinanceStore(s=>s.familySyncCode);
   const family = sandbox ? 'PREVIEW-NOTEBOOK' : actualFamily;
   const [data,setData] = useState<ResourceData>(()=>emptyResource(kind));
   const [ready,setReady] = useState(false), [status,setStatus] = useState<SyncStatus>('loading');
-  const [message,setMessage] = useState(''), [authenticated,setAuthenticated] = useState(false);
+  const [message,setMessage] = useState('');
   const working = useRef<WorkingCopy|null>(null), busy = useRef<number|null>(null), epoch = useRef(0);
   const paused = useRef(false);
   const endpoint = `/api/notebook/${kind}?family=${encodeURIComponent(family)}`;
@@ -31,11 +31,9 @@ export function useNotebookCloud(kind:ResourceKind) {
     try {
       const response = await fetch(endpoint,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000)});
       if (!active()) return;
-      if (response.status===401) {setAuthenticated(false);setStatus('login');setMessage('Nhập mật khẩu một lần để đồng bộ trên thiết bị này.');return;}
       if (!response.ok) throw Error('Cloud unavailable');
       const remote = readSnapshot(kind,await response.json());if (!active()) return;
       if (paused.current) return; // Do not replace an open form's source/base beneath its draft.
-      setAuthenticated(true);
       const current = working.current!;
       const merged = reconcileSnapshot(kind,current.cache,remote,sandbox);
       if (merged.conflicts.length) {setStatus('conflict');setMessage('Hai thiết bị đã sửa cùng một mục. Giữ cả hai bản; xuất bản thiết bị trước khi chọn lấy bản cloud.');return;}
@@ -45,7 +43,6 @@ export function useNotebookCloud(kind:ResourceKind) {
       setStatus('syncing');setMessage('Đang gửi bản trên thiết bị lên cloud…');
       const saved = await fetch(endpoint,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:remote.revision,data:next.data}),signal:AbortSignal.timeout(10000)});
       if (!active()) return;
-      if (saved.status===401) {setAuthenticated(false);setStatus('login');return;}
       if (saved.status===409) {setStatus('pending');setMessage('Thiết bị khác vừa cập nhật. Sẽ đọc lại và ghép các mục không xung đột.');return;}
       if (!saved.ok) throw Error('Cloud unavailable');
       const acknowledged = readSnapshot(kind,await saved.json());if (!active()) return;
@@ -60,7 +57,7 @@ export function useNotebookCloud(kind:ResourceKind) {
   },[endpoint,kind,storeCopy]);
   const pause = useCallback((value:boolean)=>{paused.current=value;if (!value) void synchronize();},[synchronize]);
   useEffect(()=>{
-    epoch.current++;const generation = epoch.current;working.current=null;setReady(false);setAuthenticated(false);setStatus('loading');setMessage('');setData(emptyResource(kind));
+    epoch.current++;const generation = epoch.current;working.current=null;setReady(false);setStatus('loading');setMessage('');setData(emptyResource(kind));
     const key = `${sandbox?'nabo-preview':'nabo'}-cloud-${kind}-v1:${encodeURIComponent(family)}`;
     async function initialize() {
       try {
@@ -94,10 +91,13 @@ export function useNotebookCloud(kind:ResourceKind) {
       } catch {if (generation === epoch.current) {setStatus('locked');setMessage('Không đọc được bản đã lưu. Đã khóa ghi để giữ nguyên dữ liệu cũ.');}}
     }
     void initialize();
-    const interval = window.setInterval(()=>{if (document.visibilityState==='visible') void synchronize();},15000);
+    const interval = window.setInterval(()=>{if (document.visibilityState==='visible') void synchronize();},5000);
     const wake = () => {void synchronize();};
-    window.addEventListener('focus',wake);window.addEventListener('online',wake);window.addEventListener('nabo-notes-session',wake);
-    return ()=>{epoch.current++;window.clearInterval(interval);window.removeEventListener('focus',wake);window.removeEventListener('online',wake);window.removeEventListener('nabo-notes-session',wake);};
+    const visible = () => {if (document.visibilityState==='visible') wake();};
+    document.addEventListener('visibilitychange',visible);
+    window.addEventListener('pageshow',wake);
+    window.addEventListener('focus',wake);window.addEventListener('online',wake);
+    return ()=>{epoch.current++;window.clearInterval(interval);document.removeEventListener('visibilitychange',visible);window.removeEventListener('pageshow',wake);window.removeEventListener('focus',wake);window.removeEventListener('online',wake);};
   },[family,kind,storeCopy,synchronize]);
   function persist(next:ResourceData) {
     if (!ready || !working.current || status==='conflict') return false;
@@ -105,25 +105,6 @@ export function useNotebookCloud(kind:ResourceKind) {
       storeCopy({...working.current.cache,data:validateResource(kind,next)});
       setStatus('pending');setMessage('Đã lưu trên thiết bị, đang chờ đồng bộ.');void synchronize();return true;
     } catch {setMessage('Chưa lưu được. Có thể tab khác vừa thay đổi bản lưu; xuất JSON bản này và tải lại.');return false;}
-  }
-  async function login(password:string) {
-    const generation = epoch.current;
-    try {
-      const response = await fetch(`/api/notebook/session?family=${encodeURIComponent(family)}`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({family,password}),signal:AbortSignal.timeout(10000)});
-      const result = await response.json();
-      if (generation!==epoch.current) return false;
-      if (!response.ok) {setMessage(result.error?.message || 'Chưa đăng nhập được.');return false;}
-      setAuthenticated(true);window.dispatchEvent(new Event('nabo-notes-session'));void synchronize();return true;
-    } catch {setMessage('Chưa kết nối được dịch vụ đồng bộ.');return false;}
-  }
-  async function logout() {
-    const generation = epoch.current;
-    try {
-      const response = await fetch('/api/notebook/session',{method:'DELETE',credentials:'same-origin'});
-      if (!response.ok) throw Error();
-      if (generation!==epoch.current) return;
-      setAuthenticated(false);setStatus('login');window.dispatchEvent(new Event('nabo-notes-session'));
-    } catch {setMessage('Chưa đăng xuất được; thử lại khi có mạng.');}
   }
   async function takeCloud() {
     const generation = epoch.current;
@@ -137,6 +118,6 @@ export function useNotebookCloud(kind:ResourceKind) {
       storeCopy({version:1,base:remote,data:remote.data});setStatus('synced');setMessage('Đã lấy bản cloud; bản trước được giữ trong sao lưu thiết bị.');
     } catch {setMessage('Chưa lấy được cloud; không thay đổi bản thiết bị.');}
   }
-  return {data,persist,pause,loaded:ready,ready:ready&&status!=='conflict',status,message,authenticated,login,logout,retry:synchronize,takeCloud,sandbox,family};
+  return {data,persist,pause,loaded:ready,ready:ready&&status!=='conflict',status,message,retry:synchronize,takeCloud,sandbox,family};
 }
 

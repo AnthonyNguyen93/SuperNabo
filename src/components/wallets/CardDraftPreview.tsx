@@ -6,7 +6,6 @@ import {formatVND} from '@/lib/utils/formatters';
 import {BankLogo} from './BankLogo';
 import {CardProfileEditor} from './CardProfileEditor';
 import {useNotebookCloud} from '@/components/settings/useNotebookCloud';
-import {NotebookSyncPanel} from '@/components/settings/NotebookSyncPanel';
 import {profileIdentity} from '@/lib/utils/notebookSync';
 import {CreditCard, Edit2} from 'lucide-react';
 export function CardDraftPreview({children}: {children: (cards: React.ReactNode, count: number, controls: React.ReactNode) => React.ReactNode}) {
@@ -23,7 +22,7 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
     try {
       const next = readCardDrafts(cards.map(c=>c.bankId===original.bankId&&c.last4===original.last4&&c.holder===original.holder?updated:c));
       if (!sync.persist(next)) return;
-      setEditing(null);setError('');setNotice('Đã lưu hồ sơ; trạng thái đồng bộ hiển thị ở trên.');
+      setEditing(null);setError('');setNotice('Đã lưu hồ sơ; thông tin sẽ tự cập nhật trên các thiết bị.');
     } catch {setError('Chưa lưu được. Kiểm tra ngày từ 1–31, hạn mức dương và thông tin không trống. Dữ liệu trước vẫn giữ nguyên.');}
   }
   function importProfiles() {
@@ -39,15 +38,14 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
     const link = document.createElement('a');link.href=url;link.download='nabo-ho-so-the.json';link.click();
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  const controls = <details className="mt-4 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-    <summary className="cursor-pointer text-sm font-medium">Đồng bộ & bổ sung thông tin thẻ</summary>
-    <div className="space-y-3 mt-3">
-    <NotebookSyncPanel sync={sync}/>
+  const controls = <div className="mt-4 space-y-3">
+    {sync.status==='loading'&&<p role="status" className="text-xs text-slate-500">Đang tải hồ sơ thẻ…</p>}
+    {(sync.status==='pending'||sync.status==='locked'||sync.status==='conflict')&&<p role="status" className="text-xs text-amber-700">{sync.message}</p>}
+    {sync.status==='conflict'&&<button type="button" onClick={sync.takeCloud} className="border rounded-xl px-3 py-2 text-sm">Đã xuất JSON — lấy bản cloud</button>}
     <details className="border rounded-xl p-3"><summary className="cursor-pointer text-sm font-semibold">Nhập / xuất hồ sơ thẻ</summary><div className="space-y-3 mt-3"><label className="block text-sm">Dữ liệu hồ sơ thẻ JSON<textarea value={intake} onChange={e=>setIntake(e.target.value)} className="mt-1 w-full border rounded-xl p-3 bg-transparent" rows={4}/></label><p className="text-xs text-slate-500">Chỉ thêm hồ sơ chưa có; không ghi đè hồ sơ trùng. Không nhập số thẻ đầy đủ hoặc số tài khoản trích nợ.</p><div className="flex gap-3"><button disabled={!ready||!intake.trim()} onClick={importProfiles} className="border rounded-xl px-3 py-2 text-sm disabled:opacity-40">Nhập hồ sơ</button><button disabled={!sync.loaded||!cards.length} onClick={exportProfiles} className="border rounded-xl px-3 py-2 text-sm disabled:opacity-40">Xuất hồ sơ JSON</button></div></div></details>
     {error&&<p role="alert" className="text-sm text-rose-600">{error}</p>}
     {notice&&<p role="status" className="text-xs text-emerald-600">{notice}</p>}
-    </div>
-  </details>;
+  </div>;
   const tiles = cards.map(card => <article key={profileIdentity(card)} aria-label={card.name} className="rounded-3xl p-5 sm:p-6 text-slate-900 min-h-[200px] flex flex-col justify-between border border-slate-200 bg-white" style={{boxShadow:'0 16px 30px -18px rgba(15,23,42,0.3)'}}>
     <div className="flex justify-between items-start gap-3">
       <div className="flex flex-wrap gap-2">

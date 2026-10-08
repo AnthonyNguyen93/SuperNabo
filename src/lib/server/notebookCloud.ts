@@ -3,7 +3,7 @@ import {previewMode} from '@/lib/server/notebookAuth';
 
 // A separate namespace: never read/write familyfin_<family> (financial ledger).
 export const resourceKey = (family:string,kind:ResourceKind) => `nabo_notes_v1:${family}:${kind}`;
-const previewState = globalThis as typeof globalThis & {notebookPreview?:Map<string,string>; notebookAttempts?:Map<string,{count:number;until:number}>};
+const previewState = globalThis as typeof globalThis & {notebookPreview?:Map<string,string>};
 const sandboxRows = () => previewState.notebookPreview ||= new Map();
 export async function redisCommand(args:(string|number)[]): Promise<unknown> {
   if (previewMode()) throw Error('Preview must not contact Redis');
@@ -44,14 +44,3 @@ export async function putResource(family:string,kind:ResourceKind,revision:numbe
   }
   return next; // Only acknowledge after durable Redis SET completed.
 }
-export async function allowLogin(family:string) {
-  if (previewMode()) {
-    const attempts = previewState.notebookAttempts ||= new Map();
-    const previous = attempts.get(family), now = Date.now();
-    const next = previous && previous.until > now ? {...previous,count:previous.count+1} : {count:1,until:now+900000};
-    attempts.set(family,next);return next.count <= 10;
-  }
-  const count = await redisCommand(['EVAL',"local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],900) end; return n",1,`nabo_notes_login_v1:${family}`]);
-  return typeof count === 'number' && count <= 10;
-}
-

@@ -1,18 +1,19 @@
 import {NextRequest,NextResponse} from 'next/server';
-import {accessConfig,previewMode,verifySession,validOrigin} from './notebookAuth';
-export const sessionName = () => previewMode() ? 'nabo_notes_preview_session' : 'nabo_notes_session';
+import {previewMode,validOrigin} from './notebookAuth';
 export function apiError(status:number,code:string,message:string) {
   return NextResponse.json({error:{code,message}},{status,headers:{'Cache-Control':'no-store'}});
 }
 export function sameOrigin(request:NextRequest) {
-  // No permissive CORS; browser writes/login must originate from this app.
+  // No permissive CORS; browser writes must originate from this app.
   // NextURL canonicalizes loopback IPs to "localhost"; preserve actual Host for origin checks.
   return validOrigin(request.headers.get('origin'),request.headers.get('host'),request.nextUrl.protocol);
 }
-export function authorizedFamily(request:NextRequest) {
-  const config = accessConfig();
+// Profiles and notebook use the same family-code access model as financial sync.
+// Keep the existing storage namespace so previously synced cards remain visible.
+export function resourceFamily(request:NextRequest) {
   const family = request.nextUrl.searchParams.get('family');
-  if (family !== config.family || !verifySession(request.cookies.get(sessionName())?.value,config,family)) return null;
+  if (!family || !/^[\w-]{1,100}$/.test(family)) return null;
+  if (previewMode() && family !== 'PREVIEW-NOTEBOOK') return null;
   return family;
 }
 export async function boundedJson(request:NextRequest,maxBytes:number) {
