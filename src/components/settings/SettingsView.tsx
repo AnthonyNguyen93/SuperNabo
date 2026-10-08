@@ -143,7 +143,7 @@ export const SettingsView: React.FC = () => {
         setPushStatus(Notification.permission as any);
       }
       const sub = await getExistingSubscription();
-      setIsPushSubscribed(!!sub);
+      setIsPushSubscribed(Notification.permission === 'granted' && !!sub);
     }
     checkSub();
   }, []);
@@ -153,8 +153,8 @@ export const SettingsView: React.FC = () => {
     setPushMessage(null);
     try {
       if (isPushSubscribed) {
-        const res = await unsubscribeUserFromPush();
-        setIsPushSubscribed(false);
+        const res = await unsubscribeUserFromPush(familySyncCode);
+        if (res.success) setIsPushSubscribed(false);
         setPushMessage(res.message);
       } else {
         const curMember = members.find((m) => m.id === activeMemberId);
@@ -305,7 +305,7 @@ export const SettingsView: React.FC = () => {
             {isPushSubscribed ? (
               <span className="inline-flex items-center space-x-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/50 dark:border-emerald-700/50">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                <span>Đang nhận thông báo</span>
+                <span>Đã đăng ký trên thiết bị</span>
               </span>
             ) : pushStatus === 'denied' ? (
               <span className="inline-flex items-center space-x-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300/50">

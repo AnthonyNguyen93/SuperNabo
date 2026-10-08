@@ -43,13 +43,13 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         success: saved,
-        message: 'Đăng ký nhận thông báo iPhone thành công!',
-      });
+        ...(saved ? {message: 'Đăng ký nhận thông báo iPhone thành công!'} : {error: 'Không thể lưu đăng ký thông báo trên máy chủ. Hãy thử lại.'}),
+      }, {status: saved ? 200 : 503});
     }
 
     if (action === 'unsubscribe') {
       if (subscription?.endpoint) {
-        await PushNotificationManager.removeSubscription(subscription.endpoint);
+        await PushNotificationManager.removeSubscription(subscription.endpoint, familyCode || 'FAMILY-FIN-8888');
       }
       return NextResponse.json({
         success: true,

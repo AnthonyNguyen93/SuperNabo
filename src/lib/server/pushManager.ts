@@ -49,6 +49,7 @@ async function fetchRemoteKvSubs(familyCode: string): Promise<PushSubscriptionEn
       });
       if (res.ok) {
         const json = await res.json();
+        if (!json.error && json.result === null) return [];
         if (json.result) {
           const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
           if (Array.isArray(parsed)) return parsed;
@@ -73,7 +74,9 @@ async function saveRemoteKvSubs(familyCode: string, subs: PushSubscriptionEntry[
         },
         body: JSON.stringify(['SET', `familyfin_push_${familyCode}`, JSON.stringify(subs)]),
       });
-      return res.ok;
+      if (!res.ok) return false;
+      const result = await res.json();
+      return !result.error && result.result === 'OK';
     } catch (err) {
       console.warn('Upstash KV push subs save error:', err);
     }
@@ -137,6 +140,8 @@ export class PushNotificationManager {
       return remoteSubs;
     }
 
+    if (isVercel) throw new Error('Không thể đọc đăng ký thông báo từ bộ nhớ bền vững.');
+
     // 2. Lấy từ Local file
     const local = readLocalSubscriptions().filter((s) => s.familyCode === familyCode);
     memorySubsCache[familyCode] = { subs: local, cachedAt: now };
@@ -160,7 +165,7 @@ export class PushNotificationManager {
     }
 
     const familyCode = data.familyCode || 'FAMILY-FIN-8888';
-    const current = await this.getSubscriptions(familyCode);
+    const current = [...await this.getSubscriptions(familyCode)];
     const existingIndex = current.findIndex(
       (s) => s.endpoint === data.subscription.endpoint
     );
@@ -182,7 +187,11 @@ export class PushNotificationManager {
       current.push(entry);
     }
 
-    // Cập nhật memory cache
+    // Serverless storage is temporary: never acknowledge a registration lost by cron.
+    const remoteSaved = await saveRemoteKvSubs(familyCode, current);
+    if (isVercel && !remoteSaved) return false;
+
+    // Cập nhật memory cache chỉ sau khi lưu thành công
     memorySubsCache[familyCode] = { subs: current, cachedAt: Date.now() };
 
     // Lưu local file
@@ -191,9 +200,6 @@ export class PushNotificationManager {
     if (localIdx >= 0) allLocal[localIdx] = entry;
     else allLocal.push(entry);
     writeLocalSubscriptions(allLocal);
-
-    // Lưu lên Remote Cloud KV
-    await saveRemoteKvSubs(familyCode, current);
 
     return true;
   }
@@ -204,12 +210,13 @@ export class PushNotificationManager {
   static async removeSubscription(endpoint: string, familyCode: string = 'FAMILY-FIN-8888') {
     const current = await this.getSubscriptions(familyCode);
     const filtered = current.filter((s) => s.endpoint !== endpoint);
+    const remoteSaved = await saveRemoteKvSubs(familyCode, filtered);
+    if (isVercel && !remoteSaved) throw new Error('Không thể lưu thao tác tắt thông báo. Hãy thử lại.');
     memorySubsCache[familyCode] = { subs: filtered, cachedAt: Date.now() };
 
     const allLocal = readLocalSubscriptions().filter((s) => s.endpoint !== endpoint);
     writeLocalSubscriptions(allLocal);
 
-    await saveRemoteKvSubs(familyCode, filtered);
   }
 
   /**

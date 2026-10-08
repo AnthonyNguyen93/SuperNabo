@@ -171,19 +171,22 @@ export async function subscribeUserToPush({
   }
 }
 
-export async function unsubscribeUserFromPush(): Promise<{ success: boolean; message: string }> {
+export async function unsubscribeUserFromPush(familyCode: string = 'FAMILY-FIN-8888'): Promise<{ success: boolean; message: string }> {
   try {
     const subscription = await getExistingSubscription();
     if (subscription) {
-      await fetch('/api/v1/push', {
+      const res = await fetch('/api/v1/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'unsubscribe',
           subscription: subscription.toJSON(),
+          familyCode,
         }),
       });
-      await subscription.unsubscribe();
+      const data = await res.json();
+      if (!res.ok || !data.success) return {success: false, message: data.error || 'Không thể tắt thông báo trên máy chủ. Hãy thử lại.'};
+      if (!await subscription.unsubscribe()) return {success: false, message: 'Không thể tắt đăng ký trên thiết bị. Hãy thử lại.'};
     }
     return {
       success: true,
