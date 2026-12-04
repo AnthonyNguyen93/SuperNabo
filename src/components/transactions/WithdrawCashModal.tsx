@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { vietnamDate } from '@/lib/utils/calendar';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, TransactionType, Wallet, WalletType } from '@/types';
 import { formatVND, getMemberLabel } from '@/lib/utils/formatters';
@@ -20,16 +21,21 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
   );
 
   // Ví tiền mặt mặc định
-  const cashWallet = wallets.find((w) => w.type === WalletType.CASH) || wallets.find((w) => w.id === 'w-cash');
+  const cashWallet = wallets.find((w) => !w.isArchived && w.type === WalletType.CASH);
 
   const [sourceWalletId, setSourceWalletId] = useState<string>(
-    sourceBankWallets[0]?.id || 'w-mb-chong'
+    sourceBankWallets[0]?.id || ''
   );
   const [amount, setAmount] = useState<string>('2000000');
   const [selectedMember, setSelectedMember] = useState<string>(
     sourceBankWallets[0]?.owner ? String(sourceBankWallets[0].owner) : (members[0]?.id || 'HUSBAND')
   );
   const [note, setNote] = useState<string>('Rút tiền mặt từ ATM');
+
+  const [date, setDate] = useState(() => vietnamDate());
+  useEffect(() => {
+    if (isOpen) setDate(vietnamDate());
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -51,22 +57,25 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
       return;
     }
 
-    if (!sourceWalletId) {
+    if (!sourceBankWallets.some(wallet => wallet.id === sourceWalletId)) {
       alert('Vui lòng chọn tài khoản ngân hàng nguồn cần rút tiền');
       return;
     }
 
-    const targetCashId = cashWallet?.id || 'w-cash';
+    if (!cashWallet || !date) {
+      alert('Cần ví tiền mặt đang hoạt động và ngày giao dịch.');
+      return;
+    }
 
     // Tạo giao dịch chuyển khoản nội bộ sang ví tiền mặt (TRANSFER)
     addTransaction({
       type: TransactionType.TRANSFER,
       amount: amountNum,
       walletId: sourceWalletId,
-      toWalletId: targetCashId,
+      toWalletId: cashWallet.id,
       member: selectedMember as any,
       note: note.trim() || 'Rút tiền mặt từ ATM',
-      date: new Date().toLocaleDateString('en-CA'),
+      date,
       source: 'MANUAL',
       isAutoCategorized: true,
     });
@@ -187,7 +196,7 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
               3. Người thực hiện rút tiền:
             </label>
-            <div className="flex items-center space-x-2 overflow-x-auto pb-1">
+            <div className="flex flex-wrap gap-2 pb-1">
               {members.map((m) => {
                 const isSelected = selectedMember === m.id;
                 return (
@@ -222,6 +231,12 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
               className="w-full min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
+
+          <label className="block space-y-1 text-xs font-bold">
+            <span>Ngày giao dịch</span>
+            <input type="date" required value={date} onChange={event => setDate(event.target.value)}
+              className="block min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800"/>
+          </label>
 
           {/* Footer Submit */}
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end space-x-2.5">

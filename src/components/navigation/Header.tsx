@@ -21,7 +21,6 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
     syncStatus,
     isSyncing,
     fetchFromCloud,
-    familySyncCode,
   } = useFinanceStore();
 
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
@@ -44,7 +43,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
               <div className="hidden sm:block">
                 <div className="flex items-center space-x-2">
                   <span className="font-extrabold text-xl text-slate-900 dark:text-white tracking-tight">
-                    NaBo Final
+                    SuperNaBo
                   </span>
                   {/* Cloud Sync Status Badge */}
                   <button
@@ -60,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
                         ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 hover:bg-emerald-100'
                         : 'bg-slate-100 text-slate-600 border-slate-300'
                     )}
-                    title={"Đồng bộ Cloud (Mã: " + familySyncCode + ") - Bấm để làm mới"}
+                    title="Làm mới dữ liệu đồng bộ"
                   >
                     <span className={"w-2 h-2 rounded-full " + (isSyncing ? 'bg-amber-500 animate-ping' : 'bg-emerald-500')} />
                     <span>Đồng bộ</span>
@@ -68,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
                   </button>
                 </div>
                 <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  Tài chính & Tiết kiệm thông minh
+                  Tài chính gia đình & tối ưu thẻ
                 </p>
               </div>
             </div>

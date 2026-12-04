@@ -46,14 +46,12 @@ import {
 export const SettingsView: React.FC = () => {
   const {
     familySyncCode,
-    setFamilySyncCode,
     fetchFromCloud,
     pushToCloud,
     lastSyncedAt,
     isSyncing,
     exportDataJSON,
     importDataJSON,
-    resetToSeedData,
     loadSampleDemoData,
     clearAllDataToZero,
     snapshots,
@@ -62,6 +60,7 @@ export const SettingsView: React.FC = () => {
     deleteSnapshot,
     categories,
     addCategory,
+    updateCategory,
     deleteCategory,
     members,
     addMember,
@@ -70,8 +69,7 @@ export const SettingsView: React.FC = () => {
   } = useFinanceStore();
 
   const [copiedCode, setCopiedCode] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [syncCodeInput, setSyncCodeInput] = useState(familySyncCode);
+  const [showCode, setShowCode] = useState(false);
 
   // Form thêm danh mục
   const [newCatName, setNewCatName] = useState('');
@@ -91,26 +89,18 @@ export const SettingsView: React.FC = () => {
   const [editMemberAvatar, setEditMemberAvatar] = useState('');
   const [editMemberColor, setEditMemberColor] = useState('');
 
-  const handleCopyCode = () => {
-    navigator.clipboard.writeText(familySyncCode);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-  };
-
-  const wifeShareUrl = typeof window !== 'undefined' ? `${window.location.origin}` : 'http://192.168.1.30:3000';
-
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(wifeShareUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
-  };
-
-  const handleSaveSyncCode = () => {
-    if (syncCodeInput.trim()) {
-      setFamilySyncCode(syncCodeInput);
-      alert(`Đã cập nhật Mã Gia Đình: ${syncCodeInput.toUpperCase()}`);
+  async function handleCopyCode() {
+    try {
+      await navigator.clipboard.writeText(familySyncCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setShowCode(true);
     }
-  };
+  }
+
+  const confirmReplacement = (action: string) =>
+    window.prompt(`${action} sẽ thay thế dữ liệu tài chính hiện tại. Hệ thống sẽ lưu điểm khôi phục trên thiết bị này. Gõ XAC NHAN để tiếp tục.`) || '';
 
   const [isCloudSyncExpanded, setIsCloudSyncExpanded] = useState(false);
   const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
@@ -195,7 +185,7 @@ export const SettingsView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `familyfin-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `supernabo-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -203,11 +193,14 @@ export const SettingsView: React.FC = () => {
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
     const reader = new FileReader();
     reader.onload = (event) => {
       const content = event.target?.result as string;
       if (content) {
-        const success = importDataJSON(content);
+        const confirmation = confirmReplacement('Nhập bản sao lưu');
+        if (confirmation !== 'XAC NHAN') return;
+        const success = importDataJSON(content, confirmation);
         if (success) {
           alert('Khôi phục dữ liệu thành công!');
         } else {
@@ -273,6 +266,18 @@ export const SettingsView: React.FC = () => {
   return (
     <div className="space-y-4">
       <ProductPrices />
+      <section className="flat-card flex flex-wrap items-center gap-2 rounded-2xl bg-white p-4 dark:bg-slate-900">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-bold">Mã đồng bộ gia đình</h3>
+          <p className="break-all font-mono text-sm">{showCode ? familySyncCode : '••••••'}</p>
+        </div>
+        <button type="button" onClick={() => setShowCode(value => !value)} className="min-h-10 rounded-xl bg-slate-100 px-3 text-sm font-semibold dark:bg-slate-800">
+          {showCode ? 'Ẩn mã' : 'Hiện mã'}
+        </button>
+        <button type="button" onClick={handleCopyCode} className="min-h-10 rounded-xl bg-slate-100 px-3 text-sm font-semibold dark:bg-slate-800">
+          {copiedCode ? 'Đã sao chép' : 'Sao chép'}
+        </button>
+      </section>
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
@@ -439,8 +444,9 @@ export const SettingsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  loadSampleDemoData();
-                  alert('Đã nạp bộ dữ liệu mẫu thành công!');
+                  try {
+                    if (loadSampleDemoData(confirmReplacement('Nạp dữ liệu mẫu'))) alert('Đã nạp bộ dữ liệu mẫu.');
+                  } catch { alert('Không lưu được điểm khôi phục. Hãy kiểm tra dung lượng thiết bị.'); }
                 }}
                 className="min-h-[76px] p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
@@ -453,10 +459,9 @@ export const SettingsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm('Bạn có chắc chắn muốn xóa sạch toàn bộ giao dịch và đặt số dư ví về 0đ để bắt đầu ghi chép thực tế? (Hệ thống sẽ tự động lưu 1 điểm khôi phục dự phòng)')) {
-                    clearAllDataToZero();
-                    alert('Đã làm sạch toàn bộ dữ liệu về 0đ! Bạn có thể khôi phục lại bất kỳ lúc nào ở danh sách Điểm Khôi Phục bên dưới.');
-                  }
+                  try {
+                    if (clearAllDataToZero(confirmReplacement('Làm sạch về 0đ'))) alert('Đã làm sạch về 0đ. Có thể hoàn tác từ Điểm Khôi Phục.');
+                  } catch { alert('Không lưu được điểm khôi phục. Hãy kiểm tra dung lượng thiết bị.'); }
                 }}
                 className="min-h-[76px] p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
@@ -530,12 +535,9 @@ export const SettingsView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            if (confirm(`Bạn có chắc muốn quay trở lại mốc "${snap.title}"? Dữ liệu hiện tại sẽ được thay thế bằng mốc này.`)) {
-                              const ok = restoreSnapshot(snap.id);
-                              if (ok) {
-                                alert(`Đã khôi phục thành công về mốc ${new Date(snap.timestamp).toLocaleString('vi-VN')}!`);
-                              }
-                            }
+                            try {
+                              if (restoreSnapshot(snap.id, confirmReplacement('Khôi phục dữ liệu'))) alert('Đã khôi phục dữ liệu.');
+                            } catch { alert('Không lưu được điểm khôi phục. Hãy kiểm tra dung lượng thiết bị.'); }
                           }}
                           className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
                         >
@@ -723,33 +725,15 @@ export const SettingsView: React.FC = () => {
 
         {isCategoriesExpanded && (
           <div className="pt-2 space-y-4 animate-slide-up">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
-              {categories.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-white/10 dark:border-white/10 text-xs sm:text-sm"
-                >
-                  <div className="flex items-center space-x-2.5 min-w-0">
-                    <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${c.color}20`, color: c.color }}
-                    >
-                      <CategoryIcon name={c.icon} className="w-3.5 h-3.5" />
-                    </div>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {c.name}
-                    </span>
-                  </div>
-                  {!c.isDefault && (
-                    <button
-                      type="button"
-                      onClick={() => deleteCategory(c.id)}
-                      className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer active:scale-95"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {categories.map(category => (
+                <details key={category.id} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
+                  <summary className="cursor-pointer text-sm font-semibold">{category.name}</summary>
+                  <KeywordEditor key={JSON.stringify(category.keywords)} name={category.name} keywords={category.keywords || []}
+                    onSave={keywords => updateCategory(category.id, { keywords })}/>
+                  {!category.isDefault && <button type="button" className="mt-2 text-xs text-rose-600"
+                    onClick={() => deleteCategory(category.id)}>Xóa danh mục</button>}
+                </details>
               ))}
             </div>
 
@@ -887,9 +871,24 @@ export const SettingsView: React.FC = () => {
 
       {/* App Version Info */}
       <div className="text-center text-xs text-slate-400 py-4">
-        <p className="font-bold text-amber-500/90">Nabo Final v1.3.0 • Dynamic Members & Real-Time Sync 🐷</p>
+        <p className="font-bold text-amber-500/90">SuperNaBo v2.0</p>
         <p className="mt-0.5">Quản lý Tài chính Linh hoạt cho Gia đình & Nhóm bạn bè</p>
       </div>
     </div>
   );
 };
+
+function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: string[]; onSave: (keywords: string[]) => void }) {
+  const [value, setValue] = useState(keywords.join(', '));
+  return <form className="mt-2 space-y-2" onSubmit={event => {
+    event.preventDefault();
+    onSave(Array.from(new Set(value.split(',').map(word => word.trim()).filter(Boolean))));
+  }}>
+    <label className="block text-xs font-semibold">
+      Từ khóa của {name} (cách nhau bằng dấu phẩy)
+      <textarea className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
+        value={value} onChange={event => setValue(event.target.value)}/>
+    </label>
+    <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Lưu từ khóa</button>
+  </form>;
+}

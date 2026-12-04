@@ -1,4 +1,4 @@
-// FamilyFin PWA Service Worker - Web Push & Background Sync for iOS / Android / Desktop
+// SuperNaBo PWA Service Worker - Web Push & Background Sync for iOS / Android / Desktop
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
@@ -10,7 +10,7 @@ self.addEventListener('activate', (event) => {
 // Nhận thông báo Push từ máy chủ (Hỗ trợ iOS 16.4+ PWA & Web Standards)
 self.addEventListener('push', (event) => {
   let data = {
-    title: 'FamilyFin - Tài Chính Gia Đình',
+    title: 'SuperNaBo - Tài Chính Gia Đình',
     body: 'Có cập nhật tài chính mới từ gia đình!',
     icon: '/icon-192.png',
     badge: '/icon-192.png',

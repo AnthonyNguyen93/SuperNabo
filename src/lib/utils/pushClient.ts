@@ -98,7 +98,7 @@ export async function subscribeUserToPush({
       return {
         success: false,
         message:
-          'Bạn đã từ chối cấp quyền thông báo. Hãy vào Cài đặt của iPhone > FamilyFin để cho phép thông báo.',
+          'Bạn đã từ chối cấp quyền thông báo. Hãy vào Cài đặt của iPhone > SuperNaBo để cho phép thông báo.',
       };
     }
 
@@ -171,7 +171,7 @@ export async function subscribeUserToPush({
   }
 }
 
-export async function unsubscribeUserFromPush(familyCode: string = 'FAMILY-FIN-8888'): Promise<{ success: boolean; message: string }> {
+export async function unsubscribeUserFromPush(familyCode: string): Promise<{ success: boolean; message: string }> {
   try {
     const subscription = await getExistingSubscription();
     if (subscription) {
@@ -242,7 +242,7 @@ export async function sendTestNotification(): Promise<{ success: boolean; messag
 /**
  * Tự động đồng bộ lại subscription lên Cloud khi mở app nếu người dùng đã cấp quyền
  */
-export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-FIN-8888') {
+export async function autoSyncSubscriptionIfNeeded(familyCode: string) {
   if (typeof window === 'undefined' || !isPushSupported()) return;
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;

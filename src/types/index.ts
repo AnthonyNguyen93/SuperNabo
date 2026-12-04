@@ -68,6 +68,8 @@ export interface Category {
   color: string;
   isDefault: boolean;
   monthlyBudget?: number;      // Hạn mức ngân sách hàng tháng (VND)
+  updatedAt?: string;
+  keywordVersion?: number;
   keywords?: string[];         // Dùng cho Engine tự động phân loại
 }
 

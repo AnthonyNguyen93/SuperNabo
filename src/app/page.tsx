@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { PasscodeGate } from '@/components/navigation/PasscodeGate';
 import { Header } from '@/components/navigation/Header';
 import { BottomNav, NavTab } from '@/components/navigation/BottomNav';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
@@ -19,6 +20,10 @@ import { setupGlobalTapSounds, unlockAudioEngine } from '@/lib/utils/soundAndHap
 import { registerPushServiceWorker, autoSyncSubscriptionIfNeeded } from '@/lib/utils/pushClient';
 
 export default function Home() {
+  return <PasscodeGate><FinanceHome /></PasscodeGate>;
+}
+
+function FinanceHome() {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -44,7 +49,7 @@ export default function Home() {
     setupGlobalTapSounds();
     unlockAudioEngine();
     registerPushServiceWorker();
-    autoSyncSubscriptionIfNeeded();
+    autoSyncSubscriptionIfNeeded(useFinanceStore.getState().familySyncCode);
 
     // Đồng bộ theme sáng/tối chuẩn xác theo state
     const isDark = useFinanceStore.getState().isDarkMode;
@@ -140,9 +145,9 @@ export default function Home() {
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="flex flex-col items-center space-y-4">
           <div className="w-20 h-20 rounded-3xl overflow-hidden shadow-2xl shadow-amber-500/30 ring-4 ring-amber-400/50 animate-pulse bg-amber-400/10 flex items-center justify-center">
-            <img src="/logo.png" alt="Nabo Final Logo" className="w-full h-full object-cover" />
+            <img src="/logo.png" alt="SuperNaBo Logo" className="w-full h-full object-cover" />
           </div>
-          <span className="text-sm font-bold text-slate-300 tracking-wide">Đang khởi tạo Nabo Final...</span>
+          <span className="text-sm font-bold text-slate-300 tracking-wide">Đang khởi tạo SuperNaBo...</span>
         </div>
       </div>
     );

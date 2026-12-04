@@ -126,7 +126,7 @@ export class PushNotificationManager {
   /**
    * Lấy danh sách đăng ký Push (hỗ trợ cả Upstash Cloud KV và Local File)
    */
-  static async getSubscriptions(familyCode: string = 'FAMILY-FIN-8888'): Promise<PushSubscriptionEntry[]> {
+  static async getSubscriptions(familyCode: string): Promise<PushSubscriptionEntry[]> {
     const now = Date.now();
     const cached = memorySubsCache[familyCode];
     if (cached && now - cached.cachedAt < SUBS_CACHE_TTL_MS) {
@@ -164,7 +164,7 @@ export class PushNotificationManager {
       return false;
     }
 
-    const familyCode = data.familyCode || 'FAMILY-FIN-8888';
+    const familyCode = data.familyCode;
     const current = [...await this.getSubscriptions(familyCode)];
     const existingIndex = current.findIndex(
       (s) => s.endpoint === data.subscription.endpoint
@@ -207,7 +207,7 @@ export class PushNotificationManager {
   /**
    * Hủy đăng ký một thiết bị
    */
-  static async removeSubscription(endpoint: string, familyCode: string = 'FAMILY-FIN-8888') {
+  static async removeSubscription(endpoint: string, familyCode: string) {
     const current = await this.getSubscriptions(familyCode);
     const filtered = current.filter((s) => s.endpoint !== endpoint);
     const remoteSaved = await saveRemoteKvSubs(familyCode, filtered);
@@ -223,7 +223,7 @@ export class PushNotificationManager {
    * Gửi thông báo Push đến gia đình (Gửi cho vợ/chồng)
    */
   static async sendFamilyPush({
-    familyCode = 'FAMILY-FIN-8888',
+    familyCode,
     title,
     body,
     senderMember,
@@ -231,7 +231,7 @@ export class PushNotificationManager {
     excludeEndpoint,
     data = { url: '/' },
   }: {
-    familyCode?: string;
+    familyCode: string;
     title: string;
     body: string;
     senderMember?: string;
@@ -242,7 +242,7 @@ export class PushNotificationManager {
     assertPushConfigured();
     const targets = await this.getSubscriptions(familyCode);
     if (targets.length === 0) {
-      console.log(`[PushManager] No subscribers found for family ${familyCode}`);
+      console.log('[PushManager] No subscribers found');
       return { sent: 0, total: 0 };
     }
 
@@ -312,7 +312,7 @@ export class PushNotificationManager {
   }) {
     assertPushConfigured();
     const payload = JSON.stringify({
-      title: '🔔 FamilyFin - Thử Nghiệm Chuông Báo',
+      title: '🔔 SuperNaBo - Thử Nghiệm Chuông Báo',
       body: 'iPhone của bạn đã sẵn sàng nhận thông báo tức thì từ vợ/chồng!',
       icon: '/icon-192.png',
       badge: '/icon-192.png',

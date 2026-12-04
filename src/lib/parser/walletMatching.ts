@@ -1,0 +1,60 @@
+import { TransactionType, Wallet, WalletType } from '@/types';
+import { containsPhrase, normalizeVi } from '@/lib/utils/autoCategorize';
+
+const banks = [
+  ['mb', 'mbbank', 'quân đội'], ['bidv'], ['vpb', 'vpbank'],
+  ['vcb', 'vietcombank'], ['tcb', 'techcombank'], ['tpbank'], ['momo'], ['hsbc'],
+];
+
+export function sourceWallets(wallets: Wallet[], type: TransactionType) {
+  return wallets.filter(wallet => !wallet.isArchived &&
+    (type !== TransactionType.TRANSFER || wallet.type !== WalletType.CREDIT) &&
+    (type !== TransactionType.EXPENSE || wallet.type !== WalletType.SAVINGS));
+}
+
+export function matchWallet(text: string, candidates: Wallet[]): Wallet | undefined {
+  const has = (...terms: string[]) => terms.some(term => containsPhrase(text, term));
+  const cash = has('tiền mặt', 'tm', 'cash');
+  const credit = has('thẻ', 'tín dụng', 'credit', 'visa', 'mastercard', 'jcb');
+  let best: Wallet | undefined;
+  let highScore = 0;
+
+  for (const wallet of candidates) {
+    // A cash wallet requires an explicit payment phrase, even for custom names.
+    if (wallet.type === WalletType.CASH && !cash) continue;
+    let score = 0;
+    const identity = `${wallet.name} ${wallet.bankId || ''}`;
+    if (wallet.name && has(wallet.name)) score += 20;
+    if (wallet.type === WalletType.CASH && cash) score += 15;
+    if (banks.some(aliases => has(...aliases) && aliases.some(alias => containsPhrase(identity, alias)))) score += 10;
+    const last4 = wallet.accountNumber?.replace(/\D/g, '').slice(-4);
+    if (last4?.length === 4 && has(last4)) score += 30;
+    if (score) {
+      if (credit && wallet.type === WalletType.CREDIT) score += 5;
+      if (!credit && wallet.type === WalletType.CHECKING) score += 3;
+    }
+    if (score > highScore) { best = wallet; highScore = score; }
+  }
+  return best;
+}
+
+export function defaultWallet(wallets: Wallet[], member?: string) {
+  return wallets.find(wallet => wallet.type === WalletType.CHECKING && wallet.owner === member) ||
+    wallets.find(wallet => wallet.type === WalletType.CHECKING);
+}
+
+export function transferPair(wallets: Wallet[], purpose: 'saving' | 'card' | 'cash' | 'internal', walletId = '', note = '') {
+  const active = wallets.filter(wallet => !wallet.isArchived);
+  const sources = sourceWallets(active, TransactionType.TRANSFER);
+  const targetType = purpose === 'saving' ? WalletType.SAVINGS : purpose === 'card' ? WalletType.CREDIT :
+    purpose === 'cash' ? WalletType.CASH : undefined;
+  const targets = targetType ? active.filter(wallet => wallet.type === targetType) :
+    active.filter(wallet => wallet.type === WalletType.CHECKING || wallet.type === WalletType.CASH);
+  const [before, after] = normalizeVi(note).split(/\b(?:sang|vao)\b/);
+  const target = matchWallet(after ?? note, targets) || (targetType ? targets.find(wallet => wallet.id !== walletId) : undefined);
+  const sourceOptions = sources.filter(wallet => wallet.id !== target?.id && (!targetType || wallet.type !== targetType));
+  const writtenSource = after ? matchWallet(before, sourceOptions) : undefined;
+  const source = writtenSource || sourceOptions.find(wallet => wallet.id === walletId) ||
+    defaultWallet(sourceOptions, target?.owner) || sourceOptions[0];
+  return { walletId: source?.id || '', toWalletId: target?.id || targets.find(wallet => wallet.id !== source?.id)?.id || '' };
+}

@@ -143,7 +143,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#ef4444', // red-500
     type: 'EXPENSE',
     isDefault: true,
-    keywords: ['highlands', 'phuc long', 'coffee', 'cafe', 'com', 'pho', 'bun', 'starbucks', 'kfc', 'lotteria', 'pizza', 'haidilao', 'tea', 'tra sua', 'an sang', 'an trua', 'an toi'],
+    keywords: ['highlands', 'phuc long', 'coffee', 'cafe', 'ca phe', 'uong nuoc', 'com', 'pho', 'bun', 'starbucks', 'kfc', 'lotteria', 'pizza', 'haidilao', 'tea', 'tra sua', 'an sang', 'an trua', 'an toi'],
   },
   {
     id: 'cat-market',
@@ -152,7 +152,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#f97316', // orange-500
     type: 'EXPENSE',
     isDefault: true,
-    keywords: ['winmart', 'coopmart', 'bachhoaxanh', 'big c', 'tops market', 'lotte mart', 'aeon', 'mega market', 'cho', 'sieu thi', 'thit', 'rau'],
+    keywords: ['winmart', 'coopmart', 'bachhoaxanh', 'big c', 'tops market', 'lotte mart', 'aeon', 'mega market', 'cho', 'di cho', 'sieu thi', 'thit', 'rau'],
   },
   {
     id: 'cat-transport',
@@ -161,7 +161,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#eab308', // yellow-500
     type: 'EXPENSE',
     isDefault: true,
-    keywords: ['grab', 'be', 'xanh sm', 'petrolimex', 'pv oil', 'xang', 'gui xe', 've cau duong', 'toll', 'taxi'],
+    keywords: ['grab', 'be', 'xanh sm', 'petrolimex', 'pv oil', 'xang', 'gui xe', 'do xang', 've cau duong', 'toll', 'taxi'],
   },
   {
     id: 'cat-bills',
@@ -170,7 +170,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#3b82f6', // blue-500
     type: 'EXPENSE',
     isDefault: true,
-    keywords: ['evn', 'dien luc', 'cap nuoc', 'viettel', 'vnpt', 'fpt', 'internet', 'truyen hinh', 'phi dich vu', 'chung cu', 've sinh'],
+    keywords: ['evn', 'dien luc', 'cap nuoc', 'viettel', 'vnpt', 'fpt', 'internet', 'truyen hinh', 'tien dien', 'tien nuoc', 'tien mang', 'hoa don', 'wifi', 've sinh'],
   },
   {
     id: 'cat-shopping',
@@ -179,7 +179,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#8b5cf6', // violet-500
     type: 'EXPENSE',
     isDefault: true,
-    keywords: ['shopee', 'lazada', 'tiki', 'tiktok shop', 'uniqlo', 'zara', 'h&m', 'decathlon', 'dien may xanh', 'cellphones', 'fpt shop', 'the gioi di dong', 'paylater'],
+    keywords: ['shopee', 'lazada', 'tiki', 'tiktok shop', 'uniqlo', 'zara', 'h&m', 'decathlon', 'dien may xanh', 'cellphones', 'fpt shop', 'the gioi di dong', 'paylater', 'mua ao', 'quan ao', 'giay dep'],
   },
   {
     id: 'cat-health',
@@ -206,7 +206,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#14b8a6', // teal-500
     type: 'EXPENSE',
     isDefault: true,
-    keywords: ['cgv', 'lotte cinema', 'bhd', 'netflix', 'spotify', 'youtube', 've may bay', 'khach san', 'resort', 'tour'],
+    keywords: ['cgv', 'lotte cinema', 'bhd', 'netflix', 'spotify', 'youtube', 've may bay', 'khach san', 'resort', 'tour', 'xem phim'],
+  },
+  {
+    id: 'cat-housing',
+    name: 'Nhà ở & Tiền thuê',
+    icon: 'Home',
+    color: '#0e7490',
+    type: 'EXPENSE',
+    isDefault: true,
+    keywords: ['tien nha', 'thue nha', 'phi dich vu', 'chung cu'],
   },
   {
     id: 'cat-other-exp',
@@ -226,7 +235,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#10b981', // emerald-500
     type: 'INCOME',
     isDefault: true,
-    keywords: ['luong thang', 'salary', 'thuong', 'chuyen luong', 'cty tra luong', 'cong ty cp', 'cong ty tnhh'],
+    keywords: ['luong thang', 'salary', 'luong', 'luong chong', 'chuyen luong', 'cty tra luong', 'cong ty cp', 'cong ty tnhh'],
   },
   {
     id: 'cat-sal-wife',
@@ -235,7 +244,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#059669', // emerald-600
     type: 'INCOME',
     isDefault: true,
-    keywords: ['luong vo', 'luong vo yeu', 'giao duc', 'truong', 'phu cap'],
+    keywords: ['luong vo', 'luong vo yeu', 'luong', 'luong thang', 'salary', 'chuyen luong', 'cty tra luong', 'giao duc', 'truong', 'phu cap'],
   },
   {
     id: 'cat-bonus',
@@ -244,7 +253,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     color: '#6366f1', // indigo-500
     type: 'INCOME',
     isDefault: true,
-    keywords: ['thuong kpi', 'thuong tet', 'thuong quy', 'freelance', 'du an ngoai'],
+    keywords: ['thuong', 'tien thuong', 'lam them', 'thuong kpi', 'thuong tet', 'thuong quy', 'freelance', 'du an ngoai'],
   },
   {
     id: 'cat-invest',

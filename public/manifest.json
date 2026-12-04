@@ -1,7 +1,7 @@
 {
-  "name": "Nabo Final - Tài Chính & Tiết Kiệm",
-  "short_name": "NaBo Final",
-  "description": "Hệ thống Quản lý Tài chính & Tích lũy Tiết kiệm NaBo Final",
+  "name": "SuperNaBo - Tài Chính & Tiết Kiệm",
+  "short_name": "SuperNaBo",
+  "description": "Hệ thống Quản lý Tài chính & Tích lũy Tiết kiệm SuperNaBo",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#080c14",

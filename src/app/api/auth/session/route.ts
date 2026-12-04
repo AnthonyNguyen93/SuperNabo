@@ -1,0 +1,42 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { appConfig, isSameSiteWrite, issueSession, SESSION_COOKIE, SESSION_SECONDS, validSession } from '@/lib/server/session';
+import { permitPasscodeAttempt, verifyPasscode } from '@/lib/server/passcode';
+import { boundedJson } from '@/lib/server/notebookHttp';
+import { previewMode } from '@/lib/server/notebookAuth';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function reply(body: object, status = 200) {
+  return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+export async function GET(request: NextRequest) {
+  if (previewMode()) return reply({ familyCode: 'PREVIEW-NOTEBOOK' });
+  const config = appConfig();
+  if (!config) return reply({ error: 'Máy chủ chưa cấu hình khóa PIN.' }, 503);
+  if (!await validSession(request.cookies.get(SESSION_COOKIE)?.value)) return reply({}, 401);
+  return reply({ familyCode: config.family });
+}
+
+export async function POST(request: NextRequest) {
+  if (!isSameSiteWrite(request)) return reply({}, 403);
+  const config = appConfig();
+  if (!config) return reply({ error: 'Máy chủ chưa cấu hình khóa PIN.' }, 503);
+  let pin: unknown;
+  try { pin = (await boundedJson(request, 128))?.pin; }
+  catch { return reply({ error: 'Yêu cầu không hợp lệ.' }, 400); }
+  if (typeof pin !== 'string' || !/^\d{4,6}$/.test(pin)) return reply({ error: 'Nhập PIN gồm 4–6 chữ số.' }, 400);
+
+  try {
+    if (!await permitPasscodeAttempt()) return reply({ error: 'Quá nhiều lần thử. Hãy đợi 15 phút.' }, 429);
+    if (!await verifyPasscode(pin, config.hash)) return reply({ error: 'Mã PIN không đúng.' }, 401);
+    const response = reply({ familyCode: config.family });
+    response.cookies.set(SESSION_COOKIE, await issueSession(), {
+      httpOnly: true, sameSite: 'lax', secure: true, path: '/', maxAge: SESSION_SECONDS,
+    });
+    return response;
+  } catch {
+    return reply({ error: 'Tạm thời chưa xác thực được. Hãy thử lại sau.' }, 503);
+  }
+}

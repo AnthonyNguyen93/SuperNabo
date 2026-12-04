@@ -1,5 +1,7 @@
 'use client';
 
+import { dueCountdownLabel } from '@/lib/utils/calendar';
+
 import React, { useState } from 'react';
 import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -197,7 +199,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               <div className="flex justify-between">
                 <span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
                 <span className={`font-bold ${cycle.isUrgent ? 'text-rose-300 animate-pulse' : 'text-emerald-300'}`}>
-                  Hạn trả: {cycle.daysUntilDue} ngày
+                  {dueCountdownLabel(cycle.daysUntilDue)}
                 </span>
               </div>
             </div>

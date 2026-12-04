@@ -1,5 +1,7 @@
 import { CreditCardStatementInfo, Member, MemberProfile, Wallet, WalletType } from '@/types';
-import { format, parseISO, isToday, isYesterday, differenceInDays } from 'date-fns';
+import { format, parseISO, isToday, isYesterday } from 'date-fns';
+import { calendarDate, calendarDay, vietnamDate } from './calendar';
+import { remainingStatement } from './cardManagement';
 import { vi } from 'date-fns/locale';
 
 /**
@@ -143,38 +145,35 @@ export function getMemberLabel(
 /**
  * Tính toán chu kỳ sao kê và ngày đến hạn thanh toán của Thẻ tín dụng
  */
-export function calculateCreditCardCycle(wallet: Wallet): CreditCardStatementInfo | null {
+export function calculateCreditCardCycle(wallet: Wallet, now = new Date()): CreditCardStatementInfo | null {
   if (wallet.type !== WalletType.CREDIT || !wallet.statementDay || !wallet.dueDay) {
     return null;
   }
 
-  const today = new Date();
-  const currentYear = today.getFullYear();
-  const currentMonth = today.getMonth(); // 0 - 11
-  const currentDate = today.getDate();
+  const today = vietnamDate(now);
+  const [year, month] = today.split('-').map(Number);
+  const nextDate = (day: number) => {
+    const thisMonth = calendarDate(year, month - 1, day);
+    return thisMonth >= today ? thisMonth : calendarDate(year, month, day);
+  };
 
   const creditLimit = wallet.creditLimit || 0;
   // Số dư thẻ tín dụng luôn âm khi nợ, chuyển về số dương biểu thị dư nợ
   const currentDebt = Math.abs(wallet.balance < 0 ? wallet.balance : 0);
   const availableLimit = Math.max(0, creditLimit - currentDebt);
 
-  // Tính ngày sao kê tiếp theo
-  let nextStatementDate = new Date(currentYear, currentMonth, wallet.statementDay);
-  if (currentDate > wallet.statementDay) {
-    // Nếu đã qua ngày sao kê tháng này, ngày sao kê tiếp là tháng sau
-    nextStatementDate = new Date(currentYear, currentMonth + 1, wallet.statementDay);
+  const statementDate = nextDate(wallet.statementDay);
+  let dueDate = nextDate(wallet.dueDay);
+  const actual = wallet.creditDetails?.statement;
+  if (actual) {
+    try {
+      calendarDay(actual.dueDate);
+      if ((remainingStatement(actual) ?? 0) > 0) dueDate = actual.dueDate;
+    } catch { /* Ignore invalid legacy statement dates. */ }
   }
-
-  // Tính ngày đến hạn thanh toán tiếp theo
-  let nextDueDate = new Date(currentYear, currentMonth, wallet.dueDay);
-  if (currentDate > wallet.dueDay) {
-    nextDueDate = new Date(currentYear, currentMonth + 1, wallet.dueDay);
-  }
-
-  const daysUntilDue = differenceInDays(nextDueDate, today);
-  const daysUntilStatement = differenceInDays(nextStatementDate, today);
-
-  const isUrgent = currentDebt > 0 && daysUntilDue >= 0 && daysUntilDue <= 3;
+  const daysUntilDue = calendarDay(dueDate) - calendarDay(today);
+  const daysUntilStatement = calendarDay(statementDate) - calendarDay(today);
+  const isUrgent = currentDebt > 0 && daysUntilDue <= 3;
 
   return {
     walletId: wallet.id,
@@ -185,11 +184,11 @@ export function calculateCreditCardCycle(wallet: Wallet): CreditCardStatementInf
     availableLimit,
     statementDay: wallet.statementDay,
     dueDay: wallet.dueDay,
-    daysUntilDue: Math.max(0, daysUntilDue),
-    daysUntilStatement: Math.max(0, daysUntilStatement),
+    daysUntilDue: daysUntilDue,
+    daysUntilStatement: daysUntilStatement,
     isUrgent,
-    dueDateFormatted: format(nextDueDate, 'dd/MM/yyyy'),
-    statementDateFormatted: format(nextStatementDate, 'dd/MM/yyyy'),
+    dueDateFormatted: formatDisplayDate(dueDate),
+    statementDateFormatted: formatDisplayDate(statementDate),
   };
 }
 
@@ -203,17 +202,15 @@ export interface BestCardRecommendation {
 /**
  * Thuật toán tính toán Thẻ tín dụng tối ưu nhất để quẹt hôm nay (Tối đa ngày miễn lãi)
  */
-export function getBestCreditCardForToday(wallets: Wallet[]): BestCardRecommendation | null {
+export function getBestCreditCardForToday(wallets: Wallet[], now = new Date()): BestCardRecommendation | null {
   const creditCards = wallets.filter(
     (w) => w.type === WalletType.CREDIT && !w.isArchived && w.statementDay && w.dueDay
   );
 
   if (creditCards.length === 0) return null;
 
-  const today = new Date();
-  const currentDate = today.getDate();
-  const currentMonth = today.getMonth();
-  const currentYear = today.getFullYear();
+  const today = vietnamDate(now);
+  const [year, month] = today.split('-').map(Number);
 
   let bestCard: Wallet | null = null;
   let maxDaysFree = -1;
@@ -224,23 +221,19 @@ export function getBestCreditCardForToday(wallets: Wallet[]): BestCardRecommenda
     const stmtDay = card.statementDay || 20;
     const dueDay = card.dueDay || 5;
 
-    let targetDueDate: Date;
-    // Nếu hôm nay đã qua ngày chốt sao kê, giao dịch này rơi vào kỳ sao kê tháng sau -> hạn trả là tháng kế tiếp nữa
-    if (currentDate >= stmtDay) {
-      targetDueDate = new Date(currentYear, currentMonth + 2, dueDay);
-    } else {
-      // Chưa qua ngày chốt sao kê tháng này -> hạn trả là tháng sau
-      targetDueDate = new Date(currentYear, currentMonth + 1, dueDay);
-    }
-
-    const daysFree = differenceInDays(targetDueDate, today);
+    const afterStatement = today >= calendarDate(year, month - 1, stmtDay);
+    const statementMonth = month - 1 + (afterStatement ? 1 : 0);
+    const statementDate = calendarDate(year, statementMonth, stmtDay);
+    let dueDate = calendarDate(year, statementMonth, dueDay);
+    if (dueDate <= statementDate) dueDate = calendarDate(year, statementMonth + 1, dueDay);
+    const daysFree = calendarDay(dueDate) - calendarDay(today);
 
     if (daysFree > maxDaysFree) {
       maxDaysFree = daysFree;
       bestCard = card;
-      bestDueDateStr = format(targetDueDate, 'dd/MM/yyyy');
-      if (currentDate >= stmtDay) {
-        bestReason = `Vừa qua ngày chốt sao kê (${stmtDay}/${currentMonth + 1}) nên được miễn lãi tối đa`;
+      bestDueDateStr = formatDisplayDate(dueDate);
+      if (afterStatement) {
+        bestReason = `Vừa qua ngày chốt sao kê (${stmtDay}/${month}) nên được miễn lãi tối đa`;
       } else {
         bestReason = `Hạn trả nợ xa nhất (${bestDueDateStr})`;
       }

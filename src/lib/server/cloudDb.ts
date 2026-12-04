@@ -1,15 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS } from '@/lib/constants/seedData';
+import { migrateCategories } from '@/lib/utils/categoryDefaults';
 import { mergeFullState, SyncPayload } from '@/lib/sync/merger';
 
 const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
 const DATA_DIR = isVercel ? path.join('/tmp', 'familyfin') : path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'family-db.json');
-
-// In-memory cache để phản hồi siêu tốc
-const memoryDbCache: Record<string, { data: SyncPayload; cachedAt: number }> = {};
-const CACHE_TTL_MS = 2000;
 
 function getKvCredentials(): { url: string | undefined; token: string | undefined } {
   const url =
@@ -33,7 +30,7 @@ function getDefaultFamilyData(): SyncPayload {
   return {
     wallets: DEFAULT_CLEAN_WALLETS,
     transactions: [],
-    categories: DEFAULT_CATEGORIES,
+    categories: migrateCategories(DEFAULT_CATEGORIES),
     members: DEFAULT_MEMBERS,
     deletedTxIds: {},
     deletedWalletIds: {},
@@ -45,157 +42,83 @@ function getDefaultFamilyData(): SyncPayload {
 
 // 1. Lưu trữ cục bộ trên file system (File-based)
 function readLocalFile(): Record<string, SyncPayload> {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (!fs.existsSync(DB_FILE)) {
-      const init: Record<string, SyncPayload> = {
-        'FAMILY-FIN-8888': getDefaultFamilyData(),
-      };
-      try {
-        fs.writeFileSync(DB_FILE, JSON.stringify(init, null, 2), 'utf-8');
-      } catch (e) {}
-      return init;
-    }
-    const content = fs.readFileSync(DB_FILE, 'utf-8');
-    return JSON.parse(content);
-  } catch (e) {
-    return { 'FAMILY-FIN-8888': getDefaultFamilyData() };
-  }
+  if (!fs.existsSync(DB_FILE)) return {};
+  return JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
 }
 
 function writeLocalFile(allData: Record<string, SyncPayload>) {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(DB_FILE, JSON.stringify(allData, null, 2), 'utf-8');
-  } catch (e) {
-    // Non-fatal on serverless
-  }
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temp = DB_FILE + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(allData, null, 2), 'utf-8');
+  fs.renameSync(temp, DB_FILE);
 }
 
-// 2. Tương tác với Remote Global KV / Upstash / Cloud KV
-async function fetchRemoteKv(familyCode: string): Promise<SyncPayload | null> {
+function remoteConnection() {
   const { url, token } = getKvCredentials();
-
-  if (url && token) {
-    try {
-      const res = await fetch(`${url}/get/familyfin_${encodeURIComponent(familyCode)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.result) {
-          const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
-          if (parsed && (Array.isArray(parsed.wallets) || Array.isArray(parsed.transactions))) {
-            return parsed;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Upstash KV fetch error:', err);
-    }
-  }
-
+  if (url?.startsWith('https://') && token) return { url, token };
+  if (url || token || process.env.VERCEL === '1') throw Error('Kho lưu trữ tài chính chưa được cấu hình.');
   return null;
 }
 
-async function saveRemoteKv(familyCode: string, payload: SyncPayload): Promise<boolean> {
-  const { url, token } = getKvCredentials();
-
-  if (url && token) {
-    try {
-      const res = await fetch(`${url}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(['SET', `familyfin_${familyCode}`, JSON.stringify(payload)]),
-      });
-      if (res.ok) {
-        return true;
-      }
-    } catch (err) {
-      console.warn('Upstash KV save error:', err);
-    }
-  }
-
-  return false;
+async function redis(connection: NonNullable<ReturnType<typeof remoteConnection>>, args: (string | number)[]) {
+  const response = await fetch(connection.url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${connection.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args), cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw Error('Kho lưu trữ tài chính không phản hồi.');
+  const data = await response.json();
+  if (!data || data.error || !Object.hasOwn(data, 'result')) throw Error('Kho lưu trữ tài chính từ chối yêu cầu.');
+  return data.result;
 }
 
-/**
- * Quản lý CSDL Đám Mây Gia Đình (Hybrid In-Memory + File + Persistent Cloud KV)
- */
+function decode(raw: unknown): SyncPayload {
+  if (raw === null) return getDefaultFamilyData();
+  if (typeof raw !== 'string') throw Error('Dữ liệu tài chính chưa hợp lệ.');
+  const data = JSON.parse(raw);
+  if (!Array.isArray(data?.wallets) || !Array.isArray(data.transactions)) throw Error('Dữ liệu tài chính chưa hợp lệ.');
+  return { ...data, categories: migrateCategories(data.categories || []) };
+}
+
+function combine(current: SyncPayload, incoming: Partial<SyncPayload>) {
+  return {
+    ...mergeFullState(current, incoming),
+    lastUpdated: new Date(Math.max(Date.now(), (Date.parse(current.lastUpdated || '') || 0) + 1)).toISOString(),
+    updatedBy: incoming.updatedBy || 'DEVICE',
+  };
+}
+
 export class CloudDbManager {
-  /**
-   * Lấy dữ liệu mới nhất của gia đình
-   */
-  static async getFamilyData(familyCode: string = 'FAMILY-FIN-8888'): Promise<SyncPayload> {
-    const now = Date.now();
-
-    // 1. Kiểm tra Memory Cache
-    const cached = memoryDbCache[familyCode];
-    if (cached && now - cached.cachedAt < CACHE_TTL_MS) {
-      return cached.data;
-    }
-
-    // 2. Thử lấy từ Remote Cloud KV (Upstash / Vercel KV)
-    const remoteData = await fetchRemoteKv(familyCode);
-    if (remoteData) {
-      memoryDbCache[familyCode] = {
-        data: remoteData,
-        cachedAt: now,
-      };
-      return remoteData;
-    }
-
-    // 3. Lấy từ Local File System
-    const localDb = readLocalFile();
-    const current = localDb[familyCode] || getDefaultFamilyData();
-
-    memoryDbCache[familyCode] = {
-      data: current,
-      cachedAt: now,
-    };
-
-    return current;
+  static async getFamilyData(familyCode: string): Promise<SyncPayload> {
+    const connection = remoteConnection();
+    if (connection) return decode(await redis(connection, ['GET', `familyfin_${familyCode}`]));
+    const data = readLocalFile();
+    const existing = Object.hasOwn(data, familyCode) ? data[familyCode] : null;
+    return existing ? { ...existing, categories: migrateCategories(existing.categories || []) } : getDefaultFamilyData();
   }
 
-  /**
-   * Hợp nhất và Lưu dữ liệu mới của gia đình (Smart Merge)
-   */
-  static async saveFamilyData(
-    familyCode: string = 'FAMILY-FIN-8888',
-    incomingData: Partial<SyncPayload>
-  ): Promise<SyncPayload> {
-    // 1. Lấy dữ liệu hiện tại trên Server/Cloud
-    const current = await this.getFamilyData(familyCode);
+  static async saveFamilyData(familyCode: string, incoming: Partial<SyncPayload>): Promise<SyncPayload> {
+    const connection = remoteConnection();
+    if (!connection) {
+      const data = readLocalFile();
+      const existing = Object.hasOwn(data, familyCode) ? data[familyCode] : getDefaultFamilyData();
+      const merged = combine(existing, incoming);
+      writeLocalFile({ ...data, [familyCode]: merged });
+      return merged;
+    }
 
-    // 2. Smart Merge không bao giờ làm mất dữ liệu của 2 bên
-    const merged = mergeFullState(current, incomingData);
-    merged.lastUpdated = new Date().toISOString();
-    merged.updatedBy = incomingData.updatedBy || 'DEVICE';
-
-    // 3. Cập nhật Memory Cache
-    memoryDbCache[familyCode] = {
-      data: merged,
-      cachedAt: Date.now(),
-    };
-
-    // 4. Lưu Local File
-    const localDb = readLocalFile();
-    localDb[familyCode] = merged;
-    writeLocalFile(localDb);
-
-    // 5. Lưu lên Remote Cloud KV bất đồng bộ
-    saveRemoteKv(familyCode, merged).catch((err) => {
-      console.warn('Background Cloud KV save failed:', err);
-    });
-
-    return merged;
+    const key = `familyfin_${familyCode}`;
+    // Merge against the exact version we read. Retry if another device wrote first.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const raw = await redis(connection, ['GET', key]);
+      const merged = combine(decode(raw), incoming);
+      const stored = await redis(connection, [
+        'EVAL', "local current=redis.call('GET',KEYS[1]); if (current or '')~=ARGV[1] then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1",
+        1, key, raw ?? '', JSON.stringify(merged),
+      ]);
+      if (stored === 1) return merged;
+      if (stored !== 0) throw Error('Không xác nhận được lưu dữ liệu tài chính.');
+    }
+    throw Error('Dữ liệu vừa cập nhật trên thiết bị khác. Hãy thử lại.');
   }
 }

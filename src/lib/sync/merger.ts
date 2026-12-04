@@ -1,3 +1,4 @@
+import { migrateCategories } from '@/lib/utils/categoryDefaults';
 import { Category, MemberProfile, Transaction, TransactionType, Wallet } from '@/types';
 
 export interface SyncPayload {
@@ -20,7 +21,7 @@ export function recalculateWalletBalances(
   transactions: Transaction[] = []
 ): Wallet[] {
   // Tính tổng dòng tiền cho từng ví từ danh sách giao dịch
-  const deltas: Record<string, number> = {};
+  const deltas: Record<string, number> = Object.create(null);
 
   for (const tx of transactions) {
     if (!tx || !tx.amount) continue;
@@ -70,6 +71,16 @@ export function recalculateWalletBalances(
       balance: cleanInitial + netDelta,
     };
   });
+}
+
+// Older exports may have a current balance but no base balance. Derive the base
+// exactly once from that copy's own transactions before merging newer entries.
+export function migrateWalletBalances(wallets: Wallet[], transactions: Transaction[]): Wallet[] {
+  const legacy = wallets.filter(wallet => wallet && wallet.initialBalance == null && Number.isFinite(wallet.balance));
+  if (!legacy.length) return wallets;
+  const deltas = new Map(recalculateWalletBalances(legacy, transactions).map(wallet => [wallet.id, wallet.balance]));
+  return wallets.map(wallet => deltas.has(wallet?.id) ?
+    { ...wallet, initialBalance: wallet.balance - (deltas.get(wallet.id) || 0) } : wallet);
 }
 
 /**
@@ -170,25 +181,16 @@ export function mergeWallets(
 
   for (const w of localWallets) {
     if (!w || !w.id) continue;
-    if (deletedWalletIds[w.id]) continue;
+    if (isDeleted(w, deletedWalletIds)) continue;
     walletMap.set(w.id, w);
   }
 
   for (const w of remoteWallets) {
     if (!w || !w.id) continue;
-    if (deletedWalletIds[w.id]) continue;
+    if (isDeleted(w, deletedWalletIds)) continue;
 
-    const actualId = w.id === 'w-cc-bidv' ? 'w-cc-vpbank' : w.id;
-    const actualWallet: Wallet =
-      w.id === 'w-cc-bidv'
-        ? {
-            ...w,
-            id: 'w-cc-vpbank',
-            name: 'Thẻ Tín Dụng VPBank (Vợ)',
-            color: '#06b6d4',
-          }
-        : w;
-
+    const actualId = w.id;
+    const actualWallet = w;
     const existing = walletMap.get(actualId);
     if (!existing) {
       walletMap.set(actualId, actualWallet);
@@ -238,12 +240,13 @@ export function mergeCategories(
 
   for (const c of remoteCategories) {
     if (!c || !c.id) continue;
-    if (!catMap.has(c.id)) {
+    const existing = catMap.get(c.id);
+    if (!existing || Date.parse(c.updatedAt || "") > (Date.parse(existing.updatedAt || "") || 0)) {
       catMap.set(c.id, c);
     }
   }
 
-  return Array.from(catMap.values());
+  return migrateCategories(Array.from(catMap.values()));
 }
 
 /**
@@ -258,13 +261,13 @@ export function mergeMembers(
 
   for (const m of localMembers) {
     if (!m || !m.id) continue;
-    if (deletedMemberIds[m.id]) continue;
+    if (isDeleted(m, deletedMemberIds)) continue;
     memberMap.set(m.id, m);
   }
 
   for (const m of remoteMembers) {
     if (!m || !m.id) continue;
-    if (deletedMemberIds[m.id]) continue;
+    if (isDeleted(m, deletedMemberIds)) continue;
 
     const existing = memberMap.get(m.id);
     if (!existing) {
@@ -288,20 +291,9 @@ export function mergeFullState(
   local: Partial<SyncPayload>,
   remote: Partial<SyncPayload>
 ): SyncPayload {
-  const combinedDeletedTxs = {
-    ...(local.deletedTxIds || {}),
-    ...(remote.deletedTxIds || {}),
-  };
-
-  const combinedDeletedWallets = {
-    ...(local.deletedWalletIds || {}),
-    ...(remote.deletedWalletIds || {}),
-  };
-
-  const combinedDeletedMembers = {
-    ...(local.deletedMemberIds || {}),
-    ...(remote.deletedMemberIds || {}),
-  };
+  const combinedDeletedTxs = mergeTombstones(local.deletedTxIds, remote.deletedTxIds);
+  const combinedDeletedWallets = mergeTombstones(local.deletedWalletIds, remote.deletedWalletIds);
+  const combinedDeletedMembers = mergeTombstones(local.deletedMemberIds, remote.deletedMemberIds);
 
   const mergedTxs = mergeTransactions(
     local.transactions || [],
@@ -310,8 +302,8 @@ export function mergeFullState(
   );
 
   const rawMergedWallets = mergeWallets(
-    local.wallets || [],
-    remote.wallets || [],
+    migrateWalletBalances(local.wallets || [], local.transactions || []),
+    migrateWalletBalances(remote.wallets || [], remote.transactions || []),
     combinedDeletedWallets
   );
 
@@ -345,4 +337,19 @@ export function mergeFullState(
     lastUpdated,
     updatedBy: remote.updatedBy || local.updatedBy || 'SYNC_MERGER',
   };
+}
+
+export function mergeTombstones(local: Record<string, string> = {}, remote: Record<string, string> = {}) {
+  const merged = { ...local };
+  for (const [id, time] of Object.entries(remote)) {
+    if (!Object.hasOwn(merged, id) || time > merged[id]) Object.defineProperty(merged, id, {
+      value: time, writable: true, enumerable: true, configurable: true,
+    });
+  }
+  return merged;
+}
+
+function isDeleted(row: { id: string; updatedAt?: string; createdAt?: string }, tombstones: Record<string, string>) {
+  return Object.hasOwn(tombstones, row.id) &&
+    Date.parse(tombstones[row.id]) >= (Date.parse(row.updatedAt || row.createdAt || '') || 0);
 }

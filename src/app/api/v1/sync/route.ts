@@ -1,3 +1,4 @@
+import { familyScope } from '@/lib/server/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { CloudDbManager } from '@/lib/server/cloudDb';
 import { PushNotificationManager } from '@/lib/server/pushManager';
@@ -8,7 +9,8 @@ export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
-    const familyCode = req.nextUrl.searchParams.get('familyCode') || 'FAMILY-FIN-8888';
+    const familyCode = familyScope(req.nextUrl.searchParams.get('familyCode'));
+    if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
     const data = await CloudDbManager.getFamilyData(familyCode);
 
     return NextResponse.json(
@@ -37,7 +39,6 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
-      familyCode = 'FAMILY-FIN-8888',
       wallets,
       transactions,
       categories,
@@ -47,6 +48,8 @@ export async function POST(req: NextRequest) {
       deletedMemberIds,
       updatedBy = 'DEVICE',
     } = body;
+    const familyCode = familyScope(body.familyCode);
+    if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
 
     // 1. Lấy dữ liệu trước khi merge để phát hiện giao dịch mới / sửa
     const previousData = await CloudDbManager.getFamilyData(familyCode);

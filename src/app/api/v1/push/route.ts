@@ -1,3 +1,4 @@
+import { familyScope } from '@/lib/server/session';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   PushNotificationManager,
@@ -22,7 +23,9 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { action, subscription, familyCode, memberName, deviceName } = body;
+    const { action, subscription, memberName, deviceName } = body;
+    const familyCode = familyScope(body.familyCode);
+    if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
 
     if (action === 'subscribe' || action === 'test') assertPushConfigured();
 
@@ -36,7 +39,7 @@ export async function POST(req: NextRequest) {
 
       const saved = await PushNotificationManager.saveSubscription({
         subscription,
-        familyCode: familyCode || 'FAMILY-FIN-8888',
+        familyCode,
         memberName: memberName || 'Thành viên',
         deviceName: deviceName || 'iPhone',
       });
@@ -49,7 +52,7 @@ export async function POST(req: NextRequest) {
 
     if (action === 'unsubscribe') {
       if (subscription?.endpoint) {
-        await PushNotificationManager.removeSubscription(subscription.endpoint, familyCode || 'FAMILY-FIN-8888');
+        await PushNotificationManager.removeSubscription(subscription.endpoint, familyCode);
       }
       return NextResponse.json({
         success: true,

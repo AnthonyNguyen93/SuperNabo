@@ -1,5 +1,7 @@
 'use client';
 
+import { dueCountdownLabel } from '@/lib/utils/calendar';
+
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND, calculateCreditCardCycle } from '@/lib/utils/formatters';
@@ -105,7 +107,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
                 <div className="text-[11px] text-amber-200 font-medium bg-black/25 px-2.5 py-0.5 rounded-full border border-amber-300/25 flex items-center gap-1">
                   <span>Hạn trả:</span>
                   <strong className="text-amber-300 font-bold">{urgentCard.dueDateFormatted}</strong>
-                  <span className="text-rose-300 font-semibold">(còn {urgentCard.daysUntilDue} ngày)</span>
+                  <span className="text-rose-300 font-semibold">({dueCountdownLabel(urgentCard.daysUntilDue)})</span>
                 </div>
               )}
             </div>

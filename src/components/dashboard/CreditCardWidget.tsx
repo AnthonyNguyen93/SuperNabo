@@ -1,5 +1,7 @@
 'use client';
 
+import { dueCountdownLabel } from '@/lib/utils/calendar';
+
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Wallet, WalletType } from '@/types';
@@ -154,7 +156,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                 <span>Khả dụng: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{formatVND(cycle.availableLimit)}</strong></span>
                 <span className={cycle.isUrgent ? 'text-rose-500 font-bold' : ''}>
-                  Hạn trả: Ngày {cycle.dueDay} (còn {cycle.daysUntilDue} ngày)
+                  Hạn trả: Ngày {cycle.dueDay} ({dueCountdownLabel(cycle.daysUntilDue)})
                 </span>
               </div>
             </div>

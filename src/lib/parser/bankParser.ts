@@ -1,4 +1,11 @@
-import { Category, Member, ParsedBankResult, TransactionType, Wallet, WalletType } from '@/types';
+import { Category, Member, ParsedBankResult, TransactionType, Wallet } from '@/types';
+import { calendarDay, vietnamDate } from '@/lib/utils/calendar';
+import { containsPhrase, fallbackCategory, internalPurpose, matchCategory } from '@/lib/utils/autoCategorize';
+import { defaultWallet, matchWallet, sourceWallets, transferPair } from './walletMatching';
+
+const datePattern = /(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{4})?)(?![\d/])/;
+const moneyPattern = new RegExp(String.raw`(^|[^\p{L}\d.,])([+-]?\d+\s*(?:tr|triệu|trieu|củ|cu|m)\s*\d+(?:\s*k)?|[+-]?\d{1,3}(?:[.,]\d{3})+(?:\s*(?:vnd|vnđ|đ|₫))?|[+-]?\d+(?:[.,]\d+)?\s*(?:triệu|trieu|tr|củ|cu|m|nghìn|nghin|ngàn|ngan|ng|lít|lit|k|vnd|vnđ|đ|₫)|[+-]?\d{4,})(?![\p{L}\d.,])`, 'iu');
+
 
 export class BankParserEngine {
   /**
@@ -6,10 +13,10 @@ export class BankParserEngine {
    */
   public static parseAmount(rawInput: string): number {
     if (!rawInput) return 0;
-    const raw = rawInput.trim().toLowerCase();
+    const raw = rawInput.trim().toLowerCase().replace(/củ|\bcu\b|cu(?=\d)/g, 'tr').replace(/lít|lit/g, 'k');
 
     // Compound 1tr5, 1tr250, 1tr250k
-    const compoundTrMatch = raw.match(/^(\d+)\s*(?:tr|triệu|m)\s*(\d+)(?:\s*k)?$/i);
+    const compoundTrMatch = raw.match(/^(\d+)\s*(?:tr|triệu|trieu|m)\s*(\d+)(?:\s*k)?$/i);
     if (compoundTrMatch) {
       const millions = parseInt(compoundTrMatch[1], 10);
       const remainderStr = compoundTrMatch[2];
@@ -50,179 +57,59 @@ export class BankParserEngine {
     return !isNaN(val) && val > 0 ? val : 0;
   }
 
+
   public static parse(
-    rawText: string,
-    wallets: Wallet[] = [],
-    categories: Category[] = []
+    rawText: string, wallets: Wallet[] = [], categories: Category[] = [], now = new Date(),
+    defaultMember: string = Member.FAMILY,
   ): ParsedBankResult {
     const text = rawText.trim();
-    if (!text) {
-      return {
-        bank: 'UNKNOWN',
-        type: TransactionType.EXPENSE,
-        amount: 0,
-        member: Member.FAMILY,
-        date: new Date().toISOString(),
-        confidence: 0,
-        raw: text,
-      };
+    const today = vietnamDate(now);
+    let date = today;
+    const dateMatch = text.match(datePattern);
+    if (dateMatch) {
+      const [day, month, year = today.slice(0, 4)] = dateMatch[1].split('/');
+      const candidate = month ? `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` : day;
+      try { calendarDay(candidate); date = candidate; } catch { /* Keep today for malformed dates. */ }
     }
 
-    // =========================================================================
-    // 1. NLP NATURAL LANGUAGE QUICK FORMATS:
-    // "ăn phở : 40k", "đi chợ 400k", "mua thuốc - 90 k", "quần áo Thóc 100 k"
-    // =========================================================================
-    const suffixRegex = /^(.+?)[-:=–—\s]+(\d+(?:[.,]\d+)?\s*(?:tr|triệu|m|k|nghìn|ngàn|ng|đ|₫|vnd)?(?:\s*\d+(?:k|nghìn)?)?|\d{1,3}(?:[.,]\d{3})+(?:\s*(?:đ|₫|vnd))?|\d{4,}(?:\s*(?:đ|₫|vnd))?)\s*$/i;
-    const prefixRegex = /^(\d+(?:[.,]\d+)?\s*(?:tr|triệu|m|k|nghìn|ngàn|ng)(?:\s*\d+(?:k|nghìn)?)?|\d{1,3}(?:[.,]\d{3})+(?:\s*(?:đ|₫|vnd))?|\d{4,}(?:\s*(?:đ|₫|vnd))?)[-:=–—\s]+(.+)$/i;
-
-    let naturalDesc = '';
-    let naturalAmount = 0;
-
-    const suffixMatch = text.match(suffixRegex);
-    if (suffixMatch) {
-      const parsedAmt = this.parseAmount(suffixMatch[2]);
-      if (parsedAmt > 0) {
-        naturalDesc = suffixMatch[1].replace(/^[-*•\s]+/, '').trim();
-        naturalAmount = parsedAmt;
-      }
-    } else {
-      const prefixMatch = text.match(prefixRegex);
-      if (prefixMatch) {
-        const parsedAmt = this.parseAmount(prefixMatch[1]);
-        if (parsedAmt > 0) {
-          naturalDesc = prefixMatch[2].replace(/^[-*•\s]+/, '').trim();
-          naturalAmount = parsedAmt;
-        }
-      }
+    const withoutDate = dateMatch ? text.replace(dateMatch[0], ' ') : text;
+    const sms = withoutDate.match(/(?:GD|giao dịch)\s*:\s*([+-])\s*([\d.,]+)\s*(?:vnd|vnđ|đ|₫)/i);
+    const account = text.match(/(?:\bTK\b|thẻ|\bthe\b)\s*(?:MB|VPBank|BIDV)?\s*\**(\d{4,})/i);
+    const accountOrCard = account?.[1].slice(-4);
+    // Account numbers are identifiers, even when a notification omits a currency code.
+    const amountText = account ? withoutDate.replace(account[0], ' ') : withoutDate;
+    const money = amountText.match(moneyPattern);
+    const rawAmount = sms?.[2] || money?.[2] || '';
+    const amount = this.parseAmount(rawAmount.replace(/^[+-]/, ''));
+    const noteText = (sms ? text.split(/\bND\s*:/i)[1]?.trim() || text :
+      amountText.replace(rawAmount, ' ').replace(/^[\s:+=•*-]+/, '').trim()) || text;
+    const has = (...keywords: string[]) => keywords.some(keyword => containsPhrase(noteText, keyword));
+    const purpose = sms ? undefined : internalPurpose(noteText);
+    const income = sms ? sms[1] === '+' : rawAmount.startsWith('+') ||
+      has('lương', 'salary', 'thưởng', 'thu nhập', 'tiền về', 'hoàn tiền', 'nhận được', 'được cho', 'lãi', 'bán hàng', 'làm thêm');
+    const type = purpose ? TransactionType.TRANSFER : income ? TransactionType.INCOME : TransactionType.EXPENSE;
+    const candidates = sourceWallets(wallets, type);
+    const explicitMember = has('lương vợ', 'nhật hà', 'vợ') ? Member.WIFE :
+      has('lương chồng', 'thành nam', 'chồng') ? Member.HUSBAND : undefined;
+    const explicitWallet = matchWallet(text + ' ' + (accountOrCard || ''), candidates);
+    let walletId = explicitWallet?.id || defaultWallet(candidates, explicitMember || defaultMember)?.id;
+    let toWalletId: string | undefined;
+    if (purpose) {
+      const pair = transferPair(wallets, purpose, explicitWallet?.id, text);
+      walletId = pair.walletId;
+      toWalletId = pair.toWalletId;
     }
-
-    if (naturalAmount > 0 && naturalDesc) {
-      const lowerDesc = naturalDesc.toLowerCase();
-      const isIncome = /lương|thưởng|thu nhập|tiền về|hoàn tiền|lãi|bán hàng/i.test(lowerDesc);
-      const transType = isIncome ? TransactionType.INCOME : TransactionType.EXPENSE;
-
-      // Member extraction
-      let matchedMember: string | Member = Member.FAMILY;
-      if (/thóc|con|bé/i.test(lowerDesc)) matchedMember = 'THOC';
-      else if (/vợ|vợ yêu|hà/i.test(lowerDesc)) matchedMember = Member.WIFE;
-      else if (/chồng|nam/i.test(lowerDesc)) matchedMember = Member.HUSBAND;
-
-      // Category matching
-      let matchedCategory: Category | undefined;
-      if (isIncome) {
-        matchedCategory = categories.find((c) => c.type === TransactionType.INCOME);
-      } else {
-        if (/phở|bún|cơm|ăn|uống|cafe|cà phê|trà sữa|bánh|nhậu/i.test(lowerDesc)) {
-          matchedCategory = categories.find((c) => c.id === 'cat-food' || /ăn|uống/i.test(c.name));
-        } else if (/chợ|siêu thị|thực phẩm|rau|thịt|cá|trứng/i.test(lowerDesc)) {
-          matchedCategory = categories.find((c) => c.id === 'cat-market' || /chợ|thực phẩm/i.test(c.name));
-        } else if (/thuốc|bác sĩ|khám|bệnh viện|y tế|sức khỏe/i.test(lowerDesc)) {
-          matchedCategory = categories.find((c) => c.id === 'cat-med' || /thuốc|y tế|sức khỏe/i.test(c.name));
-        } else if (/quần áo|áo|quần|giày|dép|mua sắm|shopee/i.test(lowerDesc)) {
-          matchedCategory = categories.find((c) => c.id === 'cat-baby' || c.id === 'cat-shop' || /mua|sắm/i.test(c.name));
-        } else if (/xăng|xe|grab|be|gửi xe/i.test(lowerDesc)) {
-          matchedCategory = categories.find((c) => c.id === 'cat-gas' || /xăng|di chuyển/i.test(c.name));
-        } else if (/điện|nước|internet|wifi|hóa đơn/i.test(lowerDesc)) {
-          matchedCategory = categories.find((c) => c.id === 'cat-bill' || /hóa đơn|điện/i.test(c.name));
-        }
-      }
-
-      if (!matchedCategory) {
-        matchedCategory = categories.find((c) => c.type === transType) || categories[0];
-      }
-
-      // Wallet matching
-      let matchedWallet = wallets[0];
-      if (/tiền mặt|tm/i.test(lowerDesc)) {
-        matchedWallet = wallets.find((w) => w.type === WalletType.CASH) || wallets[0];
-      } else if (/momo/i.test(lowerDesc)) {
-        matchedWallet = wallets.find((w) => /momo/i.test(w.name)) || wallets[0];
-      } else if (/vcb|vietcombank/i.test(lowerDesc)) {
-        matchedWallet = wallets.find((w) => /vcb|vietcom/i.test(w.name)) || wallets[0];
-      } else if (/bidv/i.test(lowerDesc)) {
-        matchedWallet = wallets.find((w) => /bidv/i.test(w.name)) || wallets[0];
-      } else if (/mb|mbbank/i.test(lowerDesc)) {
-        matchedWallet = wallets.find((w) => /mb/i.test(w.name)) || wallets[0];
-      }
-
-      return {
-        bank: 'UNKNOWN',
-        type: transType,
-        amount: naturalAmount,
-        walletId: matchedWallet?.id,
-        categoryId: matchedCategory?.id,
-        categoryName: matchedCategory?.name,
-        member: matchedMember,
-        date: new Date().toISOString(),
-        note: naturalDesc,
-        confidence: 0.95,
-        raw: text,
-      };
-    }
-
-    // =========================================================================
-    // 2. STANDARD BANK SMS / NOTIFICATION PARSER
-    // =========================================================================
-    let bank: 'MB' | 'BIDV' | 'VPBANK' | 'SHOPEE' | 'UNKNOWN' = 'UNKNOWN';
-    let type: TransactionType = TransactionType.EXPENSE;
-    let amount = 0;
-    let note = '';
-    let merchant = '';
-    let accountOrCard = '';
-    const dateStr = new Date().toISOString();
-    const toWalletId: string | undefined = undefined;
-    const confidence = 0.5;
-
-    const upperText = text.toUpperCase();
-
-    if (upperText.includes('MBBANK') || upperText.includes('THE MB') || upperText.includes('TK 2668') || upperText.includes('TK 2831')) {
-      bank = 'MB';
-    } else if (upperText.includes('BIDV') || upperText.includes('TK 7213')) {
-      bank = 'BIDV';
-    } else if (upperText.includes('VPBANK') || upperText.includes('TK 2450')) {
-      bank = 'VPBANK';
-    } else if (upperText.includes('SHOPEE')) {
-      bank = 'SHOPEE';
-    }
-
-    const cardMatch = text.match(/(?:The|TK|the|tk|the tin dung)\s*(?:MB|VPBank|BIDV)?\s*\*?([0-9]{4})/i);
-    if (cardMatch) {
-      accountOrCard = cardMatch[1];
-    }
-
-    const amountMatch = text.match(/(?:GD:\s*([+-]))?(?:so tien|thanh toan|GD:|\+|phat sinh)?\s*([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]{4,})\s*(?:VND|VND|d|D)/i);
-    if (amountMatch) {
-      const sign = amountMatch[1];
-      const rawAmt = amountMatch[2].replace(/[,.]/g, '');
-      amount = parseInt(rawAmt, 10);
-      if (sign === '+') type = TransactionType.INCOME;
-      else type = TransactionType.EXPENSE;
-    }
-
-    if (bank === 'SHOPEE') {
-      note = 'Shopee Paylater';
-    } else {
-      note = text.length > 50 ? text.substring(0, 50) + '...' : text;
-    }
-
-    const defaultWallet = wallets[0];
-    const defaultCat = categories.find((c) => c.type === type) || categories[0];
+    const member = wallets.find(wallet => wallet.id === walletId)?.owner || explicitMember || defaultMember;
+    const category = type === TransactionType.TRANSFER ? undefined :
+      matchCategory(noteText, type, categories, explicitMember || member) || fallbackCategory(type, categories);
+    const bank = ['mbbank', 'mb'].some(term => containsPhrase(text, term)) ? 'MB' :
+      containsPhrase(text, 'bidv') ? 'BIDV' : containsPhrase(text, 'vpbank') ? 'VPBANK' :
+      containsPhrase(text, 'shopee') ? 'SHOPEE' : 'UNKNOWN';
 
     return {
-      bank,
-      type,
-      amount: amount || 0,
-      walletId: defaultWallet?.id,
-      toWalletId,
-      categoryId: defaultCat?.id,
-      categoryName: defaultCat?.name,
-      member: Member.FAMILY,
-      date: dateStr,
-      note,
-      merchant,
-      accountOrCard,
-      confidence: Math.min(1.0, confidence),
-      raw: text,
+      bank, type, amount, walletId, toWalletId, categoryId: category?.id, categoryName: category?.name,
+      member, date, note: noteText.charAt(0).toUpperCase() + noteText.slice(1),
+      accountOrCard, confidence: amount > 0 ? (sms ? 0.9 : 0.95) : 0, raw: text,
     };
   }
 }

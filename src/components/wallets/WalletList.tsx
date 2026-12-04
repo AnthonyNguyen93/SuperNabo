@@ -1,5 +1,7 @@
 'use client';
 
+import { dueCountdownLabel } from '@/lib/utils/calendar';
+
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, Wallet, WalletType } from '@/types';
@@ -521,7 +523,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                       )
                     </span>
                     <span className={`font-semibold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
-                      Hạn trả: Ngày {cycle.dueDay} (còn {cycle.daysUntilDue} ngày)
+                      Hạn trả: Ngày {cycle.dueDay} ({dueCountdownLabel(cycle.daysUntilDue)})
                     </span>
                   </div>
                 )}

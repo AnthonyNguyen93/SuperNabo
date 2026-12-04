@@ -460,7 +460,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
             {/* Category Budget Cards */}
             <div className="space-y-2.5">
-              {categoryExpenseList.slice(0, 8).map((item) => {
+              {categoryExpenseList.map((item) => {
                 const catObj = categories.find((c) => c.id === item.id);
                 const budget = item.budget || 0;
                 const hasBudget = budget > 0;

@@ -2,8 +2,9 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Category, Member, MemberProfile, MonthlyFinancialSummary, Transaction, TransactionType, Wallet, WalletType } from '@/types';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS, DEMO_SAMPLE_TRANSACTIONS } from '@/lib/constants/seedData';
+import { migrateCategories, keywordVersion } from '@/lib/utils/categoryDefaults';
 import { parseISO, getYear, getMonth } from 'date-fns';
-import { mergeFullState, recalculateWalletBalances, sortWallets } from '@/lib/sync/merger';
+import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, sortWallets } from '@/lib/sync/merger';
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
@@ -28,6 +29,8 @@ export interface DataSnapshot {
     categories: Category[];
     members: MemberProfile[];
     deletedTxIds: Record<string, string>;
+    deletedWalletIds?: Record<string, string>;
+    deletedMemberIds?: Record<string, string>;
   };
 }
 
@@ -40,7 +43,6 @@ interface FinanceState {
   deletedTxIds: Record<string, string>; // txId -> deletedAt ISO string
   deletedWalletIds: Record<string, string>;
   deletedMemberIds: Record<string, string>;
-  webhookApiKey: string;
   familySyncCode: string;
   selectedYear: number;
   selectedMonth: number; // 1 - 12
@@ -76,8 +78,6 @@ interface FinanceState {
   // State controls
   setSelectedMonth: (month: number, year?: number) => void;
   toggleDarkMode: () => void;
-  setWebhookApiKey: (key: string) => void;
-  setFamilySyncCode: (code: string) => void;
 
   // Cloud Sync Actions
   fetchFromCloud: (force?: boolean) => Promise<boolean>;
@@ -85,12 +85,11 @@ interface FinanceState {
 
   // Dữ liệu, Snapshots & Backup
   createSnapshot: (title?: string) => void;
-  restoreSnapshot: (snapshotId: string) => boolean;
+  restoreSnapshot: (snapshotId: string, confirmation: string) => boolean;
   deleteSnapshot: (snapshotId: string) => void;
-  clearAllDataToZero: () => void;
-  loadSampleDemoData: () => void;
-  resetToSeedData: () => void;
-  importDataJSON: (jsonString: string) => boolean;
+  clearAllDataToZero: (confirmation: string) => boolean;
+  loadSampleDemoData: (confirmation: string) => boolean;
+  importDataJSON: (jsonString: string, confirmation: string) => boolean;
   exportDataJSON: () => string;
 
   // Selectors / Getters
@@ -108,6 +107,7 @@ export const useFinanceStore = create<FinanceState>()(
           if (event.data?.type === 'SYNC_STATE' && event.data?.payload) {
             const incoming = event.data.payload;
             const current = get();
+            if (!current.familySyncCode || incoming.familySyncCode !== current.familySyncCode) return;
             const merged = mergeFullState(current, incoming);
             set({
               wallets: merged.wallets,
@@ -146,17 +146,56 @@ export const useFinanceStore = create<FinanceState>()(
         } catch (e) {}
       };
 
+      function replaceFinanceData(data: DataSnapshot['data'], title: string) {
+        const current = get();
+        const timestamp = Date.now();
+        const now = new Date(timestamp).toISOString();
+        function replacement<T extends { id: string; updatedAt?: string }>(
+          previous: T[], next: T[], previousDeleted: Record<string, string>, nextDeleted: Record<string, string> = {},
+        ) {
+          const deleted = mergeTombstones(previousDeleted, nextDeleted);
+          const currentRows = new Map(previous.map(row => [row.id, row]));
+          const nextIds = new Set(next.map(row => row.id));
+          for (const row of previous) {
+            if (!nextIds.has(row.id)) {
+              deleted[row.id] = new Date(Math.max(timestamp, Date.parse(deleted[row.id]) || 0, Date.parse(row.updatedAt || '') || 0)).toISOString();
+            }
+          }
+          const rows = next.map(row => {
+            const replacedAt = currentRows.get(row.id)?.updatedAt;
+            const updatedAt = new Date(Math.max(timestamp, (Date.parse(deleted[row.id]) || 0) + 1,
+              (Date.parse(replacedAt || '') || 0) + 1, Date.parse(row.updatedAt || '') || 0)).toISOString();
+            return { ...row, updatedAt };
+          });
+          return { rows, deleted };
+        }
+        const txs = replacement(current.transactions, data.transactions, current.deletedTxIds, data.deletedTxIds);
+        const wallets = replacement(current.wallets, migrateWalletBalances(data.wallets, data.transactions), current.deletedWalletIds, data.deletedWalletIds);
+        const members = replacement(current.members, data.members, current.deletedMemberIds, data.deletedMemberIds);
+        const prepared = {
+          wallets: recalculateWalletBalances(wallets.rows, txs.rows),
+          transactions: txs.rows,
+          members: members.rows,
+          categories: migrateCategories(data.categories).map(category => ({ ...category, updatedAt: now })),
+          deletedTxIds: txs.deleted, deletedWalletIds: wallets.deleted, deletedMemberIds: members.deleted,
+        };
+        // Persist the recovery point before mutating any finance record.
+        get().createSnapshot(title);
+        set(prepared);
+        broadcastChange();
+        get().pushToCloud();
+      }
+
       return {
         wallets: DEFAULT_CLEAN_WALLETS,
         transactions: [],
-        categories: DEFAULT_CATEGORIES,
+        categories: migrateCategories(DEFAULT_CATEGORIES),
         members: DEFAULT_MEMBERS,
         snapshots: [],
         deletedTxIds: {},
         deletedWalletIds: {},
         deletedMemberIds: {},
-        webhookApiKey: 'ff_live_secret_key_8888',
-        familySyncCode: 'FAMILY-FIN-8888',
+        familySyncCode: '',
         selectedYear: new Date().getFullYear(),
         selectedMonth: new Date().getMonth() + 1,
         isDarkMode: false,
@@ -187,25 +226,13 @@ export const useFinanceStore = create<FinanceState>()(
           }));
         },
 
-        setWebhookApiKey: (key: string) => {
-          set({ webhookApiKey: key });
-        },
-
-        setFamilySyncCode: (code: string) => {
-          const cleaned = code.trim().toUpperCase() || 'FAMILY-FIN-8888';
-          set({ familySyncCode: cleaned });
-          setTimeout(() => {
-            get().fetchFromCloud(true);
-          }, 50);
-        },
-
         // Kéo dữ liệu từ Cloud về (Auto-Pull với Smart Conflict-Free Merge)
         fetchFromCloud: async (force: boolean = false) => {
-          if (dataSandbox) return false;
+          if (dataSandbox || !get().familySyncCode) return false;
           const state = get();
           try {
             const res = await fetch(
-              `/api/v1/sync?familyCode=${encodeURIComponent(state.familySyncCode)}&t=${Date.now()}`,
+              `/api/v1/sync`,
               {
                 headers: { 'Cache-Control': 'no-cache' },
                 cache: 'no-store',
@@ -213,6 +240,7 @@ export const useFinanceStore = create<FinanceState>()(
             );
 
             if (!res.ok) {
+              if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:session-expired'));
               set({ syncStatus: 'offline' });
               return false;
             }
@@ -270,7 +298,7 @@ export const useFinanceStore = create<FinanceState>()(
 
         // Đẩy dữ liệu lên Cloud (Auto-Push với Smart Merge & Queue Lock)
         pushToCloud: async () => {
-          if (dataSandbox) return false;
+          if (dataSandbox || !get().familySyncCode) return false;
           if (isPushingLock) {
             pendingPush = true;
             return true;
@@ -310,7 +338,9 @@ export const useFinanceStore = create<FinanceState>()(
               });
               broadcastChange();
             } else {
+              if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:session-expired'));
               set({ isSyncing: false, syncStatus: 'offline' });
+              return false;
             }
           } catch (e) {
             set({ isSyncing: false, syncStatus: 'offline' });
@@ -477,7 +507,7 @@ export const useFinanceStore = create<FinanceState>()(
           const id = `cat-${Date.now()}`;
           const newCat: Category = {
             ...catData,
-            id,
+            id, keywordVersion, updatedAt: new Date().toISOString(),
           };
           set((state) => ({
             categories: [...state.categories, newCat],
@@ -489,7 +519,7 @@ export const useFinanceStore = create<FinanceState>()(
 
         updateCategory: (id, updates) => {
           set((state) => ({
-            categories: state.categories.map((c) => (c.id === id ? { ...c, ...updates } : c)),
+            categories: state.categories.map((c) => (c.id === id ? { ...c, ...updates, keywordVersion, updatedAt: new Date().toISOString() } : c)),
           }));
           broadcastChange();
           get().pushToCloud();
@@ -568,6 +598,8 @@ export const useFinanceStore = create<FinanceState>()(
               categories: JSON.parse(JSON.stringify(state.categories)),
               members: JSON.parse(JSON.stringify(state.members)),
               deletedTxIds: { ...state.deletedTxIds },
+              deletedWalletIds: { ...state.deletedWalletIds },
+              deletedMemberIds: { ...state.deletedMemberIds },
             },
           };
 
@@ -577,26 +609,10 @@ export const useFinanceStore = create<FinanceState>()(
           }));
         },
 
-        restoreSnapshot: (snapshotId: string) => {
-          const snapshot = get().snapshots.find((s) => s.id === snapshotId);
-          if (!snapshot) return false;
-
-          const snapshotData = snapshot.data;
-          const restoredWallets = recalculateWalletBalances(
-            snapshotData.wallets || DEFAULT_CLEAN_WALLETS,
-            snapshotData.transactions || []
-          );
-
-          set({
-            wallets: restoredWallets,
-            transactions: snapshotData.transactions || [],
-            categories: snapshotData.categories || DEFAULT_CATEGORIES,
-            members: snapshotData.members || DEFAULT_MEMBERS,
-            deletedTxIds: snapshotData.deletedTxIds || {},
-          });
-
-          broadcastChange();
-          get().pushToCloud();
+        restoreSnapshot: (snapshotId, confirmation) => {
+          const snapshot = get().snapshots.find(item => item.id === snapshotId);
+          if (!snapshot || confirmation !== 'XAC NHAN') return false;
+          replaceFinanceData(snapshot.data, 'Trước khi khôi phục');
           return true;
         },
 
@@ -606,37 +622,18 @@ export const useFinanceStore = create<FinanceState>()(
           }));
         },
 
-        clearAllDataToZero: () => {
-          // Tự động chụp lại 1 snapshot trước khi xóa để nhỡ bấm nhầm vẫn cứu lại được!
-          get().createSnapshot('Trước khi làm sạch về 0đ');
-
-          const now = new Date().toISOString();
-          const zeroCleanWallets = DEFAULT_CLEAN_WALLETS.map((w) => ({
-            ...w,
-            balance: 0,
-            initialBalance: 0,
-            updatedAt: now,
-          }));
-
-          const currentTxs = get().transactions;
-          const newDeletedTxs: Record<string, string> = { ...get().deletedTxIds };
-          currentTxs.forEach((tx) => {
-            newDeletedTxs[tx.id] = now;
-          });
-
-          set({
-            wallets: zeroCleanWallets,
-            transactions: [],
-            deletedTxIds: newDeletedTxs,
-            selectedYear: new Date().getFullYear(),
-            selectedMonth: new Date().getMonth() + 1,
-          });
-
-          broadcastChange();
-          get().pushToCloud();
+        clearAllDataToZero: (confirmation) => {
+          if (confirmation !== 'XAC NHAN') return false;
+          const state = get();
+          replaceFinanceData({
+            wallets: state.wallets.map(wallet => ({ ...wallet, balance: 0, initialBalance: 0 })),
+            transactions: [], categories: state.categories, members: state.members, deletedTxIds: {},
+          }, 'Trước khi làm sạch về 0đ');
+          return true;
         },
 
-        loadSampleDemoData: () => {
+        loadSampleDemoData: (confirmation) => {
+          if (confirmation !== 'XAC NHAN') return false;
           const now = new Date().toISOString();
           const demoTxs = DEMO_SAMPLE_TRANSACTIONS.map((tx, idx) => ({
             ...tx,
@@ -750,35 +747,12 @@ export const useFinanceStore = create<FinanceState>()(
             },
           ];
 
-          set({
-            wallets: recalculateWalletBalances(demoWallets, demoTxs),
-            transactions: demoTxs,
-            deletedTxIds: {},
-            deletedWalletIds: {},
-            members: DEFAULT_MEMBERS,
-            selectedYear: 2026,
-            selectedMonth: 8,
-          });
-
-          broadcastChange();
-          get().pushToCloud();
-        },
-
-        resetToSeedData: () => {
-          const now = new Date().toISOString();
-          set({
-            wallets: DEFAULT_CLEAN_WALLETS.map((w) => ({ ...w, initialBalance: 0, balance: 0, updatedAt: now })),
-            transactions: [],
-            categories: DEFAULT_CATEGORIES,
-            members: DEFAULT_MEMBERS,
-            deletedTxIds: {},
-            deletedWalletIds: {},
-            deletedMemberIds: {},
-            selectedYear: new Date().getFullYear(),
-            selectedMonth: new Date().getMonth() + 1,
-          });
-          broadcastChange();
-          get().pushToCloud();
+          replaceFinanceData({
+            wallets: demoWallets.map(wallet => ({ ...wallet, initialBalance: wallet.initialBalance ?? wallet.balance })), transactions: demoTxs, categories: get().categories,
+            members: get().members, deletedTxIds: {},
+          }, 'Trước khi nạp dữ liệu mẫu');
+          set({ selectedYear: 2026, selectedMonth: 8 });
+          return true;
         },
 
         exportDataJSON: () => {
@@ -801,27 +775,33 @@ export const useFinanceStore = create<FinanceState>()(
           );
         },
 
-        importDataJSON: (jsonString: string) => {
+        importDataJSON: (jsonString, confirmation) => {
+          if (confirmation !== 'XAC NHAN') return false;
           try {
             const data = JSON.parse(jsonString);
-            if (Array.isArray(data.wallets) && Array.isArray(data.transactions)) {
-              set({
-                wallets: recalculateWalletBalances(data.wallets, data.transactions),
-                transactions: data.transactions,
-                categories: data.categories || DEFAULT_CATEGORIES,
-                members: data.members || DEFAULT_MEMBERS,
-                deletedTxIds: data.deletedTxIds || {},
-                deletedWalletIds: data.deletedWalletIds || {},
-                deletedMemberIds: data.deletedMemberIds || {},
-                familySyncCode: data.familySyncCode || get().familySyncCode,
-              });
-              broadcastChange();
-              get().pushToCloud();
-              return true;
-            }
-            return false;
-          } catch (e) {
-            console.error('Failed to import JSON', e);
+            const validRows = (rows: unknown) => Array.isArray(rows) &&
+              rows.every(row => row && typeof row.id === 'string' && row.id) &&
+              new Set(rows.map(row => row.id)).size === rows.length;
+            const validTombstones = (value: unknown) => value === undefined ||
+              (value !== null && typeof value === 'object' && !Array.isArray(value) &&
+                Object.values(value).every(date => typeof date === 'string' && Number.isFinite(Date.parse(date))));
+            if (!data || !validRows(data.wallets) || !validRows(data.transactions) ||
+              !data.wallets.every((wallet: Wallet) => Object.values(WalletType).includes(wallet.type) &&
+                typeof wallet.name === 'string' && Number.isFinite(wallet.balance) &&
+                (wallet.initialBalance === undefined || Number.isFinite(wallet.initialBalance))) ||
+              !data.transactions.every((tx: Transaction) => Object.values(TransactionType).includes(tx.type) &&
+                Number.isFinite(tx.amount) && tx.amount > 0 && typeof tx.date === 'string') ||
+              (data.categories !== undefined && !validRows(data.categories)) ||
+              (data.members !== undefined && !validRows(data.members)) ||
+              ![data.deletedTxIds, data.deletedWalletIds, data.deletedMemberIds].every(validTombstones) ||
+              (data.familySyncCode && data.familySyncCode !== get().familySyncCode)) return false;
+            replaceFinanceData({
+              wallets: data.wallets, transactions: data.transactions,
+              categories: data.categories ?? get().categories, members: data.members ?? get().members,
+              deletedTxIds: data.deletedTxIds ?? {}, deletedWalletIds: data.deletedWalletIds, deletedMemberIds: data.deletedMemberIds,
+            }, 'Trước khi nhập bản sao lưu');
+            return true;
+          } catch {
             return false;
           }
         },
@@ -939,30 +919,9 @@ export const useFinanceStore = create<FinanceState>()(
       storage: createJSONStorage(() => localStorage),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
-        let currentWallets = [...(state.wallets || [])];
+        state.wallets = sortWallets(migrateWalletBalances(state.wallets, state.transactions));
+        state.categories = migrateCategories(state.categories);
 
-        // Bổ sung hoặc cập nhật các ví mặc định
-        for (const defaultW of DEFAULT_CLEAN_WALLETS) {
-          const idx = currentWallets.findIndex((w) => w.id === defaultW.id);
-          if (idx === -1) {
-            currentWallets.push(defaultW);
-          } else {
-            // Cập nhật tên, STK và chủ thẻ theo chuẩn mới nhất
-            currentWallets[idx] = {
-              ...currentWallets[idx],
-              name: defaultW.name,
-              accountNumber: defaultW.accountNumber,
-              cardHolder: defaultW.cardHolder,
-              color: defaultW.color,
-            };
-          }
-        }
-
-        // Lọc bỏ ví Shopee Paylater mặc định cũ nếu có (theo yêu cầu user)
-        currentWallets = currentWallets.filter(w => w.id !== 'w-sp-chong' && w.id !== 'w-sp-vo');
-
-        state.wallets = sortWallets(currentWallets);
-        state.members = DEFAULT_MEMBERS;
       },
       partialize: (state) => ({
         wallets: state.wallets,
@@ -972,7 +931,7 @@ export const useFinanceStore = create<FinanceState>()(
         deletedTxIds: state.deletedTxIds,
         deletedWalletIds: state.deletedWalletIds,
         deletedMemberIds: state.deletedMemberIds,
-        webhookApiKey: state.webhookApiKey,
+        snapshots: state.snapshots,
         familySyncCode: state.familySyncCode,
         isDarkMode: state.isDarkMode,
       }),

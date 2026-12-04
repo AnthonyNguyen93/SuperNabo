@@ -16,7 +16,7 @@ function load(file, dependencies, globals) {
   assert.equal(server.VAPID_PRIVATE_KEY, '', 'missing configuration must never reuse a committed private key');
   await assert.rejects(server.PushNotificationManager.sendTestPush({endpoint: 'https://web.push.apple.com/test', keys: {p256dh: 'test', auth: 'test'}}));
   assert.equal(sends, 0, 'fail closed before attempting delivery');
-  const route = load('src/app/api/v1/push/route.ts', {'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status || 200})}}, '@/lib/server/pushManager': server});
+  const route = load('src/app/api/v1/push/route.ts', {'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status || 200})}}, '@/lib/server/pushManager': server, '@/lib/server/session': {familyScope: () => null}});
   assert.equal((await route.GET()).status, 503);
   let oldRemoved = 0, newCreated = 0, saved = 0;
   let configured = true;
