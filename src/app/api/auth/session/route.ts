@@ -40,3 +40,11 @@ export async function POST(request: NextRequest) {
     return reply({ error: 'Tạm thời chưa xác thực được. Hãy thử lại sau.' }, 503);
   }
 }
+
+
+export async function DELETE(request: NextRequest) {
+  if (!isSameSiteWrite(request)) return reply({}, 403);
+  const response = reply({ success: true });
+  response.cookies.set(SESSION_COOKIE, '', { httpOnly: true, sameSite: 'lax', secure: true, path: '/', maxAge: 0 });
+  return response;
+}

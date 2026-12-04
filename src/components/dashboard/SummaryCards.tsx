@@ -1,5 +1,7 @@
 'use client';
 
+import { freeCash } from '@/lib/utils/financeFlows';
+import { FlowScopeToggle } from './FlowScopeToggle';
 import { dueCountdownLabel } from '@/lib/utils/calendar';
 
 import React from 'react';
@@ -24,19 +26,11 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
   const availableWallets = wallets.filter(
     (w) => !w.isArchived && (w.type === WalletType.CHECKING || w.type === WalletType.CASH)
   );
-  const totalAvailableCash = availableWallets.reduce((sum, w) => sum + (w.balance || 0), 0);
-
-  // Tính tổng nợ thẻ tín dụng và chu kỳ hạn trả gần nhất
-  const creditCards = wallets.filter(
-    (w) => !w.isArchived && w.type === WalletType.CREDIT
-  );
-  const totalCreditDebt = creditCards.reduce(
-    (sum, w) => sum + Math.abs(w.balance < 0 ? w.balance : 0),
-    0
-  );
+  const { cash: totalAvailableCash, cardDebt: totalCreditDebt, reserved, free } = freeCash(wallets);
+  const creditCards = wallets.filter(wallet => !wallet.isArchived && wallet.type === WalletType.CREDIT);
 
   const creditCycles = creditCards
-    .map((c) => calculateCreditCardCycle(c))
+    .map((c) => calculateCreditCardCycle(c, undefined, wallets))
     .filter((cycle): cycle is NonNullable<typeof cycle> => cycle !== null && cycle.currentDebt > 0)
     .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
 
@@ -71,13 +65,13 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
                 <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
               </div>
               <span className="text-[11px] text-emerald-200/90 font-medium">
-                Tổng tiền mặt & ngân hàng 2 vợ chồng (không tính tiết kiệm & thẻ tín dụng)
+                Tiền mặt và tài khoản ngân hàng
               </span>
             </div>
           </div>
 
           <div className="flex items-center space-x-2">
-            <div className="px-2.5 py-1 rounded-lg text-xs font-black bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 shadow-sm">
+            <div className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-black bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 shadow-sm">
               {availableWallets.length} ví khả dụng
             </div>
             <div className="w-7 h-7 rounded-lg bg-white/15 text-white hover:bg-white/25 flex items-center justify-center shrink-0 border border-white/25">
@@ -91,10 +85,14 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             <span className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">
               {formatVND(totalAvailableCash)}
             </span>
-            <span className="text-xs font-bold text-amber-200 bg-black/25 px-2 py-0.5 rounded-full border border-amber-300/30">
-              ✨ Tiền sẵn sàng chi tiêu
-            </span>
           </div>
+          <dl className="mt-2 border-t border-white/20 pt-2">
+            <dt className="text-sm font-bold" title="Tiền ngân hàng và tiền mặt trừ dư nợ thẻ và tiền cầm hộ trả thẻ">
+              Tiền Rảnh Thực Tế (Được phép tiêu)
+            </dt>
+            <dd className="text-xl font-black text-amber-200">{formatVND(free)}</dd>
+          </dl>
+          <p className="text-xs text-emerald-100">Tiền khả dụng trừ nợ thẻ và tiền cầm hộ trả thẻ{reserved > 0 ? ` (${formatVND(reserved)})` : ''}.</p>
 
           {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}
           {totalCreditDebt > 0 && (
@@ -120,6 +118,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         </div>
       </div>
 
+      <FlowScopeToggle />
       {/* 2. Hai Thẻ Nổi Khối 3D: Thu Nhập & Chi Tiêu */}
       <div className="grid grid-cols-2 gap-3">
         {/* Thu Nhập (Income) */}

@@ -4,8 +4,10 @@ import { dueCountdownLabel } from '@/lib/utils/calendar';
 
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
+import { totalCreditCapacity, creditCapacity } from '@/lib/utils/creditInsights';
+import { CreditProgressView } from './CreditProgressView';
 import { Member, Wallet, WalletType } from '@/types';
-import { calculateCreditCardCycle, formatCompactVND, formatVND, getMemberLabel, formatNumberInputWithDots, parseNumberInput } from '@/lib/utils/formatters';
+import { getBestCreditCardForToday, calculateCreditCardCycle, formatCompactVND, formatVND, getMemberLabel, formatNumberInputWithDots, parseNumberInput } from '@/lib/utils/formatters';
 import { sortWallets } from '@/lib/sync/merger';
 import { BANK_OPTIONS, BankId, getBankBranding, getWalletBranding } from '@/lib/constants/bankBranding';
 import { BankLogo } from './BankLogo';
@@ -38,7 +40,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   onOpenWithdrawCashModal,
   onSelectWalletForDetail,
 }) => {
-  const { wallets, members, addWallet, updateWallet, deleteWallet } = useFinanceStore();
+  const { wallets, transactions, members, addWallet, updateWallet, deleteWallet } = useFinanceStore();
   const [filterType, setFilterType] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -61,6 +63,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [editName, setEditName] = useState('');
   const [editOwner, setEditOwner] = useState<string>(members[0]?.id || 'HUSBAND');
   const [editBalance, setEditBalance] = useState('');
+  const [editReserve, setEditReserve] = useState('');
   const [editCreditLimit, setEditCreditLimit] = useState('');
   const [editStatementDay, setEditStatementDay] = useState('');
   const [editDueDay, setEditDueDay] = useState('');
@@ -136,6 +139,7 @@ export const WalletList: React.FC<WalletListProps> = ({
     setEditingWallet(wallet);
     setEditName(wallet.name);
     setEditOwner(wallet.owner ? String(wallet.owner) : members[0]?.id || 'HUSBAND');
+    setEditReserve(wallet.cardPaymentReserve ? String(wallet.cardPaymentReserve) : '');
     setEditBalance(
       formatNumberInputWithDots(
         wallet.type === WalletType.CREDIT ? Math.abs(wallet.balance) : wallet.balance
@@ -167,6 +171,8 @@ export const WalletList: React.FC<WalletListProps> = ({
     updateWallet(editingWallet.id, {
       name: editName.trim(),
       owner: editOwner,
+      cardPaymentReserve: [WalletType.CASH, WalletType.CHECKING].includes(editingWallet.type)
+        ? parseNumberInput(editReserve) : undefined,
       initialBalance: finalBal,
       balance: finalBal,
       creditLimit: limitNum,
@@ -211,6 +217,8 @@ export const WalletList: React.FC<WalletListProps> = ({
 
   const netWorth = totalAssets - totalCreditDebt;
 
+  const limits = totalCreditCapacity(wallets);
+  const recommended = getBestCreditCardForToday(wallets, undefined, transactions);
   return (
     <div className="space-y-4">
       {/* 1. Header Tổng Tài Sản Ròng (Solid Flat) */}
@@ -314,6 +322,13 @@ export const WalletList: React.FC<WalletListProps> = ({
         </button>
       </div>
 
+      {limits.limit > 0 && <p className="text-sm text-slate-600 dark:text-slate-300">Tổng hạn mức thẻ: {formatCompactVND(limits.limit)} · Khả dụng: {formatCompactVND(limits.available)}</p>}
+      {recommended && (filterType === 'ALL' || filterType === WalletType.CREDIT) &&
+        <button type="button" onClick={() => onSelectWalletForDetail?.(recommended.bestCard)}
+          className="w-full rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-left text-sm dark:border-indigo-800 dark:bg-indigo-950">
+          <strong>{recommended.bestCard.name}</strong> · Miễn lãi tới {recommended.daysFree} ngày
+          <span className="mt-1 block text-xs">{recommended.reason}</span>
+        </button>}
       {/* 3. Wallets Card Grid (Solid Monochrome Cards) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredWallets.map((wallet) => {
@@ -321,7 +336,8 @@ export const WalletList: React.FC<WalletListProps> = ({
           const isChecking = wallet.type === WalletType.CHECKING;
           const isCash = wallet.type === WalletType.CASH;
           const isSavings = wallet.type === WalletType.SAVINGS;
-          const cycle = isCredit ? calculateCreditCardCycle(wallet) : null;
+          const cycle = isCredit ? calculateCreditCardCycle(wallet, undefined, wallets) : null;
+          const capacity = isCredit ? creditCapacity(wallet, wallets) : null;
           const memberInfo = getMemberLabel(wallet.owner, members);
           const bankBrand = getWalletBranding(wallet);
           const isLightBankCard = Boolean(bankBrand);
@@ -506,6 +522,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                   ) : null}
                 </div>
 
+                {isCredit && <div className="mt-3"><CreditProgressView wallet={wallet}/></div>}
                 {/* Credit Card Statement Info Footer */}
                 {isCredit && cycle && (
                   <div
@@ -516,7 +533,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     }`}
                   >
                     <span>
-                      Hạn mức: <strong>{formatCompactVND(wallet.creditLimit || 0)}</strong> (Còn:{' '}
+                      {capacity?.group ? 'Hạn mức chung' : 'Hạn mức'}: <strong>{formatCompactVND(cycle.creditLimit)}</strong> (Còn:{' '}
                       <strong className={isLightBankCard ? 'text-emerald-600' : 'text-emerald-300'}>
                         {formatCompactVND(cycle.availableLimit)}
                       </strong>
@@ -978,6 +995,12 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               )}
 
+              {[WalletType.CASH, WalletType.CHECKING].includes(editingWallet.type) &&
+                <label className="block space-y-1 text-xs font-semibold">
+                  Tiền cầm hộ trả thẻ (VNĐ)
+                  <input type="number" min="0" step="1" value={editReserve} onChange={event => setEditReserve(event.target.value)}
+                    className="block min-h-11 w-full rounded-xl border p-2 dark:bg-slate-800"/>
+                </label>}
               {/* Submit Buttons */}
               <div className="flex space-x-3 pt-3">
                 <button

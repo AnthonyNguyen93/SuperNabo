@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { Transaction, TransactionType, WalletType } from '@/types';
+import { CashbackTag, Transaction, TransactionType, WalletType } from '@/types';
 import { fallbackCategory, internalPurpose, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { defaultWallet, sourceWallets, transferPair } from '@/lib/parser/walletMatching';
@@ -96,7 +96,7 @@ function OpenTransactionForm({
   onClose, initialType = TransactionType.EXPENSE,
   initialSourceWalletId, initialTargetWalletId, editingTransaction,
 }: TransactionFormModalProps) {
-  const { wallets, categories, members, addTransaction, updateTransaction } = useFinanceStore();
+  const { wallets, transactions, categories, members, addTransaction, updateTransaction } = useFinanceStore();
   const startingType = editingTransaction?.type ?? initialType;
   const startingSources = sourceWallets(wallets, startingType);
   const defaultMember = members.find(member => member.isDefault)?.id || members[0]?.id || 'FAMILY';
@@ -113,6 +113,8 @@ function OpenTransactionForm({
   );
   const [manualCategory, setManualCategory] = useState<string | null>(editingTransaction?.categoryId ?? null);
   const [memberId, setMemberId] = useState(editingTransaction?.member || startingWallet?.owner || defaultMember);
+  const [flow, setFlow] = useState<'FAMILY' | 'RESALE' | 'INTERNAL'>(editingTransaction?.flowType || 'FAMILY');
+  const [tag, setTag] = useState<CashbackTag | ''>(editingTransaction?.cashbackTags?.[0] || '');
   const [note, setNote] = useState(editingTransaction?.note || '');
   const [date, setDate] = useState(editingTransaction?.date?.slice(0, 10) || vietnamDate());
   const [error, setError] = useState('');
@@ -124,10 +126,10 @@ function OpenTransactionForm({
   const categoryType = type === TransactionType.INCOME ? 'INCOME' : 'EXPENSE';
   const matchedCategory = isTransfer ? undefined : matchCategory(note, categoryType, categories, memberId);
   const categoryId = manualCategory ?? matchedCategory?.id ?? fallbackCategory(categoryType, categories)?.id ?? '';
-  const bestCard = type === TransactionType.EXPENSE ? getBestCreditCardForToday(credit) : null;
+  const bestCard = type === TransactionType.EXPENSE ? getBestCreditCardForToday(wallets, undefined, transactions) : null;
   const target = isTransfer ? wallets.find(wallet => wallet.id === toWalletId) : undefined;
   const debt = target?.type === WalletType.CREDIT ? Math.max(0, -target.balance) : 0;
-  const calculated = /[+×÷*/-]/.test(amountExpr) ? evaluateExpression(amountExpr) : 0;
+  const calculated = evaluateExpression(amountExpr);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -174,7 +176,9 @@ function OpenTransactionForm({
     }
     if (!date) return setError('Chọn ngày giao dịch.');
     const transaction = {
-      type, amount, walletId, toWalletId: isTransfer ? toWalletId : undefined,
+      type, amount, walletId,
+      flowType: isTransfer ? 'INTERNAL' as const : flow,
+      cashbackTags: tag && type === TransactionType.EXPENSE ? [tag] : undefined, toWalletId: isTransfer ? toWalletId : undefined,
       categoryId: isTransfer ? undefined : categoryId || undefined, member: memberId, date,
       note: note.trim() || undefined,
       isAutoCategorized: !isTransfer && manualCategory === null && Boolean(matchedCategory),
@@ -300,7 +304,7 @@ function OpenTransactionForm({
           </select>
         </Field>
         {bestCard && <button type="button" className="text-left text-sm font-semibold text-indigo-600 dark:text-indigo-300"
-          onClick={() => chooseWallet(bestCard.bestCard.id)}>{bestCard.bestCard.name} · Miễn lãi tới {bestCard.daysFree} ngày</button>}
+          title={bestCard.reason} onClick={() => chooseWallet(bestCard.bestCard.id)}>{bestCard.bestCard.name} · Miễn lãi tới {bestCard.daysFree} ngày</button>}
         {isTransfer && <Field label="Sang Ví (Đích / Trả thẻ)">
           <select className={field} value={toWalletId} onChange={event => setToWalletId(event.target.value)}>
             <option value="">Chọn ví đích</option>
@@ -321,6 +325,18 @@ function OpenTransactionForm({
               <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </Field>}
+        {!isTransfer && <Field label="Dòng tiền">
+          <select className={field} value={flow} onChange={event => setFlow(event.target.value as typeof flow)}>
+            <option value="FAMILY">Gia đình</option><option value="RESALE">Sổ máy</option>
+            <option value="INTERNAL">Nội bộ</option>
+          </select>
+        </Field>}
+        {type === TransactionType.EXPENSE && credit.some(wallet => wallet.id === walletId) &&
+          <Field label="Nhóm chi tiêu cashback"><select className={field} value={tag}
+            onChange={event => setTag(event.target.value as typeof tag)}>
+            <option value="">Nhận diện từ ghi chú</option>
+            {(['shopee','tiktok','dining','supermarket','online','all'] as const).map(value => <option key={value}>{value}</option>)}
+          </select></Field>}
         <Field label="Ghi chú chi tiết"><input className={field} value={note} onChange={event => setNote(event.target.value)}/></Field>
         {type === TransactionType.EXPENSE && suggestsInternal(note) &&
           <button type="button" className="rounded-xl bg-amber-100 p-3 text-left text-sm font-semibold text-amber-900"

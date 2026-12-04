@@ -4,7 +4,10 @@ import { containsPhrase, fallbackCategory, internalPurpose, matchCategory } from
 import { defaultWallet, matchWallet, sourceWallets, transferPair } from './walletMatching';
 
 const datePattern = /(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{4})?)(?![\d/])/;
-const moneyPattern = new RegExp(String.raw`(^|[^\p{L}\d.,])([+-]?\d+\s*(?:tr|triệu|trieu|củ|cu|m)\s*\d+(?:\s*k)?|[+-]?\d{1,3}(?:[.,]\d{3})+(?:\s*(?:vnd|vnđ|đ|₫))?|[+-]?\d+(?:[.,]\d+)?\s*(?:triệu|trieu|tr|củ|cu|m|nghìn|nghin|ngàn|ngan|ng|lít|lit|k|vnd|vnđ|đ|₫)|[+-]?\d{4,})(?![\p{L}\d.,])`, 'iu');
+const moneyPattern = new RegExp(String.raw`(^|[^\p{L}\d.,])([+-]?\d+\s*(?:tr|triệu|trieu|củ|cu|m)\s*\d+(?:\s*k)?|[+-]?\d{1,3}(?:[.,]\d{3})+(?:\s*(?:vnd|vnđ|đ|₫))?|[+-]?\d+(?:[.,]\d+)?\s*(?:triệu|trieu|tr|củ|cu|m|nghìn|nghin|ngàn|ngan|ng|lít|lit|k|vnd|vnđ|đ|₫))(?![\p{L}\d.,])`, 'iu');
+const bareMoneyPattern = /(^|[^\w.,])([+-]?\d{4,})(?![\w.,])/;
+const cardOrAccount = /(?:\b(?:tk|the)\b|thẻ|\bmb(?:bank)?\b|\bbidv\b|\bvp\s?bank\b)\s*(?:(?:mb(?:bank)?|bidv|vp\s?bank|jcb|visa|mastercard|platinum|signature|priority|s\s+rewards)\s+)*\**(\d{4,})(?![A-ZÀ-ỹ\d.,])/i;
+
 
 
 export class BankParserEngine {
@@ -74,11 +77,15 @@ export class BankParserEngine {
 
     const withoutDate = dateMatch ? text.replace(dateMatch[0], ' ') : text;
     const sms = withoutDate.match(/(?:GD|giao dịch)\s*:\s*([+-])\s*([\d.,]+)\s*(?:vnd|vnđ|đ|₫)/i);
-    const account = text.match(/(?:\bTK\b|thẻ|\bthe\b)\s*(?:MB|VPBank|BIDV)?\s*\**(\d{4,})/i);
-    const accountOrCard = account?.[1].slice(-4);
+    const account = text.match(cardOrAccount);
+    const accountIsBareAmount = account && !/(?:\btk\b|\bthe\b|thẻ)/i.test(account[0]) &&
+      !withoutDate.replace(account[0], '').match(moneyPattern) &&
+      !withoutDate.replace(account[0], '').match(bareMoneyPattern);
+    const accountMatch = accountIsBareAmount ? null : account;
+    const accountOrCard = accountMatch?.[1].slice(-4);
     // Account numbers are identifiers, even when a notification omits a currency code.
-    const amountText = account ? withoutDate.replace(account[0], ' ') : withoutDate;
-    const money = amountText.match(moneyPattern);
+    const amountText = accountMatch ? withoutDate.replace(accountMatch[0], ' ') : withoutDate;
+    const money = amountText.match(moneyPattern) || amountText.match(bareMoneyPattern);
     const rawAmount = sms?.[2] || money?.[2] || '';
     const amount = this.parseAmount(rawAmount.replace(/^[+-]/, ''));
     const noteText = (sms ? text.split(/\bND\s*:/i)[1]?.trim() || text :

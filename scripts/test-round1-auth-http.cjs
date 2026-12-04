@@ -45,6 +45,13 @@ const login = (value, from = origin) => request(session, {
   assert.equal((await request('/api/v1/webhook/ingest', {
     method: 'POST', headers: { Authorization: 'Bearer ' + webhook }, body: '',
   })).status, 400, 'authorized empty webhook reaches validation without writing');
+  assert.equal((await request(session, { method: 'DELETE', headers: { Cookie, Origin: 'https://other.example' } })).status, 403);
+  const locked = await request(session, { method: 'DELETE', headers: { Cookie, Origin: origin } });
+  assert.equal(locked.status, 200);
+  const cleared = locked.headers.get('set-cookie');
+  assert.match(cleared, /^supernabo_session=;/);
+  assert.match(cleared, /Max-Age=0\b/);
+  assert.equal((await request(session, { headers: { Cookie: cleared.split(';')[0] } })).status, 401);
   for (let attempt = 0; attempt < 6; attempt++) assert.equal((await login('111111')).status, 401);
   assert.equal((await login(pin)).status, 429);
   console.log('PASS: PIN lock, HttpOnly 30-day cookie, session expiry budget, scoped APIs, same-origin writes and webhook credentials.');

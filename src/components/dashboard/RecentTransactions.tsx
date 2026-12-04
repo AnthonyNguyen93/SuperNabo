@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { inFinancialReport, transactionFlow } from '@/lib/utils/financeFlows';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, Transaction, TransactionType } from '@/types';
 import { formatDisplayDate, formatVND, getMemberLabel } from '@/lib/utils/formatters';
@@ -22,6 +23,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
     deleteTransaction,
     selectedMonth,
     selectedYear,
+    includeResale,
   } = useFinanceStore();
 
   const [filterType, setFilterType] = useState<string>('ALL');
@@ -37,7 +39,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
       const txYear = getYear(d);
       const txDay = getDate(d);
 
-      if (txMonth !== selectedMonth || txYear !== selectedYear) {
+      if (txMonth !== selectedMonth || txYear !== selectedYear || (transactionFlow(tx) !== 'INTERNAL' && !inFinancialReport(tx, includeResale))) {
         return false;
       }
 
@@ -90,12 +92,13 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
 
   transactions.forEach((tx) => {
     try {
+      if (transactionFlow(tx) !== 'INTERNAL' && !inFinancialReport(tx, includeResale)) return;
       const d = parseISO(tx.date);
       if (getMonth(d) + 1 === selectedMonth && getYear(d) === selectedYear) {
         const day = getDate(d);
         if (dailyStats[day]) {
-          if (tx.type === TransactionType.EXPENSE) dailyStats[day].expense += tx.amount;
-          if (tx.type === TransactionType.INCOME) dailyStats[day].income += tx.amount;
+          if (inFinancialReport(tx, includeResale) && tx.type === TransactionType.EXPENSE) dailyStats[day].expense += tx.amount;
+          if (inFinancialReport(tx, includeResale) && tx.type === TransactionType.INCOME) dailyStats[day].income += tx.amount;
           dailyStats[day].count += 1;
           dailyStats[day].transactions.push(tx);
         }
@@ -447,7 +450,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    <button
+                    <button disabled={Boolean(tx.phoneTradeRole)}
                       type="button"
                       onClick={() => {
                         if (confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) {

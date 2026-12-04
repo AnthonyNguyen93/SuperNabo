@@ -1,79 +1,63 @@
-ROUND: 1
+ROUND: 2
 STATUS: READY_FOR_AUDIT
-SCOPE: Phase 1 (SuperNaBo, PIN, phân quyền API, khôi phục) + Phase 2 (phân loại, Smart Paste, modal giao dịch, hạn trả thẻ, biểu đồ, ngân sách).
+SCOPE: Polish Round 1 và Phase 3. Hợp nhất hồ sơ thẻ, hạn mức chung, tiến độ cashback, Tiền Rảnh Thực Tế, liên kết Sổ máy và báo cáo theo dòng tiền.
 
 CHANGED_FILES
 
-- `README.md`
 - `docs/collab/CODEX_REPORT.md`
-- `docs/collab/MASTER_SPEC.md`
-- `public/manifest.json`
-- `public/sw.js`
-- `scripts/hash-app-pin.cjs`
-- `scripts/prepare-push-rotation.cjs`
-- `scripts/test-push-key-rotation.cjs`
-- `scripts/test-push-persistence.cjs`
+- `scripts/test-card-auto-sync.cjs`
+- `scripts/test-notebook-collapse.cjs`
 - `scripts/test-round1-auth-http.cjs`
-- `scripts/test-round1.cjs`
+- `scripts/test-round2.cjs`
 - `src/app/api/auth/session/route.ts`
-- `src/app/api/notebook/[kind]/route.ts`
-- `src/app/api/v1/push/route.ts`
-- `src/app/api/v1/sync/route.ts`
-- `src/app/api/v1/webhook/ingest/route.ts`
-- `src/app/layout.tsx`
 - `src/app/page.tsx`
-- `src/components/dashboard/CashflowTrendChart.tsx`
 - `src/components/dashboard/CreditCardWidget.tsx`
+- `src/components/dashboard/FlowScopeToggle.tsx`
+- `src/components/dashboard/RecentTransactions.tsx`
 - `src/components/dashboard/SummaryCards.tsx`
-- `src/components/navigation/Header.tsx`
 - `src/components/navigation/PasscodeGate.tsx`
 - `src/components/reports/MonthlyReportView.tsx`
+- `src/components/settings/NotebookSyncPanel.tsx`
+- `src/components/settings/PhoneTradeForm.tsx`
+- `src/components/settings/PhoneTrades.tsx`
+- `src/components/settings/ProductPrices.tsx`
 - `src/components/settings/SettingsView.tsx`
-- `src/components/transactions/SmartPasteModal.tsx`
+- `src/components/settings/useNotebookCloud.ts`
 - `src/components/transactions/TransactionFormModal.tsx`
-- `src/components/transactions/WithdrawCashModal.tsx`
+- `src/components/wallets/CardDraftPreview.tsx`
+- `src/components/wallets/CardManagementPanel.tsx`
+- `src/components/wallets/CreditProgressView.tsx`
 - `src/components/wallets/WalletDetailModal.tsx`
 - `src/components/wallets/WalletList.tsx`
-- `src/lib/constants/seedData.ts`
 - `src/lib/parser/bankParser.ts`
-- `src/lib/parser/smartMultiParser.ts`
-- `src/lib/parser/walletMatching.ts`
-- `src/lib/server/cloudDb.ts`
-- `src/lib/server/passcode.ts`
-- `src/lib/server/pushManager.ts`
-- `src/lib/server/session.ts`
 - `src/lib/sync/merger.ts`
-- `src/lib/utils/autoCategorize.ts`
-- `src/lib/utils/calendar.ts`
-- `src/lib/utils/cashflowTrend.ts`
-- `src/lib/utils/categoryDefaults.ts`
+- `src/lib/utils/cardActivation.ts`
+- `src/lib/utils/creditInsights.ts`
+- `src/lib/utils/financeFlows.ts`
 - `src/lib/utils/formatters.ts`
-- `src/lib/utils/pushClient.ts`
-- `src/middleware.ts`
+- `src/lib/utils/notebookSync.ts`
+- `src/lib/utils/phoneLedger.ts`
+- `src/lib/utils/phoneNotebook.ts`
 - `src/store/useFinanceStore.ts`
 - `src/types/index.ts`
 
 VERIFICATION
 
-- PASS `npx tsc --noEmit` và `npm run build` với sandbox tắt. Bỏ qua lint theo yêu cầu do repo chưa cài ESLint.
-- PASS 11/11 tập lệnh kiểm thử có sẵn. Tập thử parser cũ in kết quả 5/5. Mock của hai tập thử Push được cập nhật theo phạm vi gia đình xác thực, giữ nguyên các kiểm tra đăng ký và lưu bền vững.
-- PASS `node scripts/test-round1.cjs`. Kiểm tra từ khóa tiếng Việt, ví/chủ ví/ngày của Smart Paste, lệnh nội bộ, hạn trả quanh nửa đêm Việt Nam và tháng 2, badge xu hướng, đọc dữ liệu cũ, nhập/làm sạch/nạp mẫu/khôi phục, phiên PIN và ghi đồng thời qua Redis giả lập.
-- PASS `node scripts/test-notebook-api.cjs http://127.0.0.1:3000` cho hồ sơ thẻ và sổ máy ở sandbox. Bản chụp dữ liệu thử được khôi phục sau kiểm tra.
-- PASS `node scripts/test-round1-auth-http.cjs http://127.0.0.1:3015` trên bản build thường chạy với PIN, mã gia đình và khóa webhook thử nghiệm. Xác nhận phiên 30 ngày, cookie Secure/HttpOnly/SameSite=Lax, giới hạn thử PIN, chặn khác origin, chặn gia đình khác và từ chối webhook không có credential hợp lệ.
-- PASS tương tác Chromium ở 390×844 và 1280×844. Kiểm tra tên app và icon, nhập giao dịch với/không có máy tính, giữ danh mục đã chọn tay, điều hướng Chuyển/Trả, ngày rút ATM, Smart Paste có sửa ngày, chấm điểm biểu đồ, danh sách ngân sách, ẩn/hiện/sao chép mã, sửa từ khóa và lưu điểm khôi phục. Không gặp lỗi hydration trong những luồng đã chạy.
-- So khớp toàn bộ nội dung `MASTER_SPEC.md` với tài liệu đính kèm sau khi chuẩn hóa xuống dòng. Không thấy mã gia đình cũ trong mã chạy hoặc bundle trình duyệt.
+- PASS `npx tsc --noEmit` sau cả hai bản build. PASS `npm run build` thường và `DATA_SANDBOX=true npm run build`. Bỏ lint theo quy trình hiện tại của repo.
+- PASS 13 tập lệnh CJS offline, gồm 11 tập kiểm thử gốc và hai bộ Round 1/2. `scripts/test-parser.js` báo 5/5.
+- PASS `scripts/test-notebook-api.cjs` trên bản sandbox đã build. Hai tài nguyên hồ sơ thẻ và sổ máy qua kiểm tra hai thiết bị, CAS, thử lại, trường không hợp lệ và khôi phục dữ liệu thử.
+- PASS `scripts/test-round1-auth-http.cjs` trên build thường với thông tin thử nghiệm. DELETE cùng origin xóa cookie, DELETE từ origin khác bị từ chối, phiên sau khi xóa không truy cập được API.
+- PASS Chromium 390×844 và 1280×844 trên build sandbox. Đã kiểm tra dữ liệu cũ và số dư, xem trước VND, hồ sơ sandbox khi tệp mẫu không truy cập được, kích hoạt thẻ, mua bằng thẻ, bán về ngân hàng, chốt lãi, đổi phạm vi báo cáo, mở lại máy từ giao dịch liên kết, xác nhận xóa/nhập và khôi phục dữ liệu từ JSON. Không thấy lỗi hydration hay tràn ngang trong các màn đã kiểm tra.
+- PASS Chromium trên build thường với khóa PIN thử nghiệm. Nút Khóa ứng dụng đưa người dùng về cổng PIN và xóa cookie. Phản hồi HTTP 401 giả lập riêng cho API Sổ máy cũng đưa người dùng về màn PIN.
 
 ENV_REQUIRED
 
-- `APP_PASSCODE_HASH` và `APP_SESSION_SECRET` là hai giá trị riêng. Cách tạo nằm trong README.
-- `APP_FAMILY_CODE` phải trùng chính xác mã gia đình đang dùng để đọc đúng khóa tài chính, notebook, hồ sơ thẻ và push hiện có. Khi mã lưu trên thiết bị khác với mã máy chủ, app dừng mở khóa để tránh đồng bộ nhầm vùng dữ liệu.
-- Chạy Vercel với Redis REST qua HTTPS, dùng `UPSTASH_REDIS_REST_URL` và `UPSTASH_REDIS_REST_TOKEN` hoặc alias KV/STORAGE hiện có. Redis cần cho lưu trữ và giới hạn số lần thử PIN giữa các instance.
-- Chỉ khi triển khai webhook, đặt `WEBHOOK_API_KEY` mới (tối thiểu 32 ký tự). Client webhook gửi qua header. Giữ nguyên cấu hình Redis/VAPID/cron hiện có nếu tiếp tục dùng thông báo.
+- Không có biến mới. Các yêu cầu Vercel cho PIN, mã gia đình, Redis và khóa webhook theo hướng dẫn Round 1 trong README.
 
 KNOWN_ISSUES / NOTES
 
-- Auditor nên kiểm tra phiên PIN khi đóng/mở lại PWA trên iPhone và luồng Chuyển/Trả khi bàn phím iOS đang mở. Kiểm tra Vercel và dữ liệu thật của gia đình nằm ngoài lượt kiểm chứng cục bộ này.
-- Khóa PIN xác thực giao diện và API. Dữ liệu lưu trong trình duyệt không được mã hóa bằng PIN. Điểm khôi phục chỉ lưu trên thiết bị tạo bản chụp, giữ tối đa 10 mốc. Đồng bộ thao tác ghi đè gửi dấu xóa cho các bản ghi đã có trên thiết bị. Bản ghi mới chỉ có trên thiết bị khác vẫn được giữ để tránh mất dữ liệu.
-- Hạn trả từ sao kê còn phải thanh toán có thể quá hạn. Nếu thẻ chỉ có ngày trả định kỳ, app hiển thị ngày đến hạn kế tiếp vì không có ngày sao kê thực tế để biết kỳ nào còn nợ.
-- Từ khóa cũ được bổ sung qua migration một lần. Hai nhóm từ khóa mặc định đặt sai được chuyển sang danh mục phù hợp. Từ khóa đã sửa qua giao diện mới được giữ qua các lần nạp lại và đồng bộ.
-- Sandbox được tách khỏi dữ liệu thật. Ở Vercel Preview, hành vi sandbox vẫn áp dụng. Phase 3–5 chưa thực hiện.
+- Các trường mới là tùy chọn. Dữ liệu cũ đọc theo quy tắc mặc định: chuyển ví là INTERNAL, còn thu/chi là FAMILY. Giữ nguyên khóa lưu trữ, ID bản ghi Sổ máy và các hồ sơ thẻ cũ. Kích hoạt thẻ đã tồn tại giữ nguyên ID và số dư. Thẻ mới cần người dùng nhập dư nợ đã đối chiếu, kể cả khi bằng 0.
+- Hạn mức cùng nhóm được tính một lần. Nhóm có nhiều mức khác nhau dùng mức thấp nhất và hiển thị cảnh báo. Tiến độ cashback chỉ dùng quy tắc được cấu hình, tách VND và Shopee Xu. Auditor nên đối chiếu quy tắc, ngày chốt, số dư chưa lên sao kê và mốc miễn phí với dữ liệu ngân hàng thử.
+- Liên kết giao dịch hiện có giữ ID, số tiền và ngày; giao dịch tạo từ Sổ máy có ID theo máy và vai trò. Hai tài nguyên Sổ máy và sổ giao dịch lưu riêng. Nếu một bước chưa đồng bộ, mở bản ghi máy và lưu lại để thử tiếp. Tài khoản, ngày và số tiền phải khớp khi gắn vào giao dịch đã có.
+- Chốt lãi ghi một dòng thu nhập dùng cho báo cáo gia đình. Không cộng lần nữa vào số dư, vì tiền bán đã có giao dịch riêng. Chế độ Kèm Sổ Máy dùng các dòng mua/bán để tránh cộng lãi hai lần. Phí và cashback tiền mặt được tính vào lãi ròng; ghi nhận dòng tiền thực tế cho các khoản đó riêng nếu cần đối chiếu ngân hàng. Shopee Xu chỉ nằm ở Kho Shopee Xu. Bản Round 1 chưa hiểu dòng chốt lãi dành riêng cho báo cáo, cần xem xét trước khi chạy rollback với dữ liệu Round 2.
+- Điểm khôi phục ghi đè vẫn lưu trên thiết bị trước thao tác. Cần Auditor thử Safari PWA trên iPhone thật và kiểm tra môi trường triển khai. Kiểm thử lần này dùng dữ liệu giả. Phase 4–5 ngoài phạm vi Round 2.

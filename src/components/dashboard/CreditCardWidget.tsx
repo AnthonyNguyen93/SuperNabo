@@ -14,9 +14,9 @@ interface CreditCardWidgetProps {
 }
 
 export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, onSelectCardForDetail }) => {
-  const { wallets } = useFinanceStore();
+  const { wallets, transactions } = useFinanceStore();
   const creditWallets = wallets.filter((w) => w.type === WalletType.CREDIT && !w.isArchived);
-  const bestCardRec = getBestCreditCardForToday(wallets);
+  const bestCardRec = getBestCreditCardForToday(wallets, undefined, transactions);
 
   if (creditWallets.length === 0) return null;
 
@@ -74,7 +74,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
       {/* 3. Danh Sách Thẻ Tín Dụng Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {creditWallets.map((wallet) => {
-          const cycle = calculateCreditCardCycle(wallet);
+          const cycle = calculateCreditCardCycle(wallet, undefined, wallets);
           if (!cycle) return null;
 
           const utilizationRate = cycle.creditLimit > 0 ? (cycle.currentDebt / cycle.creditLimit) * 100 : 0;

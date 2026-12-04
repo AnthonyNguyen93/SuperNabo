@@ -31,6 +31,7 @@ export function useNotebookCloud(kind:ResourceKind) {
     try {
       const response = await fetch(endpoint,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000)});
       if (!active()) return;
+      if (response.status===401) {window.dispatchEvent(new Event('supernabo:session-expired'));return;}
       if (!response.ok) throw Error('Cloud unavailable');
       const remote = readSnapshot(kind,await response.json());if (!active()) return;
       if (paused.current) return; // Do not replace an open form's source/base beneath its draft.
@@ -43,6 +44,7 @@ export function useNotebookCloud(kind:ResourceKind) {
       setStatus('syncing');setMessage('Đang gửi bản trên thiết bị lên cloud…');
       const saved = await fetch(endpoint,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:remote.revision,data:next.data}),signal:AbortSignal.timeout(10000)});
       if (!active()) return;
+      if (saved.status===401) {window.dispatchEvent(new Event('supernabo:session-expired'));return;}
       if (saved.status===409) {setStatus('pending');setMessage('Thiết bị khác vừa cập nhật. Sẽ đọc lại và ghép các mục không xung đột.');return;}
       if (!saved.ok) throw Error('Cloud unavailable');
       const acknowledged = readSnapshot(kind,await saved.json());if (!active()) return;
@@ -78,9 +80,12 @@ export function useNotebookCloud(kind:ResourceKind) {
               const old = localStorage.getItem(cardProfileKey(sandbox));
               if (old!==null) local = validateResource(kind,JSON.parse(old));
               else if (sandbox) {
-                const response = await fetch('/preview-card-intake.json',{cache:'no-store'});
-                if (response.ok) local = validateResource(kind,await response.json());
-                else if (response.status!==404) throw Error();
+                // This optional fixture isn't a saved copy. An absent/unreachable or invalid
+                // file must not lock an otherwise healthy preview's cloud profile list.
+                try {
+                  const response = await fetch('/preview-card-intake.json',{cache:'no-store'});
+                  if (response.ok) local = validateResource(kind,await response.json());
+                } catch { /* Keep the empty cache and load sandbox API data. */ }
               }
             }
           }
@@ -111,6 +116,8 @@ export function useNotebookCloud(kind:ResourceKind) {
     if (!window.confirm('Đã xuất JSON bản thiết bị chưa? Lấy bản cloud sẽ thay bản đang xem; bản thiết bị được giữ thêm trong sao lưu cục bộ.')) return;
     try {
       const response = await fetch(endpoint,{cache:'no-store',credentials:'same-origin'});
+      if (generation!==epoch.current) return;
+      if (response.status===401) {window.dispatchEvent(new Event('supernabo:session-expired'));return;}
       if (!response.ok) throw Error();const remote = readSnapshot(kind,await response.json());
       if (generation!==epoch.current) return;
       const current = working.current!;

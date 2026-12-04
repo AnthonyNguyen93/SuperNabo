@@ -8,6 +8,7 @@ const exportsObject = {};
 const sync = {data:{quotes:[],trades:[]},ready:true,loaded:true,persist:()=>{throw Error('Rendering must not save data');}};
 function requireUI(name) {
   if (name === 'react' || name === 'react/jsx-runtime' || name === 'lucide-react') return require(name);
+  if (name === '@/lib/utils/phoneLedger') return {};
   if (name === './useNotebookCloud') return {useNotebookCloud:()=>sync};
   if (name === '@/store/useFinanceStore') return {useFinanceStore:select=>select({wallets:[]})};
   if (name === './NotebookSyncPanel') return {NotebookSyncPanel:()=>React.createElement('p',null,'Sync content')};

@@ -1,34 +1,149 @@
 'use client';
-import React, {useState} from 'react';
-import {PhoneTrade,validTrade} from '@/lib/utils/phoneNotebook';
-import {NotebookField,fieldClass,actionClass,formText,formMoney} from './NotebookFields';
-export function PhoneTradeForm({initial,cards,onSave,onCancel}: {initial?:PhoneTrade;cards:string[];onSave:(p:PhoneTrade)=>boolean;onCancel:()=>void}) {
-  const [status,setStatus] = useState<PhoneTrade['status']>(initial?.status||'arriving');
-  const [error,setError] = useState('');
-  function submit(e:React.FormEvent<HTMLFormElement>) {
-    e.preventDefault(); const data = new FormData(e.currentTarget);
-    const phone:PhoneTrade = {
-      id:initial?.id||crypto.randomUUID(), brand:formText(data,'brand'), model:formText(data,'model'),version:formText(data,'version'),condition:formText(data,'condition'),activated:formText(data,'activated'),purchased:formText(data,'purchased'),cost:formMoney(data,'cost'),fees:formMoney(data,'fees'),card:formText(data,'card'),status,
-      sold:status==='sold'?formText(data,'sold'):'',sale:status==='sold'?formMoney(data,'sale'):0,cashback:formMoney(data,'cashback'),notes:formText(data,'notes'),
+
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { PhoneTrade, validTrade } from '@/lib/utils/phoneNotebook';
+import { phoneEntryId } from '@/lib/utils/phoneLedger';
+import { cashbackTags } from '@/lib/utils/creditInsights';
+import { formatVND } from '@/lib/utils/formatters';
+import { TransactionType, WalletType } from '@/types';
+import type { Transaction, Wallet } from '@/types';
+import { NotebookField, fieldClass, actionClass, formText, formMoney } from './NotebookFields';
+
+interface Props {
+  initial?: PhoneTrade;
+  wallets: Wallet[];
+  transactions: Transaction[];
+  linksEnabled: boolean;
+  onSave: (phone: PhoneTrade) => boolean;
+  onCancel: () => void;
+}
+
+export function PhoneTradeForm({ initial, wallets, transactions, linksEnabled, onSave, onCancel }: Props) {
+  const [id] = useState(() => initial?.id || crypto.randomUUID());
+  const [status, setStatus] = useState<PhoneTrade['status']>(initial?.status || 'arriving');
+  const [purchaseLink, setPurchaseLink] = useState(Boolean(initial?.linkedTransactionId || initial?.purchaseWalletId));
+  const [saleLink, setSaleLink] = useState(Boolean(initial?.saleTransactionId || initial?.saleWalletId));
+  const [buyWallet, setBuyWallet] = useState(initial?.purchaseWalletId || '');
+  const [sellWallet, setSellWallet] = useState(initial?.saleWalletId || '');
+  const [buyTx, setBuyTx] = useState(initial?.linkedTransactionId && initial.linkedTransactionId !== phoneEntryId(initial, 'purchase') ? initial.linkedTransactionId : '');
+  const [sellTx, setSellTx] = useState(initial?.saleTransactionId && initial.saleTransactionId !== phoneEntryId(initial, 'sale') ? initial.saleTransactionId : '');
+  const [buyDate, setBuyDate] = useState(initial?.purchased || '');
+  const [sellDate, setSellDate] = useState(initial?.sold || '');
+  const [cost, setCost] = useState(String(initial?.cost || ''));
+  const [sale, setSale] = useState(String(initial?.sale || ''));
+  const [error, setError] = useState('');
+
+  const purchaseWallets = wallets.filter(wallet => !wallet.isArchived && [WalletType.CHECKING, WalletType.CREDIT].includes(wallet.type));
+  const saleWallets = wallets.filter(wallet => !wallet.isArchived && [WalletType.CHECKING, WalletType.CASH].includes(wallet.type));
+  const saleRequired = Boolean(initial?.saleTransactionId || initial?.profitTransactionId);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    if ((purchaseLink && !buyWallet && !buyTx) || (status === 'sold' && saleLink && !sellWallet && !sellTx)) {
+      return setError('Chọn tài khoản hoặc giao dịch sẵn có cho mỗi liên kết.');
+    }
+    const phone: PhoneTrade = {
+      id, brand: formText(data, 'brand'), model: formText(data, 'model'), version: formText(data, 'version'),
+      condition: formText(data, 'condition'), activated: formText(data, 'activated'), purchased: buyDate,
+      cost: Number(cost), fees: formMoney(data, 'fees'), card: purchaseLink
+        ? wallets.find(wallet => wallet.id === buyWallet)?.name || initial?.card || '' : formText(data, 'card'),
+      status, sold: status === 'sold' ? sellDate : '', sale: status === 'sold' ? Number(sale) : 0,
+      cashback: formMoney(data, 'cashback'), shopeeXu: formMoney(data, 'shopeeXu'),
+      purchaseTag: (formText(data,'purchaseTag') || undefined) as PhoneTrade['purchaseTag'], notes: formText(data, 'notes'),
+      purchaseWalletId: purchaseLink ? buyWallet || initial?.purchaseWalletId : undefined,
+      linkedTransactionId: purchaseLink ? buyTx || initial?.linkedTransactionId : undefined,
+      saleWalletId: status === 'sold' && saleLink ? sellWallet || initial?.saleWalletId : undefined,
+      saleTransactionId: status === 'sold' && saleLink ? sellTx || initial?.saleTransactionId : undefined,
+      profitTransactionId: initial?.profitTransactionId,
     };
-    if (!validTrade(phone)) {setError('Kiểm tra ngày hợp lệ, giá mua/bán dương; ngày bán không được trước ngày mua. Tiền phải là số nguyên.');return;}
-    if (onSave(phone)) onCancel();
+    if (!validTrade(phone)) return setError('Kiểm tra ngày, giá mua và giá bán. Ngày bán không được trước ngày mua.');
+    try {
+      if (onSave(phone)) onCancel();
+      else setError('Chưa lưu được bản ghi. Hãy kiểm tra trạng thái đồng bộ rồi thử lại.');
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Chưa ghi nhận được giao dịch.'); }
   }
-  return <form onSubmit={submit} className="grid sm:grid-cols-2 gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 p-4">
-    <h4 className="sm:col-span-2 font-bold">{initial?'Sửa thông tin máy':'Ghi nhận một máy mới'}</h4>
+
+  function selectTransaction(value: string, side: 'purchase' | 'sale') {
+    const tx = transactions.find(row => row.id === value);
+    if (side === 'purchase') {
+      setBuyTx(value);
+      if (tx) { setBuyWallet(tx.walletId || ''); setCost(String(tx.amount)); setBuyDate(tx.date.slice(0, 10)); }
+    } else {
+      setSellTx(value);
+      if (tx) { setSellWallet(tx.walletId || ''); setSale(String(tx.amount)); setSellDate(tx.date.slice(0, 10)); }
+    }
+  }
+
+  return <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:grid-cols-2">
+    <h4 className="font-bold sm:col-span-2">{initial ? 'Sửa thông tin máy' : 'Ghi nhận một máy mới'}</h4>
     <NotebookField name="brand" label="Loại máy / hãng" value={initial?.brand}/><NotebookField name="model" label="Dòng máy *" value={initial?.model} required/>
     <NotebookField name="version" label="Dung lượng / phiên bản" value={initial?.version}/><NotebookField name="condition" label="Tình trạng máy" value={initial?.condition}/>
-    <NotebookField name="activated" label="Ngày kích hoạt bảo hành (nếu có)" type="date" value={initial?.activated}/>
-    <NotebookField name="purchased" label="Ngày mua *" type="date" value={initial?.purchased} required/>
-    <NotebookField name="cost" label="Giá mua thực tế (đ) *" type="number" value={initial?.cost} required/>
-    <NotebookField name="fees" label="Chi phí thêm đã trả (đ)" type="number" value={initial?.fees||0}/>
-    <label className="text-xs space-y-1.5"><span>Thẻ / nguồn mua (chỉ ghi chú)</span><select name="card" defaultValue={initial?.card||''} className={fieldClass}><option value="">Chưa chọn</option>{Array.from(new Set([...cards,...(initial?.card?[initial.card]:[]),'Tiền mặt','Khác'])).map(c=><option key={c}>{c}</option>)}</select></label>
-    <label className="text-xs space-y-1.5"><span>Trạng thái</span><select value={status} onChange={e=>setStatus(e.target.value as PhoneTrade['status'])} className={fieldClass}><option value="arriving">Đang về</option><option value="holding">Đang giữ</option><option value="sold">Đã bán / đã thu tiền</option></select></label>
-    {status==='sold'&&<><NotebookField name="sold" label="Ngày bán / nhận tiền *" type="date" value={initial?.sold} required/><NotebookField name="sale" label="Giá bán thực thu (đ) *" type="number" value={initial?.sale||''} required/></>}
-    <NotebookField name="cashback" label="Cashback tiền mặt đã nhận (đ; không nhập xu)" type="number" value={initial?.cashback||0}/>
-    <NotebookField name="notes" label="Ghi chú / người thu / cashback dự kiến" value={initial?.notes}/>
-    <p className="text-xs text-slate-500 sm:col-span-2">Một bản ghi = một máy. Chọn thẻ không tạo giao dịch hay trừ hạn mức. Cashback dự kiến chỉ ghi chú, không tính lãi.</p>
-    {error&&<p role="alert" className="sm:col-span-2 text-sm text-rose-600">{error}</p>}
-    <div className="sm:col-span-2 flex gap-2"><button className={actionClass}>Lưu máy</button><button type="button" onClick={onCancel} className="border rounded-xl px-4 py-2 text-sm">Hủy</button></div>
+    <NotebookField name="activated" label="Ngày kích hoạt bảo hành" type="date" value={initial?.activated}/>
+    <label className="min-w-0 text-xs">Ngày mua *<input className={fieldClass} type="date" value={buyDate} onChange={event => setBuyDate(event.target.value)} required/></label>
+    <label className="min-w-0 text-xs">Giá mua thực tế (đ) *<input className={fieldClass} type="number" min="1" max={1e12} value={cost} onChange={event => setCost(event.target.value)} required/></label>
+    <NotebookField name="fees" label="Chi phí thêm đã trả (đ)" type="number" value={initial?.fees || 0}/>
+    {!purchaseLink && <NotebookField name="card" label="Ghi chú nguồn mua" value={initial?.card}/>}
+    <label className="min-w-0 text-xs">Trạng thái<select aria-label="Trạng thái máy" className={fieldClass} value={status} disabled={saleRequired}
+      onChange={event => setStatus(event.target.value as PhoneTrade['status'])}>
+      <option value="arriving">Đang về</option><option value="holding">Đang giữ</option><option value="sold">Đã bán / đã thu tiền</option>
+    </select></label>
+    {(linksEnabled || purchaseLink) && <LinkFields side="purchase" enabled={purchaseLink} onToggle={setPurchaseLink}
+      locked={Boolean(initial?.linkedTransactionId)} wallets={purchaseWallets} transactions={transactions} phoneId={id}
+      walletId={buyWallet} transactionId={buyTx} onWallet={setBuyWallet} onTransaction={value => selectTransaction(value, 'purchase')}/>}
+    {status === 'sold' && <>
+      <label className="min-w-0 text-xs">Ngày bán / nhận tiền *<input className={fieldClass} type="date" value={sellDate} onChange={event => setSellDate(event.target.value)} required/></label>
+      <label className="min-w-0 text-xs">Giá bán thực thu (đ) *<input className={fieldClass} type="number" min="1" max={1e12} value={sale} onChange={event => setSale(event.target.value)} required/></label>
+      {(linksEnabled || saleLink) && <LinkFields side="sale" enabled={saleLink} onToggle={setSaleLink}
+        locked={Boolean(initial?.saleTransactionId)} wallets={saleWallets} transactions={transactions} phoneId={id}
+        walletId={sellWallet} transactionId={sellTx} onWallet={setSellWallet} onTransaction={value => selectTransaction(value, 'sale')}/>}
+    </>}
+    <NotebookField name="cashback" label="Cashback tiền mặt đã nhận (đ)" type="number" value={initial?.cashback || 0}/>
+    <NotebookField name="shopeeXu" label="Shopee Xu nhận được" type="number" value={initial?.shopeeXu || 0}/>
+    <label className="min-w-0 text-xs">Nhóm cashback khi mua
+      <select name="purchaseTag" aria-label="Nhóm cashback khi mua" className={fieldClass} defaultValue={initial?.purchaseTag || ''}>
+        <option value="">Nhận diện từ giao dịch</option>
+        {cashbackTags.map(tag => <option key={tag}>{tag}</option>)}
+      </select>
+    </label>
+    <NotebookField name="notes" label="Ghi chú" value={initial?.notes}/>
+    {error && <p role="alert" className="sm:col-span-2 text-sm text-rose-600">{error}</p>}
+    <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={actionClass}>Lưu máy</button>
+      <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm">Hủy</button></div>
   </form>;
+}
+
+function LinkFields({ side, enabled, onToggle, locked, wallets, transactions, phoneId, walletId, transactionId, onWallet, onTransaction }: {
+  side: 'purchase' | 'sale'; enabled: boolean; onToggle: (value: boolean) => void; locked: boolean;
+  wallets: Wallet[]; transactions: Transaction[]; phoneId: string; walletId: string; transactionId: string;
+  onWallet: (id: string) => void; onTransaction: (id: string) => void;
+}) {
+  const buy = side === 'purchase';
+  const candidates = transactions.filter(tx => tx.type === (buy ? TransactionType.EXPENSE : TransactionType.INCOME) &&
+    (!tx.phoneTradeId || (tx.phoneTradeId === phoneId && tx.phoneTradeRole === side)) &&
+    !tx.id.startsWith('phone:') && wallets.some(wallet => wallet.id === tx.walletId));
+  return <fieldset className="min-w-0 space-y-2 rounded-xl border p-3 sm:col-span-2">
+    <label className="flex items-start gap-2 text-sm font-semibold">
+      <input type="checkbox" disabled={locked} checked={enabled} onChange={event => onToggle(event.target.checked)}/>
+      {buy ? 'Ghi nhận tiền mua vào ví hoặc thẻ' : 'Ghi nhận tiền bán vào tài khoản'}
+    </label>
+    {enabled && <>
+      <label className="block min-w-0 text-xs">{buy ? 'Nguồn tiền mua' : 'Tài khoản nhận tiền'}
+        <select aria-label={buy ? 'Nguồn tiền mua' : 'Tài khoản nhận tiền'} className={fieldClass} value={walletId} onChange={event => onWallet(event.target.value)} disabled={Boolean(transactionId)}>
+          <option value="">Chọn ví…</option>
+          {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+        </select>
+      </label>
+      <label className="block min-w-0 text-xs">{buy ? 'Gắn với giao dịch mua có sẵn' : 'Gắn với giao dịch nhận tiền có sẵn'}
+        <select aria-label={buy ? 'Gắn với giao dịch mua có sẵn' : 'Gắn với giao dịch nhận tiền có sẵn'} className={fieldClass} value={transactionId} onChange={event => onTransaction(event.target.value)} disabled={locked}>
+          <option value="">Tạo giao dịch Sổ máy</option>
+          {transactionId && !candidates.some(tx => tx.id === transactionId) && <option value={transactionId}>Giao dịch đã liên kết</option>}
+          {candidates.map(tx => <option key={tx.id} value={tx.id}>
+            {tx.date.slice(0, 10)} · {formatVND(tx.amount)} · {tx.note || wallets.find(wallet => wallet.id === tx.walletId)?.name}
+          </option>)}
+        </select>
+      </label>
+    </>}
+  </fieldset>;
 }

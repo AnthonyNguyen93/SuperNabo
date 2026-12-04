@@ -7,6 +7,13 @@ export interface PhoneTrade {
   activated: string; purchased: string; cost: number; fees: number; card: string;
   status: 'arriving' | 'holding' | 'sold'; sold: string; sale: number;
   cashback: number; notes: string;
+  shopeeXu?: number;
+  purchaseTag?: 'shopee' | 'tiktok' | 'dining' | 'supermarket' | 'online' | 'all';
+  purchaseWalletId?: string;
+  saleWalletId?: string;
+  linkedTransactionId?: string;
+  saleTransactionId?: string;
+  profitTransactionId?: string;
 }
 export interface Notebook {version: 1; quotes: PriceQuote[]; trades: PhoneTrade[]}
 export function validDate(value: unknown): value is string {
@@ -31,6 +38,10 @@ export function validTrade(value: unknown): value is PhoneTrade {
     && !!p.id && !!p.model.trim() && validDate(p.purchased)
     && (p.activated === '' || validDate(p.activated))
     && [p.cost,p.fees,p.sale,p.cashback].every(money) && p.cost > 0
+    && (p.shopeeXu === undefined || money(p.shopeeXu))
+    && (p.purchaseTag === undefined || ['shopee','tiktok','dining','supermarket','online','all'].includes(p.purchaseTag))
+    && [p.purchaseWalletId,p.saleWalletId,p.linkedTransactionId,p.saleTransactionId,p.profitTransactionId]
+      .every(value => value === undefined || (text(value) && value.length > 0))
     && (p.status === 'sold' ? validDate(p.sold) && p.sold >= p.purchased && p.sale > 0
       : ['arriving','holding'].includes(p.status) && p.sold === '' && p.sale === 0);
 }
@@ -43,6 +54,10 @@ export function readNotebook(raw: string | null): Notebook {
     || new Set(data.trades.map(p => p.id)).size !== data.trades.length) throw Error('Invalid notebook');
   return data;
 }
+export function phoneNetProfit(phone: PhoneTrade): number {
+  return phone.status === 'sold' ? phone.sale - phone.cost - phone.fees + phone.cashback : 0;
+}
+
 export function summarizeTrades(trades: PhoneTrade[], month: string) {
   const within = (date: string) => !month || date.startsWith(month);
   const purchased = trades.filter(p => within(p.purchased));
@@ -52,11 +67,13 @@ export function summarizeTrades(trades: PhoneTrade[], month: string) {
   sold.forEach(p => {
     const key = p.model.trim().toLocaleLowerCase('vi');
     const row = ranked.get(key) || {model:p.model.trim(),count:0,profit:0};
-    row.count++; row.profit += p.sale - p.cost - p.fees; ranked.set(key,row);
+    row.count++; row.profit += phoneNetProfit(p); ranked.set(key,row);
   });
   return {
     purchases:sum(purchased,'cost'), fees:sum(purchased,'fees'), sales:sum(sold,'sale'),
     profit:sold.reduce((n,p) => n + p.sale - p.cost - p.fees,0),
+    netProfit:sold.reduce((n,p) => n + phoneNetProfit(p),0),
+    shopeeXu:trades.reduce((n,p) => n + (p.shopeeXu || 0),0),
     inventory:trades.filter(p => p.status !== 'sold').reduce((n,p) => n + p.cost + p.fees,0),
     ranking:Array.from(ranked.values()).sort((a,b) => b.count - a.count || b.profit - a.profit),
   };

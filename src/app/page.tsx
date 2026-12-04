@@ -26,6 +26,13 @@ export default function Home() {
 function FinanceHome() {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [notebook, setNotebook] = useState<{ tradeId?: string } | null>(null);
+  function openNotebook(tradeId?: string) {
+    setNotebook({ tradeId });
+    setActiveTab('settings');
+    setIsWalletDetailOpen(false);
+    window.scrollTo(0, 0);
+  }
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSmartPasteOpen, setIsSmartPasteOpen] = useState(false);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
@@ -118,6 +125,7 @@ function FinanceHome() {
   };
 
   const handleOpenEditModal = (tx: Transaction) => {
+    if (tx.phoneTradeId) { openNotebook(tx.phoneTradeId); return; }
     setEditingTransaction(tx);
     setIsAddModalOpen(true);
   };
@@ -178,6 +186,8 @@ function FinanceHome() {
 
         {activeTab === 'wallets' && (
           <div className="animate-fade-in">
+            <button type="button" className="mb-3 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"
+              onClick={() => openNotebook()}>Mở Sổ máy</button>
             <CardDraftPreview>{(cards, count, controls) => <WalletList
               additionalCards={cards}
               additionalCreditCount={count}
@@ -199,7 +209,7 @@ function FinanceHome() {
 
         {activeTab === 'settings' && (
           <div className="animate-fade-in">
-            <SettingsView />
+            <SettingsView openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} />
           </div>
         )}
       </main>
@@ -207,7 +217,7 @@ function FinanceHome() {
       {/* Fixed Mobile-first Bottom Navigation Bar */}
       <BottomNav
         activeTab={activeTab}
-        onTabChange={(tab) => setActiveTab(tab)}
+        onTabChange={tab => { setNotebook(null); setActiveTab(tab); }}
         onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
       />
 

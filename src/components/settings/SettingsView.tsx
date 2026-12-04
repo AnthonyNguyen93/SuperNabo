@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
@@ -43,7 +43,7 @@ import {
   Send,
 } from 'lucide-react';
 
-export const SettingsView: React.FC = () => {
+export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: string }> = ({ openNotebook, focusTrade }) => {
   const {
     familySyncCode,
     fetchFromCloud,
@@ -99,8 +99,19 @@ export const SettingsView: React.FC = () => {
     }
   }
 
-  const confirmReplacement = (action: string) =>
-    window.prompt(`${action} sẽ thay thế dữ liệu tài chính hiện tại. Hệ thống sẽ lưu điểm khôi phục trên thiết bị này. Gõ XAC NHAN để tiếp tục.`) || '';
+  const [confirmation, setConfirmation] = useState<{ action: string; run: (code: string) => boolean } | null>(null);
+  const [notice, setNotice] = useState('');
+  function confirmReplacement(action: string, run: (code: string) => boolean) {
+    setNotice('');
+    setConfirmation({ action, run });
+  }
+  async function lockApp() {
+    try {
+      const response = await fetch('/api/auth/session', { method: 'DELETE' });
+      if (!response.ok) throw Error();
+      window.dispatchEvent(new Event('supernabo:session-locked'));
+    } catch { setNotice('Chưa khóa được phiên. Hãy thử lại khi kết nối ổn định.'); }
+  }
 
   const [isCloudSyncExpanded, setIsCloudSyncExpanded] = useState(false);
   const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
@@ -198,16 +209,10 @@ export const SettingsView: React.FC = () => {
     reader.onload = (event) => {
       const content = event.target?.result as string;
       if (content) {
-        const confirmation = confirmReplacement('Nhập bản sao lưu');
-        if (confirmation !== 'XAC NHAN') return;
-        const success = importDataJSON(content, confirmation);
-        if (success) {
-          alert('Khôi phục dữ liệu thành công!');
-        } else {
-          alert('File JSON không hợp lệ hoặc sai định dạng!');
-        }
+        confirmReplacement('Nhập bản sao lưu', code => importDataJSON(content, code));
       }
     };
+    reader.onerror = () => setNotice('Không đọc được tệp sao lưu.');
     reader.readAsText(file);
   };
 
@@ -265,7 +270,18 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <ProductPrices />
+      <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade}/>
+      {process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true' && <button type="button" onClick={lockApp}
+        className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {confirmation && <ReplacementDialog action={confirmation.action} onCancel={() => setConfirmation(null)}
+        onConfirm={code => {
+          try {
+            if (!confirmation.run(code)) return 'Dữ liệu không hợp lệ hoặc không lưu được điểm khôi phục.';
+            setConfirmation(null); setNotice('Đã hoàn tất. Điểm khôi phục đã lưu trên thiết bị.');
+          } catch { return 'Chưa hoàn tất thao tác. Hãy kiểm tra dung lượng lưu trữ và thử lại.'; }
+        }}/>}
+
       <section className="flat-card flex flex-wrap items-center gap-2 rounded-2xl bg-white p-4 dark:bg-slate-900">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-bold">Mã đồng bộ gia đình</h3>
@@ -443,11 +459,7 @@ export const SettingsView: React.FC = () => {
               {/* Nạp Dữ Liệu Mẫu */}
               <button
                 type="button"
-                onClick={() => {
-                  try {
-                    if (loadSampleDemoData(confirmReplacement('Nạp dữ liệu mẫu'))) alert('Đã nạp bộ dữ liệu mẫu.');
-                  } catch { alert('Không lưu được điểm khôi phục. Hãy kiểm tra dung lượng thiết bị.'); }
-                }}
+                onClick={() => confirmReplacement('Nạp dữ liệu mẫu', loadSampleDemoData)}
                 className="min-h-[76px] p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <Sparkles className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
@@ -458,11 +470,7 @@ export const SettingsView: React.FC = () => {
               {/* Xóa Sạch Về 0đ */}
               <button
                 type="button"
-                onClick={() => {
-                  try {
-                    if (clearAllDataToZero(confirmReplacement('Làm sạch về 0đ'))) alert('Đã làm sạch về 0đ. Có thể hoàn tác từ Điểm Khôi Phục.');
-                  } catch { alert('Không lưu được điểm khôi phục. Hãy kiểm tra dung lượng thiết bị.'); }
-                }}
+                onClick={() => confirmReplacement('Làm sạch về 0đ', clearAllDataToZero)}
                 className="min-h-[76px] p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <RotateCcw className="w-4.5 h-4.5 text-rose-500" />
@@ -534,11 +542,7 @@ export const SettingsView: React.FC = () => {
                       <div className="flex items-center space-x-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            try {
-                              if (restoreSnapshot(snap.id, confirmReplacement('Khôi phục dữ liệu'))) alert('Đã khôi phục dữ liệu.');
-                            } catch { alert('Không lưu được điểm khôi phục. Hãy kiểm tra dung lượng thiết bị.'); }
-                          }}
+                          onClick={() => confirmReplacement('Khôi phục dữ liệu', code => restoreSnapshot(snap.id, code))}
                           className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
                         >
                           <RotateCcw className="w-3 h-3" />
@@ -891,4 +895,30 @@ function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: str
     </label>
     <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Lưu từ khóa</button>
   </form>;
+}
+
+function ReplacementDialog({ action, onCancel, onConfirm }: { action: string; onCancel: () => void; onConfirm: (code: string) => string | void }) {
+  const modal = useRef<HTMLDialogElement>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => { modal.current?.showModal(); }, []);
+  return <dialog ref={modal} aria-labelledby="replacement-confirmation-title" onCancel={onCancel}
+    className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
+    <form className="space-y-4" onSubmit={event => {
+      event.preventDefault();
+      if (code === 'XAC NHAN') setError(onConfirm(code) || '');
+    }}>
+      <h2 id="replacement-confirmation-title" className="font-bold">{action}</h2>
+      <p className="text-sm">Thao tác sẽ thay dữ liệu tài chính hiện tại. Điểm khôi phục sẽ được lưu trước trên thiết bị này.</p>
+      <label className="block text-sm font-semibold">Gõ XAC NHAN
+        <input className="mt-1 block w-full rounded-xl border p-2 dark:bg-slate-800" value={code} onChange={event => setCode(event.target.value)}
+          autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
+      </label>
+      {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="rounded-lg border px-3 py-2" onClick={onCancel}>Hủy</button>
+        <button disabled={code !== 'XAC NHAN'} className="rounded-lg bg-rose-700 px-3 py-2 font-bold text-white disabled:opacity-50">Xác nhận</button>
+      </div>
+    </form>
+  </dialog>;
 }

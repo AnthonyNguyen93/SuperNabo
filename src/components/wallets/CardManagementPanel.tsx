@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Wallet } from '@/types';
+import { cashbackTags, validCashbackRule } from '@/lib/utils/creditInsights';
+import { CreditProgressView } from './CreditProgressView';
+import { CashbackRule, Wallet } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND } from '@/lib/utils/formatters';
 import { remainingStatement } from '@/lib/utils/cardManagement';
@@ -12,10 +14,13 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
   const [tab, setTab] = useState<'overview' | 'statement' | 'cashback'>('overview');
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
+  const [rules, setRules] = useState(wallet.creditDetails?.cashbackRules || []);
   const details = wallet.creditDetails;
   let remaining: number | undefined;
   try { remaining = remainingStatement(details?.statement); } catch { /* Invalid imported metadata is never treated as zero. */ }
   const missing = 'Chưa cập nhật';
+  const debitLabel = details?.autoDebitMode ?
+    { FULL:'Toàn bộ sao kê', MINIMUM:'Tối thiểu', NONE:'Tắt' }[details.autoDebitMode] : details?.autopayNote;
   const field = 'w-full p-2 rounded-lg border border-slate-300 bg-white text-slate-900 dark:bg-slate-800 dark:text-white';
 
   function save(e: React.FormEvent<HTMLFormElement>) {
@@ -28,7 +33,23 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
         validateStatementDate(statement);
         updateCreditDetails(wallet.id, {...details, statement, remindersEnabled: data.get('remindersEnabled') === 'on'});
       } else {
-        updateCreditDetails(wallet.id, {...details, cashbackTerms: String(data.get('terms')).trim(), sharedLimitNote: String(data.get('shared')).trim(), autopayNote: String(data.get('autopay')).trim()});
+        const text = (name: string) => String(data.get(name) ?? '').trim();
+        const money = (name: string) => {
+          const input = text(name);
+          if (!input) return undefined;
+          const number = Number(input);
+          if (!Number.isSafeInteger(number) || number < 0) throw Error('Số tiền phải là số nguyên dương hoặc 0.');
+          return number;
+        };
+        const sharedLimitGroupId = text('group') || undefined;
+        const sharedLimitAmount = money('groupLimit');
+        if (Boolean(sharedLimitGroupId) !== Boolean(sharedLimitAmount)) throw Error('Nhập cả mã nhóm và hạn mức chung lớn hơn 0.');
+        if (!rules.every(validCashbackRule)) throw Error('Kiểm tra tỷ lệ, trần hoàn, ngưỡng chi tiêu và nhóm chi tiêu của từng quy tắc.');
+        updateCreditDetails(wallet.id, {...details, sharedLimitGroupId, sharedLimitAmount,
+          autoDebitMode: (text('debitMode') || undefined) as NonNullable<Wallet['creditDetails']>['autoDebitMode'],
+          annualFeeWaiverTarget: money('annualTarget'), annualFeeMilestoneDate: text('annualDate') || undefined,
+          statementBalance: money('statementBalance'), unbilledBalance: money('unbilledBalance'),
+          annualFeeNote: text('annualFeeNote'), cashbackRules: rules, cashbackTerms: String(data.get('terms')).trim(), sharedLimitNote: String(data.get('shared')).trim(), autopayNote: String(data.get('autopay')).trim()});
       }
       setEditing(false); setError('');
     } catch (err) { setError(err instanceof Error ? err.message : 'Dữ liệu không hợp lệ'); }
@@ -38,19 +59,20 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
     <nav aria-label="Thông tin thẻ" className="flex flex-wrap gap-2">
       {([['overview', 'Tổng quan'], ['statement', 'Sao kê & nhắc hạn'], ['cashback', 'Cashback & thể lệ']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => {setTab(id); setEditing(false); setError('');}} className={`px-3 py-2 rounded-lg border ${tab === id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'border-slate-300'}`}>{label}</button>)}
     </nav>
+    {tab === 'overview' && <CreditProgressView wallet={wallet} details/>}
     {tab === 'overview' && <dl className="grid grid-cols-2 gap-3">
       <dt>Dư nợ theo app</dt><dd className="font-bold">{formatVND(Math.max(0, -wallet.balance))}</dd>
       <dt>Còn phải trả sao kê</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd>
       <dt>Ngày chốt / hạn trả cấu hình</dt><dd>{wallet.statementDay ?? '—'} / {wallet.dueDay ?? '—'}</dd>
       <dt>Hạn mức dùng chung</dt><dd>{details?.sharedLimitNote || missing}</dd>
-      <dt>Trích nợ tự động</dt><dd>{details?.autopayNote || missing}</dd>
+      <dt>Trích nợ tự động</dt><dd>{debitLabel || missing}</dd>
     </dl>}
     {tab === 'statement' && !editing && <>
       <dl className="grid grid-cols-2 gap-2"><dt>Kỳ sao kê</dt><dd>{details?.statement?.period || missing}</dd><dt>Dư nợ sao kê</dt><dd>{details?.statement ? formatVND(details.statement.amount) : missing}</dd><dt>Đã trả cho kỳ này</dt><dd>{details?.statement ? formatVND(details.statement.paid) : missing}</dd><dt>Còn phải thanh toán</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd><dt>Hạn trả thực tế</dt><dd>{details?.statement?.dueDate || missing}</dd></dl>
       <p className="text-xs text-slate-500">{details?.remindersEnabled ? 'Đã chọn nhắc trước 5, 3, 1 ngày và đúng hạn.' : 'Nhắc hạn đang tắt cho thẻ này.'} Lịch gửi cần máy chủ được kích hoạt và thiết bị đăng ký thông báo; bản xem thử không gửi.</p>
     </>}
     {tab === 'cashback' && !editing && <p className="whitespace-pre-wrap">{details?.cashbackTerms || 'Chưa cập nhật thể lệ cashback. Không tự suy đoán theo tên ngân hàng.'}</p>}
-    {tab !== 'overview' && !editing && <button type="button" className="px-3 py-2 border rounded-lg" onClick={() => setEditing(true)}>Cập nhật thông tin</button>}
+    {tab !== 'overview' && !editing && <button type="button" className="px-3 py-2 border rounded-lg" onClick={() => {setRules(details?.cashbackRules || []);setEditing(true);}}>Cập nhật thông tin</button>}
     {editing && <form onSubmit={save} className="space-y-3">
       {tab === 'statement' ? <>
         <label className="block">Kỳ sao kê<input name="period" type="month" required defaultValue={details?.statement?.period} className={field}/></label>
@@ -61,6 +83,22 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
         <p className="text-xs text-slate-500">Gửi tới các thiết bị đã bật thông báo trong nhóm gia đình. Màn hình khóa không hiện tên thẻ hay số tiền. Khoảng 9–10 giờ sáng Việt Nam; hệ điều hành có thể trì hoãn. Nhập kỳ mới mỗi tháng, cập nhật đã trả để dừng nhắc.</p>
         <p className="text-xs text-slate-500">Chỉ lưu thông tin theo dõi. Không ghi giao dịch trả nợ, không thay đổi số dư. Nếu ghi trả nợ qua chức năng cũ, cập nhật số đã trả ở đây để đối chiếu.</p>
       </> : <>
+        <label className="block">Mã nhóm hạn mức<input name="group" maxLength={100} defaultValue={details?.sharedLimitGroupId} className={field}/></label>
+        <label className="block">Hạn mức chung (đ)<input name="groupLimit" type="number" min="1" step="1" defaultValue={details?.sharedLimitAmount} className={field}/></label>
+        <label className="block">Chế độ trích nợ<select name="debitMode" className={field} defaultValue={details?.autoDebitMode ?? ''}>
+          <option value="">Chưa xác nhận</option><option value="NONE">Tắt</option><option value="MINIMUM">Tối thiểu</option><option value="FULL">Toàn bộ sao kê</option>
+        </select></label>
+        <label className="block">Dư nợ đã chốt theo ngân hàng (đ)<input name="statementBalance" type="number" min="0" defaultValue={details?.statementBalance} className={field}/></label>
+        <label className="block">Dư nợ chưa lên sao kê theo ngân hàng (đ)<input name="unbilledBalance" type="number" min="0" defaultValue={details?.unbilledBalance} className={field}/></label>
+        <label className="block">Doanh số miễn phí thường niên (đ)<input name="annualTarget" type="number" min="0" defaultValue={details?.annualFeeWaiverTarget} className={field}/></label>
+        <label className="block">Ngày xét miễn phí thường niên<input name="annualDate" type="date" defaultValue={details?.annualFeeMilestoneDate} className={field}/></label>
+        <label className="block">Thông tin phí thường niên<textarea name="annualFeeNote" defaultValue={details?.annualFeeNote} className={field}/></label>
+        {rules.map((rule, index) => <CashbackRuleFields key={index} rule={rule} index={index} field={field}
+          onChange={next => setRules(list => list.map((value, at) => at === index ? next : value))}
+          onRemove={() => setRules(list => list.filter((_value, at) => at !== index))}/>)}
+        <button type="button" disabled={rules.length >= 12}
+          onClick={() => setRules([...rules, { rewardUnit: 'VND', capPeriod: 'STATEMENT_CYCLE', minCycleSpend: 0,
+            ratePercent: 1, capAmount: 0, applicableTags: ['all'] }])} className="block rounded-lg border px-3 py-2">Thêm quy tắc cashback</button>
         <label className="block">Cashback & thể lệ<textarea name="terms" rows={6} defaultValue={details?.cashbackTerms} className={field}/></label>
         <label className="block">Hạn mức dùng chung<input name="shared" defaultValue={details?.sharedLimitNote} className={field}/></label>
         <label className="block">Trích nợ tự động<input name="autopay" defaultValue={details?.autopayNote} className={field}/></label>
@@ -71,4 +109,31 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
       <button type="button" className="px-3 py-2" onClick={() => setEditing(false)}>Hủy</button>
     </form>}
   </section>;
+}
+
+function CashbackRuleFields({ rule, index, field, onChange, onRemove }: {
+  rule: CashbackRule; index: number; field: string; onChange: (rule: CashbackRule) => void; onRemove: () => void;
+}) {
+  return <fieldset className="min-w-0 space-y-2 rounded-xl border p-3">
+    <legend className="font-semibold">Quy tắc cashback {index + 1}</legend>
+    <label className="block">Đơn vị hoàn<select value={rule.rewardUnit} className={field}
+      onChange={event => onChange({...rule, rewardUnit: event.target.value as CashbackRule['rewardUnit']})}>
+      <option value="VND">VND</option><option value="SHOPEE_XU">Shopee Xu</option>
+    </select></label>
+    <label className="block">Chu kỳ trần hoàn<select value={rule.capPeriod} className={field}
+      onChange={event => onChange({...rule, capPeriod: event.target.value as CashbackRule['capPeriod']})}>
+      <option value="STATEMENT_CYCLE">Kỳ sao kê</option><option value="CALENDAR_MONTH">Tháng dương lịch</option>
+    </select></label>
+    <label className="block">Doanh số tối thiểu (đ)<input type="number" min="0" value={rule.minCycleSpend} className={field}
+      onChange={event => onChange({...rule,minCycleSpend:Number(event.target.value)})}/></label>
+    <label className="block">Tỷ lệ (%)<input type="number" min="0.01" max="100" step="any" value={rule.ratePercent} className={field}
+      onChange={event => onChange({...rule,ratePercent:Number(event.target.value)})}/></label>
+    <label className="block">Trần hoàn<input type="number" min="1" value={rule.capAmount || ''} required className={field}
+      onChange={event => onChange({...rule,capAmount:Number(event.target.value)})}/></label>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Nhóm chi tiêu">
+      {cashbackTags.map(tag => <label key={tag} className="inline-flex items-center gap-1"><input type="checkbox" checked={rule.applicableTags.includes(tag)}
+        onChange={event => onChange({...rule,applicableTags:event.target.checked ? [...rule.applicableTags,tag] : rule.applicableTags.filter(value => value !== tag)})}/>{tag}</label>)}
+    </div>
+    <button type="button" onClick={onRemove} className="text-rose-700 dark:text-rose-300">Xóa quy tắc</button>
+  </fieldset>;
 }

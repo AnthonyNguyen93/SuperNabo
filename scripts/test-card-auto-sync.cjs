@@ -10,6 +10,8 @@ const exportsObject = {};
 function requireUI(name) {
   if (['react','react/jsx-runtime','lucide-react'].includes(name)) return require(name);
   if (name === '@/components/settings/useNotebookCloud') return {useNotebookCloud:kind=>{assert.equal(kind,'profiles');return sync;}};
+  if (name === '@/store/useFinanceStore') return {useFinanceStore:select=>select({wallets:[]})};
+  if (name === '@/lib/utils/cardActivation') return {profileWallet:()=>undefined,cardProfileId:c=>c.last4};
   if (name === '@/lib/utils/cardIntake') return {};
   if (name === '@/lib/constants/bankBranding') return {getBankBranding:()=>({})};
   if (name === '@/lib/utils/formatters') return {formatVND:value=>String(value)};

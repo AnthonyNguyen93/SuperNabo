@@ -35,6 +35,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
+import { inFinancialReport, transactionFlow } from '@/lib/utils/financeFlows';
+import { FlowScopeToggle } from '@/components/dashboard/FlowScopeToggle';
 import { CashflowTrendChart } from '@/components/dashboard/CashflowTrendChart';
 
 const COLORS = [
@@ -63,6 +65,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
     selectedMonth,
     selectedYear,
     getMonthlySummary,
+    includeResale,
   } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
@@ -95,7 +98,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
       if (
         getMonth(d) + 1 === selectedMonth &&
         getYear(d) === selectedYear &&
-        tx.type === TransactionType.EXPENSE
+        tx.type === TransactionType.EXPENSE && inFinancialReport(tx, includeResale)
       ) {
         const catId = tx.categoryId || 'cat-other-exp';
         if (!categoryExpenseMap[catId]) {
@@ -128,18 +131,15 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
     }));
 
   // 2. Dữ liệu so sánh Thu - Chi qua các tháng gần đây
-  const monthlyComparisonData = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    .filter((m) => m <= selectedMonth)
-    .slice(-6)
-    .map((m) => {
-      const s = getMonthlySummary(selectedYear, m);
-      return {
-        month: `T${m}`,
-        'Thu Nhập': s.totalIncome,
-        'Chi Tiêu': s.totalExpense,
-        'Tiết Kiệm': Math.max(0, s.netSavings),
-      };
-    });
+  const monthlyComparisonData = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(selectedYear, selectedMonth - 1 - (5 - index), 1);
+    const month = date.getMonth() + 1;
+    const s = getMonthlySummary(date.getFullYear(), month);
+    return {
+      month: `T${month}`, 'Thu Nhập': s.totalIncome, 'Chi Tiêu': s.totalExpense,
+      'Tiết Kiệm': s.savingsContributions || 0,
+    };
+  });
 
   // 3. Tổng ngân sách tháng và tính toán cảnh báo
   const totalMonthlyBudget = categories
@@ -220,6 +220,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
         </div>
       </div>
 
+      <FlowScopeToggle />
       {/* 2. Biểu đồ sóng dòng tiền tích lũy 6 tháng */}
       <CashflowTrendChart isClickable={false} />
 
@@ -311,7 +312,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           Xu Hướng Tài Chính Các Tháng Gần Đây
         </h3>
         <p className="text-xs text-slate-500 mb-3">
-          So sánh tương quan giữa Thu nhập, Chi tiêu thực tế và Tiết kiệm
+          Cột Tiết Kiệm là số tiền chuyển vào các quỹ tiết kiệm.
         </p>
 
         <div className="h-60 w-full">
@@ -564,7 +565,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           const monthTxs = transactions.filter((tx) => {
             try {
               const d = parseISO(tx.date);
-              return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
+              return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear &&
+                (transactionFlow(tx) === 'INTERNAL' || inFinancialReport(tx, includeResale));
             } catch (e) {
               return false;
             }
@@ -642,7 +644,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                         </button>
                       )}
 
-                      <button
+                      <button disabled={Boolean(tx.phoneTradeRole)}
                         type="button"
                         onClick={() => {
                           if (confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) {

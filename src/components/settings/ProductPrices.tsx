@@ -1,24 +1,36 @@
 'use client';
-import React, {useId,useState} from 'react';
+import React, {useEffect,useId,useState} from 'react';
 import {ChevronDown,ChevronUp} from 'lucide-react';
 import {Notebook,PhoneTrade,PriceQuote} from '@/lib/utils/phoneNotebook';
+import {phoneEntryId} from '@/lib/utils/phoneLedger';
 import {useFinanceStore} from '@/store/useFinanceStore';
 import {ReferencePrices} from './ReferencePrices';
 import {PhoneTrades} from './PhoneTrades';
 import {useNotebookCloud} from './useNotebookCloud';
 import {NotebookSyncPanel} from './NotebookSyncPanel';
 const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
-export function ProductPrices() {
-  const [expanded,setExpanded] = useState(false);
+export function ProductPrices({ openNotebook, focusTrade }: {openNotebook?:boolean; focusTrade?:string}) {
+  const [expanded,setExpanded] = useState(Boolean(openNotebook));
+  const [linksEnabled,setLinksEnabled] = useState(false);
+  const [linkError,setLinkError] = useState('');
+  const preference = sandbox ? 'supernabo-preview-phone-ledger' : 'supernabo-phone-ledger';
+  useEffect(() => {setLinksEnabled(localStorage.getItem(preference) === 'true');},[preference]);
+  useEffect(() => {
+    if (openNotebook || focusTrade) {setExpanded(true);setTab('trades');}
+  },[openNotebook,focusTrade]);
   const contentId = useId();
-  const [tab,setTab] = useState<'quotes'|'trades'>('quotes');
+  const [tab,setTab] = useState<'quotes'|'trades'>(openNotebook ? 'trades' : 'quotes');
   const sync = useNotebookCloud('notebook');
   const data = sync.data as Notebook;
   const {ready,persist} = sync;
   const wallets = useFinanceStore(s=>s.wallets);
+  const transactions = useFinanceStore(s=>s.transactions);
+  const saveLedger = useFinanceStore(s=>s.savePhoneLedger);
   function addQuote(quote:PriceQuote) {return persist({...data,quotes:[quote,...data.quotes]});}
   function saveTrade(phone:PhoneTrade) {
-    return persist({...data,trades:data.trades.some(p=>p.id===phone.id)?data.trades.map(p=>p.id===phone.id?phone:p):[phone,...data.trades]});
+    setLinkError('');
+    return saveLedger(phone, planned => persist({...data,trades:data.trades.some(p=>p.id===planned.id)?
+      data.trades.map(p=>p.id===planned.id?planned:p):[planned,...data.trades]}));
   }
   function exportData() {
     const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
@@ -40,7 +52,19 @@ export function ProductPrices() {
     <NotebookSyncPanel sync={sync}/>
     {sandbox&&ready&&!data.quotes.length&&!data.trades.length&&<button onClick={demo} className="text-sm underline">Xem dữ liệu minh họa (chỉ preview)</button>}
     <div className="flex gap-2 border-b border-slate-200 dark:border-slate-700 pb-3" role="group" aria-label="Chọn bảng sổ máy">{([['quotes','Giá tham khảo'],['trades','Máy đã mua / bán']] as const).map(([key,label])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)} className={`flex-1 rounded-xl px-3 py-3 text-sm font-semibold ${tab===key?'bg-slate-900 text-white dark:bg-white dark:text-slate-900':'border border-slate-200 dark:border-slate-700 text-slate-500'}`}>{label}</button>)}</div>
-    {tab==='quotes'?<ReferencePrices quotes={data.quotes} onAdd={addQuote} disabled={!ready} onEditingChange={sync.pause}/>:<PhoneTrades trades={data.trades} cards={wallets.filter(w=>!w.isArchived).map(w=>[w.name,w.cardHolder,w.accountNumber?'•••• '+w.accountNumber.slice(-4):''].filter(Boolean).join(' · '))} onSave={saveTrade} disabled={!ready} onEditingChange={sync.pause}/>}
+    {tab==='quotes'?<ReferencePrices quotes={data.quotes} onAdd={addQuote} disabled={!ready} onEditingChange={sync.pause}/>:<>
+      <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={linksEnabled} onChange={event => {
+        setLinksEnabled(event.target.checked);localStorage.setItem(preference,String(event.target.checked));
+      }}/>Cho phép liên kết Ví &amp; Thẻ trên thiết bị này</label>
+      {linkError && <p role="alert" className="text-sm text-rose-600">{linkError}</p>}
+      <PhoneTrades trades={data.trades} wallets={wallets} transactions={transactions} linksEnabled={linksEnabled} focusTrade={focusTrade}
+        onSave={saveTrade} onRecognize={phone => {
+          try {
+            if (!saveTrade({...phone,profitTransactionId:phoneEntryId(phone,'profit')})) setLinkError('Chưa chốt được lãi. Hãy thử lại.');
+          } catch (error) {setLinkError(error instanceof Error ? error.message : 'Chưa chốt được lãi.');}
+        }} disabled={!ready} onEditingChange={sync.pause}/>
+    </>}
+
     </div>
   </section>;
 }

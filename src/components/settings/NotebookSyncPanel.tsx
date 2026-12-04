@@ -8,6 +8,6 @@ export function NotebookSyncPanel({sync}: {sync:ReturnType<typeof useNotebookClo
     {sync.sandbox&&<p className="text-xs text-amber-700">Preview cách ly dữ liệu thật. Dữ liệu thử có thể mất khi server khởi động lại.</p>}
     {sync.status==='pending'&&<button type="button" onClick={sync.retry} className="text-xs underline min-h-10">Thử kết nối lại</button>}
     {sync.status==='conflict'&&<button type="button" onClick={sync.takeCloud} className="border rounded-xl px-3 py-2 text-sm">Đã xuất JSON — lấy bản cloud</button>}
-    <p className="text-xs text-slate-500">Tự cập nhật theo mã gia đình khi có mạng. Không tạo giao dịch hay thay đổi số dư ví.</p>
+    <p className="text-xs text-slate-500">Tự cập nhật theo mã gia đình khi có mạng. Chỉ thao tác liên kết trên từng máy mới ghi vào Ví &amp; Thẻ.</p>
   </div>;
 }

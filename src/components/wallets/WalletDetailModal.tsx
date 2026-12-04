@@ -55,7 +55,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
 
   const activeWallet = wallets.find((w) => w.id === wallet.id) || wallet;
   const isCredit = activeWallet.type === WalletType.CREDIT;
-  const cycle = isCredit ? calculateCreditCardCycle(activeWallet) : null;
+  const cycle = isCredit ? calculateCreditCardCycle(activeWallet, undefined, wallets) : null;
 
   // Lọc các giao dịch liên quan đến ví này
   const walletTransactions = transactions
@@ -370,7 +370,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                       <Edit3 className="w-4 h-4" />
                     </button>
 
-                    <button
+                    <button disabled={Boolean(tx.phoneTradeRole)}
                       type="button"
                       onClick={() => {
                         if (confirm('Bạn có chắc muốn xoá giao dịch này?')) {

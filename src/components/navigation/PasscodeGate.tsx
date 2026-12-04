@@ -38,8 +38,13 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
   useEffect(() => { void check(); }, []);
   useEffect(() => {
     const lock = () => { setReady(false); setError('Phiên đã hết hạn. Vui lòng nhập lại mã PIN.'); };
+    const manualLock = () => { setReady(false); setError('Ứng dụng đã khóa.'); };
     window.addEventListener('supernabo:session-expired', lock);
-    return () => window.removeEventListener('supernabo:session-expired', lock);
+    window.addEventListener('supernabo:session-locked', manualLock);
+    return () => {
+      window.removeEventListener('supernabo:session-expired', lock);
+      window.removeEventListener('supernabo:session-locked', manualLock);
+    };
   }, []);
 
   if (ready) return children;

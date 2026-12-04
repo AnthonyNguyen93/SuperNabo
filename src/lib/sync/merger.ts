@@ -24,7 +24,8 @@ export function recalculateWalletBalances(
   const deltas: Record<string, number> = Object.create(null);
 
   for (const tx of transactions) {
-    if (!tx || !tx.amount) continue;
+    // Profit recognition classifies proceeds already received; it must never post a second cash movement.
+    if (!tx || !tx.amount || tx.phoneTradeRole === 'profit') continue;
     const amountNum = typeof tx.amount === 'number' ? tx.amount : parseFloat(tx.amount) || 0;
     if (amountNum <= 0) continue;
 
@@ -138,7 +139,12 @@ export function mergeTransactions(
   }
 
   // 3. Sắp xếp theo ngày (YYYY-MM-DD) giảm dần, nếu cùng ngày: cái nào tạo sau / gần nhất (createdAt) lên đầu
-  return Array.from(txMap.values()).sort((a, b) => {
+  const attached = new Set(Array.from(txMap.values()).filter(tx => tx.phoneTradeId && tx.phoneTradeRole &&
+    tx.id !== `phone:${encodeURIComponent(tx.phoneTradeId)}:${tx.phoneTradeRole}`).map(tx =>
+    JSON.stringify([tx.phoneTradeId, tx.phoneTradeRole])));
+  return Array.from(txMap.values()).filter(tx => !(tx.phoneTradeId && tx.phoneTradeRole &&
+    tx.id === `phone:${encodeURIComponent(tx.phoneTradeId)}:${tx.phoneTradeRole}` &&
+    attached.has(JSON.stringify([tx.phoneTradeId, tx.phoneTradeRole])))).sort((a, b) => {
     const dayA = a.date ? a.date.slice(0, 10) : '';
     const dayB = b.date ? b.date.slice(0, 10) : '';
     if (dayB !== dayA) {
@@ -295,17 +301,43 @@ export function mergeFullState(
   const combinedDeletedWallets = mergeTombstones(local.deletedWalletIds, remote.deletedWalletIds);
   const combinedDeletedMembers = mergeTombstones(local.deletedMemberIds, remote.deletedMemberIds);
 
-  const mergedTxs = mergeTransactions(
+  let mergedTxs = mergeTransactions(
     local.transactions || [],
     remote.transactions || [],
     combinedDeletedTxs
   );
 
-  const rawMergedWallets = mergeWallets(
+  let rawMergedWallets = mergeWallets(
     migrateWalletBalances(local.wallets || [], local.transactions || []),
     migrateWalletBalances(remote.wallets || [], remote.transactions || []),
     combinedDeletedWallets
   );
+
+  // An offline device may activate a profile before learning another device
+  // linked it to the existing wallet. Keep that original ledger and map the
+  // generated wallet's transactions to it instead of counting the card twice.
+  const originals = new Map(rawMergedWallets.filter(wallet => wallet.creditDetails?.profileId &&
+    !wallet.id.startsWith('card-profile:')).map(wallet => [wallet.creditDetails!.profileId!, wallet.id]));
+  const aliases = new Map<string, string>();
+  const profileCopies = new Map<string, Wallet>();
+  rawMergedWallets = rawMergedWallets.filter(wallet => {
+    const original = wallet.creditDetails?.profileId && originals.get(wallet.creditDetails.profileId);
+    if (wallet.id.startsWith('card-profile:') && original) {
+      aliases.set(wallet.id, original);
+      profileCopies.set(original, wallet);
+      return false;
+    }
+    return true;
+  });
+  if (profileCopies.size) rawMergedWallets = rawMergedWallets.map(wallet => {
+    const copy = profileCopies.get(wallet.id);
+    return copy ? { ...wallet, creditDetails: { ...copy.creditDetails, ...wallet.creditDetails } } : wallet;
+  });
+  if (aliases.size) mergedTxs = mergedTxs.map(tx => {
+    const source = tx.walletId && aliases.get(tx.walletId);
+    const destination = tx.toWalletId && aliases.get(tx.toWalletId);
+    return source || destination ? { ...tx, walletId: source || tx.walletId, toWalletId: destination || tx.toWalletId } : tx;
+  });
 
   // Tự động tính toán lại số dư ví chính xác 100% dựa trên toàn bộ giao dịch đã hợp nhất
   const finalWallets = recalculateWalletBalances(rawMergedWallets, mergedTxs);

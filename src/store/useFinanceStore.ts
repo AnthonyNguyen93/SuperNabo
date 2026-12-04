@@ -1,3 +1,8 @@
+import { activateCardProfile } from '@/lib/utils/cardActivation';
+import type { CardDraft } from '@/lib/utils/cardIntake';
+import { planPhoneLedger } from '@/lib/utils/phoneLedger';
+import type { PhoneTrade } from '@/lib/utils/phoneNotebook';
+import { freeCash, inFinancialReport, savingsContribution } from '@/lib/utils/financeFlows';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Category, Member, MemberProfile, MonthlyFinancialSummary, Transaction, TransactionType, Wallet, WalletType } from '@/types';
@@ -47,6 +52,8 @@ interface FinanceState {
   selectedYear: number;
   selectedMonth: number; // 1 - 12
   isDarkMode: boolean;
+  includeResale: boolean;
+  setIncludeResale: (enabled: boolean) => void;
 
   // Trạng thái đồng bộ đám mây
   isSyncing: boolean;
@@ -55,6 +62,8 @@ interface FinanceState {
   lastServerUpdate: string | null;
 
   // Actions - Giao dịch
+  savePhoneLedger: (phone: PhoneTrade, persist: (phone: PhoneTrade) => boolean) => boolean;
+  activateProfile: (profile: CardDraft, initialDebt?: number) => void;
   addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>) => Transaction;
   updateTransaction: (id: string, updates: Partial<Transaction>) => void;
   deleteTransaction: (id: string) => void;
@@ -199,6 +208,8 @@ export const useFinanceStore = create<FinanceState>()(
         selectedYear: new Date().getFullYear(),
         selectedMonth: new Date().getMonth() + 1,
         isDarkMode: false,
+        includeResale: false,
+        setIncludeResale: includeResale => set({ includeResale }),
 
         isSyncing: false,
         syncStatus: 'synced',
@@ -357,6 +368,38 @@ export const useFinanceStore = create<FinanceState>()(
           return true;
         },
 
+        activateProfile: (profile, initialDebt) => {
+          const state = get();
+          const card = activateCardProfile(profile, state.wallets, state.members, initialDebt, new Date().toISOString());
+          if (state.wallets.includes(card)) return;
+          set({ wallets: sortWallets([...state.wallets.filter(wallet => wallet.id !== card.id), card]) });
+          broadcastChange();
+          void get().pushToCloud();
+        },
+
+        savePhoneLedger: (phone, persist) => {
+          const state = get();
+          const plan = planPhoneLedger(phone, state.wallets, state.transactions, new Date().toISOString());
+          for (const tx of plan.writes) {
+            if (state.deletedTxIds[tx.id]) throw Error('Giao dịch liên kết đã bị xóa. Khôi phục giao dịch trước khi thử lại.');
+          }
+          // The notebook retains the full plan when the ledger write cannot be saved yet.
+          if (!persist(plan.phone)) return false;
+          if (!plan.writes.length) return true;
+          const replacement = new Set(plan.writes.map(tx => tx.id));
+          const transactions = [...plan.writes, ...state.transactions.filter(tx => !replacement.has(tx.id))];
+          try {
+            set({ transactions, wallets: recalculateWalletBalances(state.wallets, transactions) });
+          } catch {
+            // Zustand updates memory before writing storage; restore the previous ledger if storage failed.
+            try { set({ transactions: state.transactions, wallets: state.wallets }); } catch { /* Memory was restored. */ }
+            throw Error('Đã lưu máy nhưng chưa lưu được giao dịch. Kiểm tra dung lượng rồi mở máy để thử lại.');
+          }
+          broadcastChange();
+          void get().pushToCloud();
+          return true;
+        },
+
         addTransaction: (txData) => {
           const id = `tx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
           const now = new Date().toISOString();
@@ -393,7 +436,7 @@ export const useFinanceStore = create<FinanceState>()(
           const now = new Date().toISOString();
           set((state) => {
             const oldTx = state.transactions.find((t) => t.id === id);
-            if (!oldTx) return state;
+            if (!oldTx || oldTx.phoneTradeRole) return state;
 
             const cleanDate = updates.date
               ? (updates.date.includes('T') ? updates.date.split('T')[0] : updates.date.split(' ')[0]).slice(0, 10)
@@ -420,6 +463,7 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         deleteTransaction: (id) => {
+          if (get().transactions.some(tx => tx.id === id && tx.phoneTradeRole)) return;
           const now = new Date().toISOString();
           set((state) => {
             const updatedTransactions = state.transactions.filter((t) => t.id !== id);
@@ -816,6 +860,8 @@ export const useFinanceStore = create<FinanceState>()(
           let wifeIncome = 0;
           let otherIncome = 0;
 
+          let savingsContributions = 0;
+          const walletById = new Map(state.wallets.map(wallet => [wallet.id, wallet]));
           let totalExpense = 0;
           let cashExpense = 0;
           let creditExpense = 0;
@@ -838,8 +884,10 @@ export const useFinanceStore = create<FinanceState>()(
               const txMonth = getMonth(txDate) + 1;
 
               if (txYear === year && txMonth === month) {
+                savingsContributions += savingsContribution(tx, walletById);
+                if (!inFinancialReport(tx, state.includeResale)) return;
                 const memKey = (tx.member as string) || 'FAMILY';
-                const wallet = state.wallets.find((w) => w.id === tx.walletId);
+                const wallet = tx.walletId ? walletById.get(tx.walletId) : undefined;
                 const isCreditCard = wallet?.type === WalletType.CREDIT;
 
                 if (tx.type === TransactionType.INCOME) {
@@ -879,9 +927,7 @@ export const useFinanceStore = create<FinanceState>()(
           const cashFlowNet = totalIncome - cashExpense;
           const savingsRate = totalIncome > 0 ? (netSavings / totalIncome) * 100 : 0;
 
-          const creditCardDebt = state.wallets
-            .filter((w) => w.type === WalletType.CREDIT && w.balance < 0)
-            .reduce((sum, w) => sum + Math.abs(w.balance), 0);
+          const creditCardDebt = freeCash(state.wallets).cardDebt;
 
           return {
             year,
@@ -900,6 +946,7 @@ export const useFinanceStore = create<FinanceState>()(
             memberExpenses,
             memberIncomes,
             netSavings,
+            savingsContributions,
             savingsRate,
             creditCardDebt,
           };

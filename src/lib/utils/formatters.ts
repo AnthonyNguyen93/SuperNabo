@@ -1,3 +1,5 @@
+import { creditCapacity, creditProgress } from '@/lib/utils/creditInsights';
+import type { Transaction } from '@/types';
 import { CreditCardStatementInfo, Member, MemberProfile, Wallet, WalletType } from '@/types';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import { calendarDate, calendarDay, vietnamDate } from './calendar';
@@ -145,7 +147,7 @@ export function getMemberLabel(
 /**
  * Tính toán chu kỳ sao kê và ngày đến hạn thanh toán của Thẻ tín dụng
  */
-export function calculateCreditCardCycle(wallet: Wallet, now = new Date()): CreditCardStatementInfo | null {
+export function calculateCreditCardCycle(wallet: Wallet, now = new Date(), wallets = [wallet]): CreditCardStatementInfo | null {
   if (wallet.type !== WalletType.CREDIT || !wallet.statementDay || !wallet.dueDay) {
     return null;
   }
@@ -157,10 +159,11 @@ export function calculateCreditCardCycle(wallet: Wallet, now = new Date()): Cred
     return thisMonth >= today ? thisMonth : calendarDate(year, month, day);
   };
 
-  const creditLimit = wallet.creditLimit || 0;
+  const capacity = creditCapacity(wallet, wallets);
+  const creditLimit = capacity.limit;
   // Số dư thẻ tín dụng luôn âm khi nợ, chuyển về số dương biểu thị dư nợ
   const currentDebt = Math.abs(wallet.balance < 0 ? wallet.balance : 0);
-  const availableLimit = Math.max(0, creditLimit - currentDebt);
+  const availableLimit = capacity.available;
 
   const statementDate = nextDate(wallet.statementDay);
   let dueDate = nextDate(wallet.dueDay);
@@ -202,9 +205,9 @@ export interface BestCardRecommendation {
 /**
  * Thuật toán tính toán Thẻ tín dụng tối ưu nhất để quẹt hôm nay (Tối đa ngày miễn lãi)
  */
-export function getBestCreditCardForToday(wallets: Wallet[], now = new Date()): BestCardRecommendation | null {
+export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), transactions: Transaction[] = []): BestCardRecommendation | null {
   const creditCards = wallets.filter(
-    (w) => w.type === WalletType.CREDIT && !w.isArchived && w.statementDay && w.dueDay
+    (w) => w.type === WalletType.CREDIT && !w.isArchived && w.statementDay && w.dueDay && creditCapacity(w, wallets).available > 0
   );
 
   if (creditCards.length === 0) return null;
@@ -216,6 +219,7 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date()): 
   let maxDaysFree = -1;
   let bestDueDateStr = '';
   let bestReason = '';
+  let bestRank = -Infinity;
 
   creditCards.forEach((card) => {
     const stmtDay = card.statementDay || 20;
@@ -228,15 +232,22 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date()): 
     if (dueDate <= statementDate) dueDate = calendarDate(year, statementMonth + 1, dueDay);
     const daysFree = calendarDay(dueDate) - calendarDay(today);
 
-    if (daysFree > maxDaysFree) {
+    const capacity = creditCapacity(card, wallets);
+    const progress = creditProgress(card, transactions, now);
+    const hasRewardHeadroom = progress.rewards.some(row => row.reward < row.rule.capAmount);
+    const capped = progress.rewards.length > 0 && !hasRewardHeadroom;
+    const rank = daysFree + (hasRewardHeadroom ? 0.4 : capped ? -0.4 : 0) + 0.1 * capacity.available / (capacity.available + 1e6);
+    if (rank > bestRank) {
+      bestRank = rank;
       maxDaysFree = daysFree;
       bestCard = card;
       bestDueDateStr = formatDisplayDate(dueDate);
       if (afterStatement) {
         bestReason = `Vừa qua ngày chốt sao kê (${stmtDay}/${month}) nên được miễn lãi tối đa`;
       } else {
-        bestReason = `Hạn trả nợ xa nhất (${bestDueDateStr})`;
+        bestReason = `Hạn trả dự kiến ${bestDueDateStr}`;
       }
+      bestReason += ` · Còn hạn mức ${formatVND(capacity.available)}${hasRewardHeadroom ? ' · Còn trần cashback' : capped ? ' · Đã chạm trần cashback' : ''}`;
     }
   });
 
