@@ -1,0 +1,148 @@
+name: Codex audit handoff
+
+on:
+  push:
+    branches:
+      - codex/round-1
+    paths:
+      - docs/collab/NEXT_TASK.md
+      - .github/workflows/codex-round.yml
+      - .github/codex/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supernabo-audit-handoff
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Read handoff and build next round
+    if: github.repository == 'AnthonyNguyen93/SuperNabo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      round: ${{ steps.handoff.outputs.round }}
+      base: ${{ steps.handoff.outputs.base }}
+    steps:
+      - name: Check out latest audit branch
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: refs/heads/codex/round-1
+          persist-credentials: false
+
+      - name: Check for an unreported round
+        id: handoff
+        run: python3 -I .github/codex/round.py inspect
+
+      - name: Require configured OpenAI API secret
+        if: steps.handoff.outputs.round != ''
+        env:
+          CODEX_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [[ -z "$CODEX_KEY" ]]; then
+            echo 'Configure OPENAI_API_KEY in repository Actions secrets.' >&2
+            exit 1
+          fi
+
+      - name: Prepare Node.js
+        if: steps.handoff.outputs.round != ''
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install dependencies and save workflow checks
+        if: steps.handoff.outputs.round != ''
+        env:
+          BASE: ${{ steps.handoff.outputs.base }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          git show "$BASE:.github/codex/round.py" > "$RUNNER_TEMP/round.py"
+          git show "$BASE:.github/codex/verify.sh" > "$RUNNER_TEMP/verify-round.sh"
+
+      - name: Implement the auditor handoff
+        if: steps.handoff.outputs.round != ''
+        uses: openai/codex-action@10cb888d2ed3b99867f7e7ccff174a861a75aeb6 # v1.9
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          codex-version: '0.174.0'
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          prompt: |
+            You are the SuperNaBo Builder on the branch for PR #8.
+            Read docs/collab/NEXT_TASK.md and implement only its requested round.
+            Read docs/collab/MASTER_SPEC.md when needed. Preserve family data and
+            maintain backward compatibility. Never access real family data or secrets.
+            Leave docs/collab/NEXT_TASK.md, docs/collab/MASTER_SPEC.md, data/ and hidden
+            paths unchanged. Preserve existing tests and add regression tests as needed.
+            Work on the checkout without creating branches or commits. This job runs
+            independent checks on your changes and a separate job commits and pushes.
+            Update docs/collab/CODEX_REPORT.md in Vietnamese with the requested ROUND,
+            STATUS: READY_FOR_AUDIT, scope, changed files, actual verification results,
+            requirements and known limitations. If necessary work is blocked, use
+            STATUS: BLOCKED with the reason. Do not claim a check you did not run.
+
+      - name: Validate changes and verify builds and tests
+        if: steps.handoff.outputs.round != ''
+        env:
+          BASE: ${{ steps.handoff.outputs.base }}
+          ROUND: ${{ steps.handoff.outputs.round }}
+        run: |
+          git add -A
+          python3 -I "$RUNNER_TEMP/round.py" validate "$BASE" "$ROUND"
+          bash "$RUNNER_TEMP/verify-round.sh"
+          git diff --exit-code
+          git add -A
+          python3 -I "$RUNNER_TEMP/round.py" validate "$BASE" "$ROUND"
+          git diff --cached --binary "$BASE" -- > "$RUNNER_TEMP/supernabo-round.patch"
+
+      - name: Store checked patch
+        if: steps.handoff.outputs.round != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: supernabo-round
+          path: ${{ runner.temp }}/supernabo-round.patch
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish checked round to PR 8
+    if: needs.build.outputs.round != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out exact verified base
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.build.outputs.base }}
+
+      - name: Download checked patch
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: supernabo-round
+          path: ${{ runner.temp }}/checked-round
+
+      - name: Commit and push if the audit branch is still at the verified base
+        env:
+          BASE: ${{ needs.build.outputs.base }}
+          ROUND: ${{ needs.build.outputs.round }}
+        run: |
+          branch=refs/heads/codex/round-1
+          remote=$(git ls-remote --exit-code origin "$branch" | cut -f1)
+          if [[ "$remote" != "$BASE" ]]; then
+            echo 'Audit branch moved. Skipping this stale run.'
+            exit 0
+          fi
+          cp .github/codex/round.py "$RUNNER_TEMP/publish-round.py"
+          git apply --index "$RUNNER_TEMP/checked-round/supernabo-round.patch"
+          python3 -I "$RUNNER_TEMP/publish-round.py" validate "$BASE" "$ROUND"
+          git -c core.hooksPath=/dev/null \
+            -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Complete SuperNaBo audit round $ROUND"
+          git push origin "HEAD:$branch"
