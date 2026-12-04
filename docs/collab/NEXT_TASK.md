@@ -1,70 +1,55 @@
-ROUND: 2
+ROUND: 3
 STATUS: READY_FOR_CODEX
-AUDITED_ROUND: 1 (PR #8 · codex/round-1 · commit c628c66)
-SCOPE: Round 1 Audit Polish + Phase 3 (Thẻ Tín Dụng hợp nhất & Hạn mức chung, Tiền Rảnh Thực Tế, Sổ máy + flowType)
+AUDITED_ROUND: 2 (PR #8 · codex/round-1 · commit 0344de3)
+SCOPE: Toàn bộ Phase 5 (Sửa lỗi UI/UX, Modal nền đục, Logo VPBank, HTML lồng button, Dynamic Members, Mobile 390x844)
 
-## 1. Kết quả Audit Round 1 — ĐẠT (Approved)
+## 1. Kết quả Audit Round 2 — ĐẠT (Approved)
 
-- Đã xác minh trực tiếp trong VM: `npx tsc --noEmit`, `npm run build` (cả bản thường & sandbox), toàn bộ 13 bộ test offline (`scripts/test-*.cjs`, `scripts/test-round1.cjs`, `scripts/test-parser.js`), `scripts/test-notebook-api.cjs`, `scripts/test-round1-auth-http.cjs`, và kiểm tra trình duyệt thực tế trên Desktop (`1280x844`) & Mobile (`390x844`) với 0 lỗi console/hydration.
-- Các hạng mục Phase 1 (Rebrand `SuperNaBo`, bỏ duplicate `<link>`, xóa lộ mã gia đình, khóa PIN `scrypt` + session cookie 30 ngày `HttpOnly/Secure/SameSite=Lax`, Redis rate-limit, same-origin CSRF, `familyScope`, CAS merge, guarded destructive actions + Snapshot) và Phase 2 (Auto-categorize `normalizeVi` + từ khóa sửa được + `Nhà ở & Tiền thuê`, Smart Paste không map nhầm `"tiền"` vào `Ví Tiền Mặt` + chọn ngày, Modal `+` / `Chuyển / Trả` / `Rút ATM`, hạn trả thẻ `Asia/Ho_Chi_Minh`, biểu đồ dòng tiền `cashflowTrend` + tắt animation lệch trục, bỏ cắt 8 danh mục ở Ngân sách) đều **ĐẠT**.
+- Đã xác minh độc lập trong VM bằng `.github/codex/verify.sh` (`npx tsc --noEmit`, `npm run build` bản thường & sandbox, toàn bộ offline tests kể cả `scripts/test-round2.cjs`, `scripts/test-round1-auth-http.cjs` kèm `DELETE /api/auth/session`, `scripts/test-notebook-api.cjs`) và kiểm tra trình duyệt Desktop (`1280x844`) & Mobile (`390x844`) với 0 lỗi console/hydration.
+- Toàn bộ 5 mục polish Round 1 (in-app `<dialog>` xác nhận ghi đè, `DELETE /api/auth/session` + nút `Khóa ứng dụng` + 401 cho Notebook, parser 4 số cuối thẻ `MB JCB 9009 27tr990`, preview VND cho số nguyên, sửa `locked` ở `useNotebookCloud('profiles')`) và toàn bộ **Phase 3** (hợp nhất thẻ & kích hoạt hồ sơ thẻ, hạn mức chung MB không cộng đúp, tiến độ cashback tách `VND` & `Shopee Xu`, `Tiền Rảnh Thực Tế`, `Sổ máy` 1 chạm + `flowType` + chốt lãi idempotent không tính đúp) đều **ĐẠT**.
+- Lưu ý điều phối: Giao **Phase 5** ở Round 3 trước vì Phase 5 không cần cài thêm npm dependency trong sandbox offline của GitHub Actions; **Phase 4 (Gmail IMAP + App Password)** sẽ thực hiện ở Round 4 sau khi chốt phương án package (`imapflow`/`mailparser` hoặc client IMAP TLS).
 
-## 2. Hạng mục Polish từ Audit Round 1 (Thực hiện cùng Round 2)
+## 2. Scope chính Round 3 — Toàn bộ Phase 5 (chi tiết theo `docs/collab/MASTER_SPEC.md` Mục 6)
 
-1. **Thay `window.prompt()` ở thao tác nguy hiểm (`src/components/settings/SettingsView.tsx`) bằng In-App Confirmation Modal:**
-   - Trên iOS Safari Standalone PWA, `window.prompt()` kém ổn định (đặc biệt khi gọi bên trong async `FileReader.onload` ở `handleImport`).
-   - Tạo modal xác nhận trong app (nền đục rõ ràng `bg-white dark:bg-slate-900`, có nút Hủy/Xác nhận, yêu cầu gõ `XAC NHAN`) cho `Xóa sạch về 0đ`, `Nạp dữ liệu mẫu`, `Nhập file JSON ghi đè`, và `Khôi phục mốc`. Giữ nguyên cơ chế tạo Snapshot trước khi ghi đè.
-2. **Bổ sung nút `Khóa ứng dụng` (`DELETE /api/auth/session`) & đồng bộ 401 cho Notebook:**
-   - Thêm handler `DELETE` trong `src/app/api/auth/session/route.ts` (kiểm tra `isSameSiteWrite`, xóa cookie `supernabo_session` với `maxAge: 0`) và nút `Khóa ứng dụng` trong `Cài đặt` để người dùng khóa ngay `PasscodeGate` khi cần.
-   - Trong `src/components/settings/useNotebookCloud.ts`, khi nhận HTTP `401` cũng phát `window.dispatchEvent(new Event('supernabo:session-expired'))` đồng bộ với `useFinanceStore`.
-3. **Sửa edge case parser 4 số cuối thẻ trong `src/lib/parser/bankParser.ts`:**
-   - Với chuỗi có tên mạng/hạng thẻ xen giữa tên ngân hàng và 4 số cuối (VD: `"mua iphone thẻ MB JCB 9009 27tr990"` hoặc `"Shopee MB 9009 15tr"`), hiện `moneyPattern` có thể bắt nhầm `9009` (`9.009đ`) thay vì `27tr990`.
-   - Mở rộng regex nhận diện số thẻ/STK cho phép token trung gian (`JCB`, `Visa`, `Mastercard`, `Platinum`, `Signature`, `Priority`, `S Rewards`) và ưu tiên match số tiền có đơn vị/dấu phân tách (`tr`/`triệu`/`k`/`nghìn`/`đ`/`vnd`/`1.000.000`) trước số nguyên trần 4 chữ số. Thêm unit test cho các case này.
-4. **Hiển thị preview định dạng VND trong `src/components/transactions/TransactionFormModal.tsx`:**
-   - Khi người dùng nhập số nguyên không có phép tính (VD: `27990000`), vẫn hiển thị dòng preview `= 27.990.000 ₫` ngay dưới ô nhập (khi `evaluateExpression(amountExpr) > 0`) để tránh gõ thiếu/thừa số 0 trên iPhone.
-5. **Kiểm tra trạng thái `locked` của `useNotebookCloud('profiles')` trong sandbox:**
-   - Khi mở tab `Ví & Thẻ` trong chế độ `DATA_SANDBOX=true`, `CardDraftPreview` hiện thông báo `"Không đọc được bản đã lưu. Đã khóa ghi để giữ nguyên dữ liệu cũ."`. Kiểm tra nguyên nhân và xử lý sạch khi hợp nhất `Hồ sơ thẻ` ở Phase 3 bên dưới.
+### 2.1. Sửa nền trong suốt modal `Ví & Thẻ` (`src/components/wallets/WalletList.tsx`)
+- Cả modal **`Thêm Ví / Thẻ Ngân Hàng Mới`** và **`Chỉnh Sửa Thông Tin Ví / Thẻ`** phải dùng nền đục hoàn toàn (`bg-white dark:bg-slate-900` + backdrop tối/blur rõ ràng `bg-black/60 backdrop-blur-xs`), tuyệt đối không để chữ/logo của card ví phía sau xuyên qua form.
 
-## 3. Scope chính Round 2 — Toàn bộ Phase 3 (chi tiết theo `docs/collab/MASTER_SPEC.md` Mục 4)
+### 2.2. Sửa sai logo ngân hàng trên thẻ `VPBank` (`src/lib/constants/bankBranding.ts`, `src/components/wallets/BankLogo.tsx`, `WalletList.tsx`)
+- Đảm bảo `Thẻ Tín Dụng VPBank` (kể cả thẻ cũ có id/dữ liệu legacy như `2450` hoặc `w-cc-vpbank`) hiển thị chính xác logo & `alt="Logo VPBank"` (tuyệt đối không nhầm sang `alt="Logo BIDV"`).
+- Nhất quán chuẩn hóa hiển thị tên chủ thẻ (viết hoa/dấu gọn gàng, không lặp tên thành viên 2 lần trên cùng 1 card ví trong `Ví & Thẻ`).
 
-### 3.1. Hợp nhất `Thẻ Tín Dụng` & `Hồ sơ thẻ` + Hạn mức chung & Tiến độ Cashback (`MASTER_SPEC.md` §4.1)
-- Nâng cấp model `Wallet` (`type === CREDIT`) / `creditDetails` chứa đầy đủ metadata:
-  - `sharedLimitGroupId?: string`, `sharedLimitAmount?: number`
-  - `statementDay`, `dueDay`, `autoDebitMode?: 'NONE' | 'MINIMUM' | 'FULL'` (hiển thị badge cảnh báo cam/đỏ nếu là `MINIMUM` nhắc thanh toán đủ 100% trước hạn)
-  - `annualFeeWaiverTarget?: number`, `annualFeeMilestoneDate?: string`
-  - `cashbackRules`: mảng rule có cấu trúc gồm `rewardUnit: 'VND' | 'SHOPEE_XU'`, `minCycleSpend`, `ratePercent`, `capAmount`, `capPeriod: 'STATEMENT_CYCLE' | 'CALENDAR_MONTH'`, `applicableTags` (`shopee`, `tiktok`, `dining`, `supermarket`, `online`, `all`)
-  - `statementBalance?: number` tách bạch với `unbilledBalance` (chi tiêu sau ngày chốt, trả kỳ sau)
-- Cung cấp nút **"Chuyển thành thẻ đang dùng"** trên các bản ghi `Hồ sơ thẻ` cũ để migrate thành thẻ `CREDIT` hoạt động mà không mất dữ liệu (idempotent, Zero Data Loss).
-- **Tính hạn mức dùng chung chuẩn xác:** Các thẻ cùng `sharedLimitGroupId` (VD: `MB JCB Platinum 9009` + `MB Priority Visa Signature 1374` chung hạn mức `100.000.000 ₫`) tuyệt đối KHÔNG cộng thành 200tr; `availableLimit = Math.max(0, sharedLimitAmount - sum(currentDebt of active cards in group))`.
-- Trên mỗi thẻ tín dụng, hiển thị **thanh tiến độ kỳ sao kê hiện tại**:
-  - Doanh số kỳ sao kê / Ngưỡng tối thiểu mở khóa cashback (`minCycleSpend`).
-  - Cashback dự kiến kỳ này / Trần hoàn (`capAmount`), **tách bạch tuyệt đối `VND` và `Shopee Xu`**.
-  - Nâng cấp gợi ý thẻ tối ưu hôm nay (xét: ngày miễn lãi dài nhất + chưa chạm trần cashback + còn hạn mức chung).
+### 2.3. Sửa HTML lồng `<button>` không hợp lệ trong `Ví & Thẻ` (`src/components/wallets/WalletList.tsx`)
+- Loại bỏ hoàn toàn cấu trúc `<button>` bọc bên trong các `<button>` con (`Chỉnh sửa ví`, `Xóa ví`, `Trả nợ thẻ`, v.v.).
+- Đổi container card ví thành `<div role="button" tabIndex={0}>` (có xử lý `onKeyDown` cho `Enter`/`Space` và `stopPropagation` sạch trên các nút hành động con) hoặc tách rõ vùng bấm chi tiết với thanh nút hành động để 0 lỗi HTML nesting / hydration / accessibility.
 
-### 3.2. Chỉ số sống còn trên Hero Card (`Tổng quan`): `Tiền Rảnh Thực Tế` (`MASTER_SPEC.md` §4.2)
-- Hiển thị nổi bật **`Tiền Rảnh Thực Tế (Được phép tiêu)`** = `Số Tiền Khả Dụng (Tổng TK ngân hàng + Tiền mặt) - Tổng Dư Nợ Thẻ Tín Dụng - Tiền Cầm Hộ Trả Thẻ (nếu tách)`.
-- Kèm chú thích 1 dòng dễ hiểu (và tooltip/chi tiết công thức) để 2 vợ chồng không tiêu lẹm vào tiền bán máy chờ trả thẻ.
-- Tuyệt đối **KHÔNG** cộng `Shopee Xu` vào `Số Tiền Khả Dụng` hay `Tiền Rảnh Thực Tế`.
+### 2.4. Hóa giải toàn bộ chỗ hardcode `"2 vợ chồng"` / 2 thành viên tĩnh
+- Rà soát toàn bộ `src/` và `public/` (đặc biệt `SummaryCards.tsx`, `SettingsView.tsx`, `WalletList.tsx`, `MonthlyReportView.tsx`, `RecentTransactions.tsx`, `pushManager.ts`, `pushClient.ts`, `api/v1/sync/route.ts`, `api/v1/webhook/ingest/route.ts`):
+  - Thay các copy cứng `"2 vợ chồng"`, `"vợ/chồng"` sang copy linh hoạt cho gia đình / các thành viên.
+  - Phần chọn thiết bị nhận Web Push trong `Cài đặt` đọc **động** từ danh sách `members` trong store (thay vì chỉ hardcode 2 nút `Nam` / `Hà`), hỗ trợ bất kỳ thành viên nào được thêm mới.
+  - Danh mục lương / nhãn thành viên vẫn tương thích ngược 100% với dữ liệu cũ (`HUSBAND`, `WIFE`, `cat-sal-hus`, `cat-sal-wife`) nhưng hiển thị theo tên thực trong `members` thay vì hardcode tĩnh.
 
-### 3.3. Nâng cấp & đưa `Sổ máy` lên vị trí dễ bấm + Cầu nối dòng tiền an toàn qua `flowType` (`MASTER_SPEC.md` §4.3)
-- Đưa `Sổ máy` lên vị trí truy cập 1 chạm thuận tiện (tab con/shortcut nổi bật ở `Ví & Thẻ` hoặc Header/Bottom Nav; vẫn giữ lối vào trong `Cài đặt` nếu cần).
-- Thêm trường `flowType?: 'FAMILY' | 'RESALE' | 'INTERNAL'` vào `Transaction` (tương thích ngược: giao dịch cũ `type === TRANSFER` → `'INTERNAL'`, còn lại mặc định `'FAMILY'`).
-- Luật tính toán bắt buộc:
-  - `FAMILY`: tính vào toàn bộ báo cáo chi tiêu, thu nhập & tỷ lệ tiết kiệm gia đình.
-  - `INTERNAL`: KHÔNG tính vào `Tổng Thu / Tổng Chi` sinh hoạt; riêng chuyển sang `Quỹ Tiết Kiệm` tính vào cột **`Tiết Kiệm`** trong biểu đồ `Xu Hướng Tài Chính Các Tháng Gần Đây`.
-  - `RESALE`: **CÓ** cập nhật số dư TK ngân hàng / dư nợ thẻ tín dụng thật & tiến độ doanh số/cashback thẻ; **KHÔNG** tính vào `Tổng Chi Tiêu sinh hoạt gia đình` trên `Tổng quan` / `Báo cáo`, kèm toggle **`Chỉ Gia Đình | Kèm Sổ Máy`** khi cần xem tổng gộp.
-- Liên kết 2 chiều (tùy chọn bật/tắt per-device, giữ idempotency qua `linkedTransactionId` / `saleTransactionId` / `profitTransactionId` để không bao giờ ghi trùng):
-  - Khi thêm máy mua bằng thẻ tín dụng / TK ngân hàng: tùy chọn tự tạo giao dịch `RESALE` vào thẻ/ví nguồn (hoặc gắn với giao dịch có sẵn).
-  - Khi đổi trạng thái máy sang `Đã bán / đã thu tiền`: chọn TK nhận tiền → tự cộng tiền bán (`RESALE`), tự tính **Lãi ròng** = `Giá bán - Giá mua - Chi phí thêm + Cashback tiền mặt thực nhận`, tách riêng **`Shopee Xu nhận được`** cộng vào bộ đếm **`Kho Shopee Xu`** riêng (KHÔNG cộng vào lãi tiền mặt), và nút 1 chạm **"Chốt lãi vào Thu nhập gia đình"** (ghi đúng phần lãi ròng vào danh mục `Thưởng & Làm thêm` / `Lãi Sổ máy`, chống chốt trùng 2 lần).
+### 2.5. Sửa triệt để giao diện Mobile `390x844` & UX polish (`MASTER_SPEC.md` §6.5)
+1. **Header (`src/components/navigation/Header.tsx`):**
+   - KHÔNG ẩn thương hiệu `SuperNaBo` và nút **`Đồng bộ`** bằng `hidden sm:block` trên mobile.
+   - Trên màn `390px`, hiển thị gọn logo + tên `SuperNaBo` + nút chấm xanh **`Đồng bộ`** cùng nút chọn tháng & `Smart Paste ⚡` mà không tràn ngang.
+   - Khi bấm nút **`Đồng bộ`**: thực sự kích hoạt `fetchFromCloud(true)` và hiển thị toast/trạng thái phản hồi rõ ràng (`"Đang đồng bộ…"` → `"Đã đồng bộ mới nhất"` hoặc thông báo nếu offline/sandbox).
+2. **Hero Card (`Tổng quan`):** giữ `whitespace-nowrap shrink-0` cho badge `X ví khả dụng`, kiểm tra khoảng cách đẹp ở `390px`.
+3. **`Ví & Thẻ`:**
+   - 3 nút hành động đầu trang (`Rút Tiền Mặt`, `Chuyển Tiền`, `Thêm Thẻ / Ví`) đồng đều chiều cao, chữ 1–2 dòng gọn gàng trên `390px`.
+   - Hàng filter (`Tất cả`, `TK Ngân Hàng`, `Thẻ Tín Dụng`, `Tiền Mặt & Tiết Kiệm`) cuộn ngang mượt (`overflow-x-auto no-scrollbar` + `shrink-0 whitespace-nowrap`) không bị cắt ngang chữ.
+   - Bỏ lặp tên thành viên 2 lần trên cùng 1 card ví.
+4. **`Rút Tiền Mặt ATM`:** giữ nút `Cả nhà (Chung)` và các thành viên bọc gọn (`flex-wrap` / grid đều), không bị cắt ngang ở `390px`.
+5. **Không cắt chữ quá gắt (`truncate`):** mở rộng layout/chiều rộng cho tên thành viên trong `Cài đặt → Quản Lý Thành Viên` và `<select>` trong modal `Thêm / Sửa Ví & Thẻ`.
+6. **KPI theo bộ lọc (`Tổng quan` — `RecentTransactions.tsx`):** khi lọc lịch sử giao dịch theo 1 thành viên hoặc theo loại giao dịch (Chi tiêu / Thu nhập / Chuyển tiền), hiển thị rõ thanh/badge tổng thu & tổng chi của chính bộ lọc đang chọn để người dùng không nhầm với tổng cả tháng.
+7. **Thống nhất format tiền tệ & nút đóng `Hủy` trên `Sổ máy`:** thống nhất format tiền tệ rõ ràng (kèm `title` số tiền đầy đủ ở các chỗ dùng format rút gọn `formatCompactVND`) và thống nhất nút đóng form (`Hủy`) trên cả 2 sub-tab (`Giá tham khảo` và `Máy đã mua / bán`) của `Sổ máy`.
 
-## 4. Yêu cầu kiểm chứng trước khi nộp Round 2
+## 3. Yêu cầu kiểm chứng trước khi nộp Round 3
 
-- PASS `npx tsc --noEmit` và `npm run build` (cả chế độ thường và `DATA_SANDBOX=true`).
-- PASS toàn bộ test cũ + bổ sung `scripts/test-round2.cjs` kiểm tra:
-  1. `DELETE /api/auth/session` + `bankParser` với chuỗi thẻ `MB JCB 9009 27tr990`.
-  2. Tính hạn mức dùng chung (`MB JCB 9009` + `MB Visa 1374` chung 100tr, không cộng thành 200tr) & migrate `Hồ sơ thẻ` sang thẻ đang dùng.
-  3. Tính tiến độ doanh số kỳ sao kê & trần cashback (tách rõ `VND` vs `Shopee Xu`).
-  4. Tính `Tiền Rảnh Thực Tế` (`True Free Cash`) không cộng `Shopee Xu`.
-  5. Tách biệt 3 dòng tiền `FAMILY` / `RESALE` / `INTERNAL`, toggle `Chỉ Gia Đình | Kèm Sổ Máy`, cột `Tiết Kiệm` cho chuyển vào `Quỹ Tiết Kiệm`.
-  6. `Sổ máy` tính lãi ròng, tách `Kho Shopee Xu`, liên kết 2 chiều không ghi trùng và chốt lãi idempotent.
-- Kiểm tra trình duyệt Desktop (`1280x844`) & Mobile (`390x844`): không lỗi hydration, không tràn ngang, dữ liệu cũ load nguyên vẹn.
-- Cập nhật `docs/collab/CODEX_REPORT.md` với `ROUND: 2`, `STATUS: READY_FOR_AUDIT`, kèm danh sách file thay đổi, kết quả test và ghi chú migration. Commit & push thẳng lên nhánh PR hiện tại (`codex/round-1`).
+- PASS `npx tsc --noEmit`, `npm run build` (cả bản thường và `DATA_SANDBOX=true`) và toàn bộ test trong `.github/codex/verify.sh`.
+- Bổ sung `scripts/test-round3.cjs` kiểm tra:
+  1. `getWalletBranding` / `getBankBranding` map chính xác `VPBank` (kể cả legacy `w-cc-vpbank` / `2450`) → `VPBank`, không bao giờ trả `BIDV`.
+  2. Không còn cấu trúc `<button>` lồng `<button>` trong `WalletList.tsx` (kiểm tra tĩnh / render check).
+  3. Header hiển thị thương hiệu `SuperNaBo` và nút `Đồng bộ` trên mobile (không bọc `hidden sm:block`).
+  4. Bộ lọc giao dịch tính đúng tổng theo thành viên / loại giao dịch đang chọn; danh sách thành viên động hoạt động khi có > 2 thành viên.
+  5. Không thêm dependency npm mới; dữ liệu cũ (wallets, transactions, categories, members, profiles, notebook) load nguyên vẹn.
+- Cập nhật `docs/collab/CODEX_REPORT.md` với `ROUND: 3`, `STATUS: READY_FOR_AUDIT`, kèm danh sách file thay đổi, kết quả kiểm chứng và các lưu ý.
