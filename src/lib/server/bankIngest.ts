@@ -11,6 +11,7 @@ import { PushNotificationManager } from './pushManager';
 export const defaultTriageThreshold = 3_000_000;
 const cooldown = 20_000;
 const leaseDuration = 90_000;
+const maxGmailMessageId = BigInt('0xffffffffffffffff');
 
 type EventStatus = 'success' | 'duplicate' | 'pending' | 'parse_error' | 'unmatched' | 'sync_error';
 
@@ -51,11 +52,23 @@ export function normalizeMessageId(value?: string) {
   return clean && /^[^\s<>@]+@[^\s<>@]+$/.test(clean) ? clean : undefined;
 }
 
-export function gmailReceipt(mailbox: string, uidValidity: bigint, uid: number, messageId?: string) {
+interface Receipt {
+  externalId: string;
+  keys: string[];
+  legacyGmailId?: string;
+}
+
+export function gmailReceipt(mailbox: string, uidValidity: bigint, uid: number,
+  messageId?: string, emailId?: string): Receipt {
   const identity = normalizeMessageId(messageId);
   const uidKey = `uid:${digest(mailbox.toLowerCase())}:${uidValidity}:${uid}`;
   const externalId = identity ? `gmail:${digest(identity)}` : uidKey;
-  return { externalId, keys: [uidKey, externalId] };
+  // X-GM-MSGID is an unsigned 64-bit decimal. The old script stored the same ID in hex.
+  const numericId = emailId && /^[1-9]\d{0,19}$/.test(emailId) ? BigInt(emailId) : undefined;
+  const legacyGmailId = numericId && numericId <= maxGmailMessageId ? numericId.toString(16) : undefined;
+  const keys = identity ? [uidKey, externalId] : [uidKey];
+  if (legacyGmailId) keys.push(`gm:${digest(legacyGmailId)}`);
+  return { externalId, keys, legacyGmailId };
 }
 
 export function quickReceipt(text: string, eventId?: string) {
@@ -133,8 +146,6 @@ function familyCategory(current: FamilyData, wallet: Wallet, alert: BankAlert, t
 }
 
 type IngestResult = { status: EventStatus | 'lock_lost'; tx?: Transaction; wallet?: Wallet; balanceAfter?: number };
-type Receipt = ReturnType<typeof gmailReceipt>;
-
 export async function ingestBankAlert(familyCode: string, options: {
   receipt: Receipt;
   alert?: BankAlert;
@@ -156,6 +167,8 @@ export async function ingestBankAlert(familyCode: string, options: {
     const receipts = automation.processedMessageIds || {};
     const existing = receipt.keys.map(key => receipts[key]).find(Boolean) ||
       current.transactions.find(tx => tx.externalId === receipt.externalId)?.id ||
+      (receipt.legacyGmailId && current.transactions.find(tx => tx.source === 'WEBHOOK' &&
+        tx.rawMessage?.match(/^ID: ([\da-f]{1,16})\r?\n/i)?.[1].toLowerCase() === receipt.legacyGmailId)?.id) ||
       (Object.hasOwn(current.deletedTxIds || {}, id) ? id : undefined);
     if (existing) {
       const newKeys = receipt.keys.filter(key => !Object.hasOwn(receipts, key));

@@ -11,6 +11,8 @@ const saved = new Map();
 const notifications = [];
 const connections = [];
 const mailRows = new Map();
+const gmailInternalIds = new Map();
+const oldScriptGmailId = 0xfedcba9876543210n;
 const env = {
   APP_PASSCODE_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64),
   APP_SESSION_SECRET: 'round-four-offline-session-secret-123',
@@ -53,12 +55,13 @@ class OfflineImap extends EventEmitter {
 
   async fetchOne(id, query, options) {
     assert.equal(query.uid, true);
+    assert.equal(query.emailId, true);
     assert.equal(options.uid, true);
     assert.equal(query.source.start, 0);
     assert.ok(query.source.maxLength > 0);
     this.fetched.push(Number(id));
     const source = mailRows.get(Number(id));
-    return { source, size: source.length, internalDate: new Date() };
+    return { source, size: source.length, internalDate: new Date(), emailId: gmailInternalIds.get(Number(id)) };
   }
 
   close() { this.closed = true; }
@@ -238,8 +241,9 @@ async function main() {
   console.log('PASS: isolated Redis upgrade preserves seven wallets, 22 October transactions and three legacy card profiles');
 
   // Simulate pre-Round 4 data that has balances but lacks initialBalance and all new fields.
-  const historical = { id: 'legacy-entry', type: 'EXPENSE', amount: 50_000, walletId: wallets[0].id,
-    date, categoryId: 'cat-other-exp', source: 'MANUAL', note: 'Giữ nguyên', createdAt: now, updatedAt: now };
+  const historical = { id: 'legacy-entry', type: 'EXPENSE', amount: fixtures[0][3], walletId: wallets[0].id,
+    date, categoryId: 'cat-other-exp', source: 'WEBHOOK', note: 'Giữ nguyên', createdAt: now, updatedAt: now,
+    rawMessage: 'ID: ' + oldScriptGmailId.toString(16) + '\nNội dung được ghi bằng script cũ' };
   const original = { wallets, transactions: [historical], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS,
     deletedTxIds: { 'legacy-deleted': now }, deletedWalletIds: { 'old-wallet': now }, lastUpdated: now,
     updatedBy: 'LEGACY_DEVICE', legacyExtension: { savings: [25] } };
@@ -275,6 +279,9 @@ async function main() {
   assert.equal(gmailReceipt(env.GMAIL_USER, 18n, 1, '<alert-1@EXAMPLE.TEST>').externalId,
     gmailReceipt(env.GMAIL_USER, 19n, 2, '<ALERT-1@example.test>').externalId);
   assert.notEqual(gmailReceipt(env.GMAIL_USER, 18n, 1).externalId, gmailReceipt(env.GMAIL_USER, 19n, 1).externalId);
+  assert.equal(gmailReceipt(env.GMAIL_USER, 18n, 1, undefined, oldScriptGmailId.toString()).legacyGmailId, oldScriptGmailId.toString(16));
+  assert.equal(gmailReceipt(env.GMAIL_USER, 18n, 1, undefined, (1n << 64n).toString()).legacyGmailId, undefined);
+  assert.equal(gmailReceipt(env.GMAIL_USER, 18n, 1, undefined, 'provider-opaque-id').legacyGmailId, undefined);
   const imapRoot = path.dirname(require.resolve('imapflow'));
   const fetchCommand = fs.readFileSync(path.join(imapRoot, 'commands/fetch.js'), 'utf8');
   assert.match(fetchCommand, /\.PEEK/);
@@ -285,17 +292,24 @@ async function main() {
   mime(3, fixtures[2], 'alerts@vpbank.com.vn', '<alert-2@vpbank.com.vn>');
   mime(4, fixtures[0], 'spoof@mbbank.com.vn', '<spoof@mbbank.com.vn>', 'fail');
   mime(5, fixtures[0], 'alerts@untrusted.invalid', '<other@untrusted.invalid>');
+  // The contents match fixture 1, but only UID 6 is the historical message.
+  // This protects two genuine purchases with the same amount from being combined.
+  mime(6, fixtures[0], 'alerts@mbbank.com.vn', '<already-booked@mbbank.com.vn>');
+  gmailInternalIds.set(6, oldScriptGmailId.toString());
+  gmailInternalIds.set(1, (oldScriptGmailId + 1n).toString());
   const gmailResponses = await Promise.all([gmailApi.POST(request(gmailPath, 'POST', cron)), gmailApi.POST(request(gmailPath, 'POST', pin))]);
   const results = await Promise.all(gmailResponses.map(response => response.json()));
   assert.deepEqual(results.map(result => result.status).sort(), ['complete', 'cooldown']);
   assert.equal(results.find(result => result.status === 'complete').added, 2);
-  assert.deepEqual(connections[1].fetched, [1, 2, 3, 4, 5]);
+  assert.deepEqual(connections[1].fetched, [1, 2, 3, 4, 5, 6]);
   assert.equal(connections[1].closed, true);
   assert.ok(connections[1].criteria.or.some(entry => entry.from === '@hsbc.com.vn'));
   assert.equal((await (await gmailApi.POST(request(gmailPath, 'POST', cron))).json()).status, 'cooldown');
   const state = await ledger();
   const gmailReceipts = state.bankAutomation.processedMessageIds;
   assert.equal(gmailReceipts[gmailReceipt(env.GMAIL_USER, 18n, 1).externalId], gmailReceipts[gmailReceipt(env.GMAIL_USER, 18n, 2).externalId]);
+  assert.equal(gmailReceipts[gmailReceipt(env.GMAIL_USER, 18n, 6).externalId], historical.id);
+  assert.deepEqual({ ...state.transactions.find(tx => tx.id === historical.id) }, historical);
   assert.equal(Object.keys(state.bankAutomation.ingestEvents).length, 2);
   assert.equal(notifications.length, 2);
   assert.ok(notifications.every(item => item.data.url === '/' && item.data.bankIngest));
@@ -313,7 +327,7 @@ async function main() {
   assert.equal(connections.length, 2);
   delete env.VERCEL_ENV;
   env.DATA_SANDBOX = 'false';
-  console.log('PASS 2/5: Gmail authentication, TLS read-only PEEK, Redis locking/cooldown, receipts, duplicates and Preview isolation');
+  console.log('PASS 2/5: Gmail authentication, read-only PEEK, Redis locking, legacy script and IMAP deduplication, Preview isolation');
 
   const regular = state.transactions.find(tx => tx.walletId === wallets[0].id && tx.externalId);
   const pending = state.transactions.find(tx => tx.walletId === wallets[2].id);

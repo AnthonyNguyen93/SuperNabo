@@ -1,6 +1,11 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Chuyển Gmail từ script cũ sang IMAP
+
+- Lần quét IMAP đối chiếu mã nội bộ của Gmail với mã thư do script cũ lưu trên giao dịch. Thư khớp được đánh dấu đã xử lý, giữ bản ghi cũ và bỏ qua việc gửi Push lần nữa.
+- Kiểm thử dùng mã Gmail 64-bit, hai thư từng được phân biệt dù cùng số tiền và một thư của script cũ nằm lại trong Inbox. Một giao dịch cũ còn thiếu mã thư cần đối chiếu thủ công trong cửa sổ quét đầu.
+
 ## Kiểm toán trước khi phát hành PR #8
 
 - Đối chiếu `2e2e1ae` với `main`. API phiên trả định danh trình duyệt đã băm. API Ví & Thẻ, Sổ máy, Hồ sơ thẻ và Web Push xác định phạm vi trên máy chủ. Bản sao lưu và cache cũ vẫn mở được cùng phạm vi. Giữ nguyên các khóa Redis hiện có.

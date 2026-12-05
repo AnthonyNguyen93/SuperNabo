@@ -106,7 +106,7 @@ export async function syncGmail(familyCode: string) {
         scanned++;
         // ImapFlow maps source to BODY.PEEK[]; the mailbox is also opened with EXAMINE.
         const row = await client.fetchOne(String(uid), {
-          uid: true, size: true, source: { start: 0, maxLength: maximumSourceSize }, internalDate: true,
+          uid: true, emailId: true, size: true, source: { start: 0, maxLength: maximumSourceSize }, internalDate: true,
         }, { uid: true });
         let receipt = uidReceipt;
         let alert;
@@ -115,7 +115,7 @@ export async function syncGmail(familyCode: string) {
             const mail = await simpleParser(row.source, { skipImageLinks: true, skipTextToHtml: true });
             const bankCode = trustedSender(mail, rules);
             if (bankCode) {
-              receipt = gmailReceipt(user, uidValidity, uid, mail.messageId);
+              receipt = gmailReceipt(user, uidValidity, uid, mail.messageId, row.emailId);
               alert = parseBankAlert({
                 bankCode, subject: mail.subject, plainText: mail.text, html: mail.html || undefined,
                 receivedAt: row.internalDate ? new Date(row.internalDate) : mail.date,
