@@ -10,6 +10,7 @@ STATUS: READY_FOR_AUDIT
 - PASS Chromium 390×844 và 1280×844 trên build sandbox cho các màn chính, hai giao diện sáng/tối của dialog ví, Hộp Chờ Xác Nhận, Khớp số dư, Sổ máy và Smart Paste. Kiểm tra trực tiếp cỡ chữ của input, select và textarea ở 390px.
 - PASS Chromium 390×844 ở chế độ có PIN với sổ thử. Kiểm tra PIN gõ trong lúc đợi kiểm tra phiên, cookie Secure, mở lại app, đọc báo giá chưa đồng bộ từ cache phiên bản cũ, yêu cầu API dùng phiên mà không gửi mã gia đình, và khóa ứng dụng.
 - Production chưa xác nhận. `supernabo.vercel.app` trả HTTP 404 `DEPLOYMENT_NOT_FOUND`. Cần xác nhận domain trên Vercel, Redis hiện có, Gmail thật, lịch cron và Web Push/Back Tap trên hai iPhone sau khi chủ repo merge. Thao tác kiểm toán dùng dữ liệu thử nghiệm.
+- Vercel đã chặn preview của `2f6ad90` vì GitHub không nhận diện được tài khoản từ email tác giả của checkout Cloud. Bản bàn giao này dùng danh tính từ kết nối GitHub của chủ repo. Kiểm tra kết quả Vercel trên commit mới nhất của PR trước khi merge.
 
 SCOPE
 
