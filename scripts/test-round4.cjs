@@ -12,6 +12,7 @@ const notifications = [];
 const connections = [];
 const mailRows = new Map();
 const secondaryMailRows = new Map();
+const receivedDates = new Map();
 let failSecondaryConnection = false;
 const gmailInternalIds = new Map();
 const oldScriptGmailId = 0xfedcba9876543210n;
@@ -62,14 +63,19 @@ class OfflineImap extends EventEmitter {
   }
 
   async fetchOne(id, query, options) {
+    assert.equal(options.uid, true);
+    const internalDate = receivedDates.get(`${this.secondary}:${id}`) ?? new Date();
+    if (!query.source) {
+      assert.deepEqual({ ...query }, { internalDate: true });
+      return { internalDate };
+    }
     assert.equal(query.uid, true);
     assert.equal(query.emailId, true);
-    assert.equal(options.uid, true);
     assert.equal(query.source.start, 0);
     assert.ok(query.source.maxLength > 0);
     this.fetched.push(Number(id));
     const source = this.rows.get(Number(id));
-    return { source, size: source.length, internalDate: new Date(), emailId: this.secondary ? undefined : gmailInternalIds.get(Number(id)) };
+    return { source, size: source.length, internalDate, emailId: this.secondary ? undefined : gmailInternalIds.get(Number(id)) };
   }
 
   close() { this.closed = true; }
@@ -275,6 +281,62 @@ async function checkTwoMailboxes(pin, cron) {
     assert.equal(exposed.includes(privateValue), false);
   }
   console.log('PASS: Two Gmail inboxes, independent legacy cursor migration, duplicate protection, ownership, partial failure and retry');
+}
+
+async function checkImportStart(pin, cron) {
+  const stateKey = 'familyfin_' + family;
+  const existing = await ledger();
+  const walletsBefore = JSON.stringify(existing.wallets);
+  saved.set(stateKey, JSON.stringify({ ...existing, bankAutomation: undefined }));
+  mailRows.clear();
+  secondaryMailRows.clear();
+  const run = () => gmailApi.POST(request(gmailPath, 'POST', cron));
+  const settings = async () => (await gmailApi.GET(request(gmailPath, 'GET', pin))).json();
+
+  // A bad date or missing offset must stop the scan before connecting to either inbox.
+  const beforeInvalid = connections.length;
+  for (const invalid of ['2026-02-30T08:00:00+07:00', '2026-12-05T08:00:00']) {
+    env.GMAIL_IMPORT_FROM = invalid;
+    assert.equal((await settings()).invalidImportFrom, true);
+    assert.equal((await (await run()).json()).error, 'invalid_import_from');
+  }
+  assert.equal(connections.length, beforeInvalid);
+  assert.equal(JSON.stringify((await ledger()).wallets), walletsBefore);
+
+  env.GMAIL_IMPORT_FROM = '2026-12-05T08:00:00+07:00';
+  const cutoff = Date.parse(env.GMAIL_IMPORT_FROM);
+  const config = await settings();
+  assert.equal(config.importFrom, '2026-12-05T01:00:00.000Z');
+  assert.equal(config.invalidImportFrom, false);
+  mime(1, fixtures[0], 'alerts@mbbank.com.vn', '<prior-launch-nam@mbbank.com.vn>');
+  mime(2, fixtures[0], 'alerts@mbbank.com.vn', '<current-launch-nam@mbbank.com.vn>');
+  mime(1, fixtures[2], 'alerts@vpbank.com.vn', '<prior-launch-ha@vpbank.com.vn>', 'pass', secondaryMailRows);
+  mime(2, fixtures[2], 'alerts@vpbank.com.vn', '<current-launch-ha@vpbank.com.vn>', 'pass', secondaryMailRows);
+  for (const secondary of [false, true]) {
+    receivedDates.set(`${secondary}:1`, new Date(cutoff - 1000));
+    receivedDates.set(`${secondary}:2`, new Date(cutoff + (secondary ? 1000 : 0)));
+  }
+
+  const beforeScan = connections.length;
+  const result = await (await run()).json();
+  assert.equal(result.added, 2);
+  assert.equal(result.status, 'complete');
+  for (const connection of connections.slice(beforeScan)) {
+    assert.equal(connection.criteria.since.getTime(), cutoff - 86_400_000);
+    assert.deepEqual(connection.fetched, [2], 'do not download messages received before launch');
+  }
+  const first = await ledger();
+  assert.equal(first.transactions.length, existing.transactions.length + 2);
+  assert.equal(balance(first, wallets[0].id), balance(existing, wallets[0].id) - fixtures[0][3]);
+  assert.equal(balance(first, wallets[2].id), balance(existing, wallets[2].id) - fixtures[2][3]);
+  assert.ok(existing.transactions.every(tx => first.transactions.some(savedTx => savedTx.id === tx.id)));
+
+  saved.set(stateKey, JSON.stringify({ ...first, bankAutomation: { ...first.bankAutomation, cooldownUntil: 0 } }));
+  const beforeRepeat = connections.length;
+  assert.equal((await (await run()).json()).added, 0);
+  for (const connection of connections.slice(beforeRepeat)) assert.deepEqual(connection.fetched, []);
+  assert.equal(JSON.stringify((await ledger()).wallets), JSON.stringify(first.wallets));
+  console.log('PASS: Gmail launch cutoff for both inboxes, exact boundary, invalid dates fail closed, older MIME unread, no duplicate balance changes');
 }
 
 async function main() {
@@ -531,6 +593,7 @@ async function main() {
   assert.equal(balance(await ledger(), wallets[1].id), wallets[1].balance);
   console.log('PASS 5/5: Four setup sections and backward compatibility for balances, history, metadata and tombstones');
   await checkTwoMailboxes(pin, cron);
+  await checkImportStart(pin, cron);
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

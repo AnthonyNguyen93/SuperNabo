@@ -1,6 +1,7 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import { bankCodes, parseBankAlert, type BankCode } from '@/lib/email-parsers';
+import { calendarDay } from '@/lib/utils/calendar';
 import { acquireGmailSync, digest, finishGmailSync, gmailMailboxProgress, gmailReceipt,
   ingestBankAlert, pushBankAlert, recordGmailConnections, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
 import { CloudDbManager } from './cloudDb';
@@ -45,13 +46,24 @@ function gmailConfig() {
   return [first, second];
 }
 
+function gmailImportFrom(): number | null | undefined {
+  const raw = process.env.GMAIL_IMPORT_FROM?.trim();
+  if (!raw) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(raw)) return null;
+  try { calendarDay(raw.slice(0, 10)); } catch { return null; }
+  const timestamp = Date.parse(raw);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
 export function gmailMailboxSettings(automation?: BankAutomation) {
+  const cutoff = gmailImportFrom();
   const mailboxes = gmailConfig().map(config => {
     const progress = config.state === 'ready' ? gmailMailboxProgress(automation, config.account.key, config.slot === 1) : undefined;
     return { slot: config.slot, state: config.state, lastConnectedAt: progress?.lastConnectedAt,
       lastSyncedAt: progress?.completedAt, lastScanStatus: progress?.lastScanStatus };
   });
-  return { configured: mailboxes.some(mailbox => mailbox.state === 'ready'), mailboxes };
+  return { configured: mailboxes.some(mailbox => mailbox.state === 'ready'), mailboxes,
+    importFrom: cutoff == null ? undefined : new Date(cutoff).toISOString(), invalidImportFrom: cutoff === null };
 }
 
 export function gmailSenders(value = process.env.GMAIL_BANK_SENDERS) {
@@ -118,7 +130,7 @@ export async function checkGmailMailboxes(familyCode: string) {
 }
 
 async function scanMailbox(familyCode: string, account: MailboxAccount, automation: BankAutomation | undefined,
-  filters: { from: string }[], rules: ReturnType<typeof gmailSenders>, lock: string, started: number) {
+  filters: { from: string }[], rules: ReturnType<typeof gmailSenders>, lock: string, started: number, cutoff?: number) {
   const deliveries: Promise<void>[] = [];
   let added = 0;
   const progress = gmailMailboxProgress(automation, account.key, account.slot === 1);
@@ -127,8 +139,11 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
       const mailbox = `${account.key}:${uidValidity}`;
       const saved = progress.cursor?.mailbox === mailbox ? progress.cursor : undefined;
       const startedAt = saved?.startedAt || new Date(started).toISOString();
-      const since = saved?.since || new Date(progress.completedAt ?
-        Date.parse(progress.completedAt) - day : started - 3 * day).toISOString();
+      // IMAP SINCE compares calendar dates. Include the previous date at the cutoff and check the exact receipt time below.
+      const cutoffSearchStart = cutoff === undefined ? undefined : cutoff - day;
+      const scanFrom = saved ? Date.parse(saved.since) : progress.completedAt ?
+        Date.parse(progress.completedAt) - day : cutoffSearchStart ?? started - 3 * day;
+      const since = new Date(Math.max(scanFrom, cutoffSearchStart ?? scanFrom)).toISOString();
       const found = await client.search({
         since: new Date(since), ...(filters.length === 1 ? filters[0] : { or: filters }),
       }, { uid: true });
@@ -149,6 +164,13 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
           continue;
         }
         scanned++;
+        if (cutoff !== undefined) {
+          const metadata = await client.fetchOne(String(uid), { internalDate: true }, { uid: true });
+          if (!metadata) { lastUid = uid; continue; }
+          const receivedAt = new Date(metadata.internalDate ?? '').getTime();
+          if (!Number.isFinite(receivedAt)) throw Error('Gmail chưa trả về thời điểm nhận thư.');
+          if (receivedAt < cutoff) { lastUid = uid; continue; }
+        }
         // ImapFlow maps source to BODY.PEEK[]; the mailbox is also opened with EXAMINE.
         const row = await client.fetchOne(String(uid), {
           uid: true, emailId: true, size: true, source: { start: 0, maxLength: maximumSourceSize }, internalDate: true,
@@ -192,6 +214,8 @@ export async function syncGmail(familyCode: string) {
   const accounts = config.flatMap(slot => slot.state === 'ready' ? [slot.account] : []);
   const failedMailboxes = config.filter(slot => slot.state === 'invalid').map(slot => slot.slot);
   if (!accounts.length) return { status: 'unconfigured', added: 0, failedMailboxes };
+  const cutoff = gmailImportFrom();
+  if (cutoff === null) return { status: 'error', added: 0, error: 'invalid_import_from' };
   const lock = await acquireGmailSync(familyCode);
   if (!lock) return { status: 'cooldown', added: 0 };
   const started = Date.now();
@@ -202,7 +226,7 @@ export async function syncGmail(familyCode: string) {
     const filters = Array.from(new Set(Object.values(rules).flat())).map(from => ({ from }));
     const { bankAutomation } = await CloudDbManager.getFamilyData(familyCode);
     const results = await Promise.all(accounts.map(account =>
-      scanMailbox(familyCode, account, bankAutomation, filters, rules, lock, started)));
+      scanMailbox(familyCode, account, bankAutomation, filters, rules, lock, started, cutoff)));
     added = results.reduce((count, result) => count + result.added, 0);
     deliveries = results.flatMap(result => result.deliveries);
     accounts.forEach((account, index) => {

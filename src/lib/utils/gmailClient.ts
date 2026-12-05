@@ -1,6 +1,7 @@
 interface GmailResult {
   success: boolean;
   status: 'unconfigured' | 'cooldown' | 'complete' | 'partial' | 'error';
+  error?: string;
   failedMailboxes?: number[];
 }
 export type GmailSyncResult = GmailResult & { added: number };
@@ -22,6 +23,7 @@ export async function requestGmailSync(): Promise<GmailSyncResult> {
 }
 
 export function gmailFeedback(result: GmailSyncResult) {
+  if (result.error === 'invalid_import_from') return 'Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy kiểm tra cấu hình Vercel.';
   if (result.status === 'cooldown') return 'Gmail vừa quét hoặc đang quét.';
   if (!result.success) {
     const failed = mailboxErrors(result);

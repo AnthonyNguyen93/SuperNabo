@@ -1,6 +1,13 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Mốc bắt đầu nhập Gmail khi lên Production
+
+- `GMAIL_IMPORT_FROM` đặt một mốc chung cho hai hộp Gmail. So sánh với giờ Gmail nhận thư, bao gồm thư đến đúng mốc. Thư cũ được bỏ qua trước khi đọc nội dung. Cài đặt hiện mốc theo giờ Việt Nam và báo lỗi nếu cấu hình sai.
+- Kiểm thử với hai hộp Gmail mô phỏng xác nhận bỏ qua thư cũ, nhập thư đúng và sau mốc, quét lại giữ nguyên số dư, giữ giao dịch đã có. Mốc sai hoặc thiếu múi giờ chặn lần quét. Kết nối IMAP vẫn kiểm tra riêng.
+- `bash .github/codex/verify.sh` đạt, gồm TypeScript, hai bản build, toàn bộ kiểm thử offline và HTTP trên loopback.
+- Khi phát hành, thêm `GMAIL_IMPORT_FROM` vào Vercel Production theo mốc đã chọn. Kiểm tra dòng **Nhận thư từ** trước lần quét đầu. [Hướng dẫn Gmail IMAP](../GMAIL_IMAP_SETUP.md)
+
 ## Sửa lỗi từ kiểm thử thực tế đợt 1–3, ngày 05/12/2026
 
 Commit mã và kiểm thử `e88f952` trên PR #8.

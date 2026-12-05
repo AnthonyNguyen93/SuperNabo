@@ -7,6 +7,8 @@ import { gmailConnectionFeedback, gmailFeedback, requestGmailSync } from '@/lib/
 
 interface GmailSettingsData {
   configured: boolean;
+  importFrom?: string;
+  invalidImportFrom?: boolean;
   lastAttemptAt?: string;
   mailboxes: { slot: number; state: 'ready' | 'empty' | 'invalid'; lastConnectedAt?: string;
     lastSyncedAt?: string; lastScanStatus?: 'complete' | 'partial' | 'error' }[];
@@ -83,9 +85,11 @@ export function GmailSettings() {
             {mailbox.lastSyncedAt && <span className="block">Quét xong {date(mailbox.lastSyncedAt)}</span>}
           </li>)}
         </ul> : <p className="text-sm">{message ? 'Trạng thái kết nối chưa có' : 'Đang tải trạng thái Gmail…'}</p>}
+        {data?.importFrom && <p className="text-sm">Nhận thư từ {date(data.importFrom)} (giờ Việt Nam)</p>}
+        {data?.invalidImportFrom && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy sửa trong Vercel để quét Gmail.</p>}
         <p className="text-sm">Quét gần nhất {data?.lastAttemptAt ? date(data.lastAttemptAt) : '· Chưa quét'}</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={control} disabled={busy || !data?.configured} onClick={() => void run('sync')}>Quét Gmail ngay</button>
+          <button type="button" className={control} disabled={busy || !data?.configured || data.invalidImportFrom} onClick={() => void run('sync')}>Quét Gmail ngay</button>
           <button type="button" className={control} disabled={busy || !data?.configured} onClick={() => void run('check')}>Kiểm tra kết nối IMAP</button>
         </div>
         <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); void run('threshold'); }}>

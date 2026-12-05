@@ -16,17 +16,20 @@ Trong dự án SuperNaBo, vào **Settings → Environment Variables**, chọn **
 | `GMAIL_APP_PASSWORD` | App Password 16 ký tự tạo từ Gmail 1 |
 | `GMAIL_USER_2` | Địa chỉ Gmail 2, ví dụ Gmail của Hà. Để trống nếu cả hai dùng chung Inbox. |
 | `GMAIL_APP_PASSWORD_2` | App Password 16 ký tự tạo từ Gmail 2. Thêm cùng `GMAIL_USER_2`. |
+| `GMAIL_IMPORT_FROM` | Mốc giờ nhận thư cho cả hai Gmail, ví dụ `2026-12-06T09:00:00+07:00` là 09:00 ngày 06/12 giờ Việt Nam. Đặt mốc này nếu muốn bắt đầu nhập thư từ lúc lên Production. |
 | `CRON_SECRET` | Khóa ngẫu nhiên ít nhất 32 ký tự dùng cho lịch quét |
 | `GMAIL_BANK_SENDERS` (tùy chọn) | Danh sách thay thế các miền gửi mặc định. Dùng dạng `BANK=địa_chỉ` hoặc `BANK=@tên_miền`, phân cách bằng dấu phẩy. Mã hỗ trợ gồm `MB`, `BIDV`, `VPBANK`, `HSBC`. Ví dụ với địa chỉ đã kiểm tra `MB=alerts@mbbank.com.vn,BIDV=@bidv.com.vn`. |
 | `WEBHOOK_API_KEY` (tùy chọn) | Khóa riêng ít nhất 32 ký tự cho Phím tắt iOS hoặc MacroDroid |
 
-Mặc định app tìm thư trong Inbox từ các miền `mbbank.com.vn`, `bidv.com.vn`, `vpbank.com.vn`, `hsbc.com.vn` và `hsbc.com`. Đối chiếu địa chỉ gửi thực tế trong Gmail và cập nhật danh sách nếu ngân hàng dùng miền khác. App yêu cầu Gmail xác thực DMARC thành công cho miền gửi. Trong **Cài đặt → Tự Động Từ Gmail (IMAP) & Thông Báo**, bấm **Kiểm tra kết nối IMAP**, rồi **Quét Gmail ngay**. Bản Preview và môi trường `DATA_SANDBOX=true` tắt tích hợp.
+Mặc định app tìm thư trong Inbox từ các miền `mbbank.com.vn`, `bidv.com.vn`, `vpbank.com.vn`, `hsbc.com.vn` và `hsbc.com`. Đối chiếu địa chỉ gửi thực tế trong Gmail và cập nhật danh sách nếu ngân hàng dùng miền khác. App yêu cầu Gmail xác thực DMARC thành công cho miền gửi. Trong **Cài đặt → Tự Động Từ Gmail (IMAP) & Thông Báo**, bấm **Kiểm tra kết nối IMAP** để thử đăng nhập cả hai Gmail. Bản Preview và môi trường `DATA_SANDBOX=true` tắt tích hợp.
 
-Mỗi Gmail có mốc quét riêng. Lần quét đầu của hộp mới đọc tối đa cửa sổ ba ngày gần nhất. Các lần tiếp theo quét chồng thêm một ngày. App mở Inbox ở chế độ chỉ đọc, cập nhật sổ ngay khi xác định chính xác ví và gán giao dịch cho chủ ví đã chọn trong **Ví & Thẻ**. Khi có hai Gmail, kiểm tra trạng thái từng hộp rồi đối chiếu một email tiền ra mới từ mỗi người trước khi bật lịch tự động.
+Để bắt đầu từ lúc lên Production, đặt `GMAIL_IMPORT_FROM` bằng mốc thời gian đã chốt và triển khai lại. Sau khi thấy dòng **Nhận thư từ** đúng giờ Việt Nam trong Cài đặt, dừng lịch cũ nếu có rồi bấm **Quét Gmail ngay**. Mốc dùng thời điểm Gmail nhận thư, bao gồm thư đến đúng giây đã chọn. App bỏ qua thư đến trước mốc mà chưa cần đọc nội dung. Giữ giá trị này sau khi bật lịch. Nếu giá trị sai định dạng, app chặn quét và báo lỗi trong Cài đặt. Nếu đã nhập thư trước khi thêm mốc, các giao dịch đó vẫn nằm trong sổ.
+
+Mỗi Gmail theo dõi tiến độ riêng. Khi chưa đặt `GMAIL_IMPORT_FROM`, hộp mới có thể quét lại khoảng ba ngày trong lần đầu. Các lần tiếp theo quét chồng thêm một ngày để phát hiện thư mới. App mở Inbox ở chế độ chỉ đọc, cập nhật sổ ngay khi xác định chính xác ví và gán giao dịch cho chủ ví đã chọn trong **Ví & Thẻ**. Khi có hai Gmail, đối chiếu một email tiền ra mới từ mỗi người trước khi bật lịch tự động.
 
 ## 3. Tạo lịch cron-job.org và bật Web Push
 
-1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng URL `https://supernabo.vercel.app/api/sync/gmail` và một lịch mỗi 2–5 phút để quét cả hai hộp thư.
+1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng đường dẫn `/api/sync/gmail` trên tên miền Production, ví dụ `https://na-bo-final-v2.vercel.app/api/sync/gmail`, và một lịch mỗi 2–5 phút để quét cả hai hộp thư.
 2. Chọn phương thức **POST**, thêm header `Authorization` với giá trị `Bearer <CRON_SECRET>`. Chạy thử một lần và kiểm tra nhật ký trong **Cài đặt**.
 3. Trên iPhone, mở SuperNaBo bằng Safari, chọn **Chia sẻ → Thêm vào MH chính**, mở app từ biểu tượng mới rồi bật Web Push trong **Cài đặt**. Mỗi thiết bị muốn nhận thông báo có thể bật riêng. Chạm vào thông báo để xem **Hộp Chờ Xác Nhận**.
 4. Nếu từng dùng Gmail → Google Apps Script để nhập giao dịch, tắt lịch cũ trước lần quét IMAP đầu. SuperNaBo đối chiếu mã nội bộ Gmail với mã mà script cũ đã lưu để bỏ qua thư đã ghi. Một bản ghi cũ thiếu mã Gmail cần được đối chiếu với thư trong Inbox trước lần quét đầu.
