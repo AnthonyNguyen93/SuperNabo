@@ -15,9 +15,42 @@ const login = (value, from = origin) => request(session, {
 });
 
 (async () => {
+  if (process.argv.includes('--open')) {
+    const opened = await request(session);
+    assert.equal(opened.status, 200);
+    assert.equal(opened.headers.get('set-cookie'), null);
+    const sessionData = await opened.json();
+    assert.equal(sessionData.openAccess, true);
+    assert.match(sessionData.familyId, /^scope-v1-[a-f0-9]{64}$/);
+    assert.doesNotMatch(JSON.stringify(sessionData), new RegExp(family));
+    assert.doesNotMatch(await (await request('/')).text(), /name="pin"|Mã PIN/);
+    for (const api of ['/api/v1/sync', '/api/sync/gmail']) {
+      assert.equal((await request(api)).status, 200, api);
+    }
+    const profiles = await request('/api/notebook/profiles');
+    assert.equal(profiles.status, 503, 'the notebook route is reached, but this instance has no Redis');
+    assert.equal((await profiles.json()).error.code, 'UNAVAILABLE');
+    for (const api of ['/api/v1/sync?familyCode=OTHER', '/api/notebook/profiles?family=OTHER']) {
+      assert.equal((await request(api)).status, 403, api);
+    }
+    assert.equal((await request('/api/v1/sync', { method: 'POST', headers: { Origin: 'https://other.example' } })).status, 403);
+    assert.equal((await request('/api/v1/sync', {
+      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{"familyCode":"OTHER"}',
+    })).status, 403);
+    assert.equal((await login(pin)).status, 405);
+    assert.equal((await request(session, { method: 'DELETE', headers: { Origin: origin } })).status, 405);
+    assert.equal((await request('/api/ingest/quick', { method: 'POST', headers: { Origin: origin } })).status, 401);
+    assert.equal((await request('/api/v1/webhook/ingest', { method: 'POST' })).status, 401);
+    assert.equal((await request('/api/cron/card-reminders')).status, 401);
+    assert.equal((await request('/api/sync/gmail', { method: 'POST' })).status, 403);
+    assert.equal((await request('/api/sync/gmail', { method: 'POST', headers: { Origin: origin } })).status, 200);
+    assert.equal((await request('/api/sync/gmail', { method: 'POST', headers: { Authorization: 'Bearer ' + cron } })).status, 200);
+    console.log('PASS: direct app access without PIN, same ledger namespace, cross-origin and automation key checks.');
+    return;
+  }
   assert.equal((await request(session)).status, 401, 'PIN must be enabled on this instance');
   const page = await request('/');
-  assert.match(await page.text(), /Mã PIN/);
+  assert.match(await page.text(), /Đang kiểm tra/);
   for (const api of protectedApis) assert.equal((await request(api)).status, 401, api);
   assert.equal((await request('/api/v1/sync', { method: 'POST' })).status, 401);
   assert.equal((await request('/api/v1/webhook/ingest', { method: 'POST' })).status, 401);

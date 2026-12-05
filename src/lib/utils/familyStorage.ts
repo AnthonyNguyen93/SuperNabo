@@ -1,6 +1,6 @@
 export const PREVIEW_FAMILY_ID = 'PREVIEW-NOTEBOOK';
 
-// Stable browser namespace only. Access to the ledger always requires server authentication.
+// Stable browser namespace. Deployment access is enforced separately on the server.
 export async function familyStorageId(code: string) {
   const bytes = new TextEncoder().encode('supernabo:family-storage:v1:' + code);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

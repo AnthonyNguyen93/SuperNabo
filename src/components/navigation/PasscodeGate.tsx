@@ -4,8 +4,9 @@ import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { matchesStoredFamily } from '@/lib/utils/familyStorage';
 
-export function PasscodeGate({ children }: { children: ReactNode }) {
+export function PasscodeGate({ children }: { children: (openAccess: boolean) => ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [pinRequired, setPinRequired] = useState(false);
   const [pending, setPending] = useState(true);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -21,6 +22,8 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
         } : {}),
       });
       const data = await response.json();
+      if (response.ok) setPinRequired(!data.openAccess && process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true');
+      else if (passcode === undefined) setPinRequired(response.status === 401);
       if (response.ok && typeof data.familyId === 'string') {
         const current = useFinanceStore.getState().familySyncCode;
         if (process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true' && current && !await matchesStoredFamily(current, data.familyId)) {
@@ -41,7 +44,7 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
 
   useEffect(() => { void check(); }, []);
   useEffect(() => {
-    const lock = () => { setReady(false); setError('Phiên đã hết hạn. Vui lòng nhập lại mã PIN.'); };
+    const lock = () => { setReady(false); setError(pinRequired ? 'Phiên đã hết hạn. Vui lòng nhập lại mã PIN.' : 'Không thể kết nối với sổ gia đình.'); };
     const manualLock = () => { setReady(false); setError('Ứng dụng đã khóa.'); };
     window.addEventListener('supernabo:session-expired', lock);
     window.addEventListener('supernabo:session-locked', manualLock);
@@ -49,9 +52,9 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
       window.removeEventListener('supernabo:session-expired', lock);
       window.removeEventListener('supernabo:session-locked', manualLock);
     };
-  }, []);
+  }, [pinRequired]);
 
-  if (ready) return children;
+  if (ready) return children(!pinRequired);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -62,16 +65,16 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
     <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-3xl bg-slate-900 p-6">
       <img src="/logo.png" alt="" className="h-14 w-14 rounded-xl" />
       <h1 className="text-2xl font-bold">SuperNaBo</h1>
-      <label className="block space-y-2">
+      {pinRequired && <label className="block space-y-2">
         <span>Mã PIN</span>
         <input type="password" inputMode="numeric" autoComplete="current-password" required pattern="[0-9]{4,6}"
           maxLength={6} value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, ''))}
           className="block w-full rounded-xl bg-slate-800 p-3" />
-      </label>
+      </label>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
-      <button disabled={pending} className="w-full rounded-xl bg-indigo-600 p-3 font-bold disabled:opacity-60">
-        {pending ? 'Đang kiểm tra…' : 'Mở khóa'}
-      </button>
+      {pending ? <p role="status">Đang kiểm tra…</p> : pinRequired ?
+        <button className="w-full rounded-xl bg-indigo-600 p-3 font-bold">Mở khóa</button> :
+        <button type="button" onClick={() => void check()} className="w-full rounded-xl bg-indigo-600 p-3 font-bold">Thử lại</button>}
     </form>
   </main>;
 }

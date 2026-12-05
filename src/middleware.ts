@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isDataSandbox } from '@/lib/utils/cardManagement';
 import { bankRequestStatus, gmailPath, quickIngestPath } from '@/lib/server/bankAuth';
-import { isSameSiteWrite, SESSION_COOKIE, validSession } from '@/lib/server/session';
+import { hasAppAccess, isSameSiteWrite } from '@/lib/server/session';
 
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -21,7 +21,7 @@ export async function middleware(request: NextRequest) {
   }
   // These routes authenticate machines with their own configured credentials.
   if (path === '/api/cron/card-reminders' || path === '/api/v1/webhook/ingest') return NextResponse.next();
-  if (!await validSession(request.cookies.get(SESSION_COOKIE)?.value)) return error(401, 'Cần mở khóa bằng mã PIN.');
+  if (!await hasAppAccess(request)) return error(401, 'Chưa có quyền truy cập ứng dụng.');
   if (!['GET', 'HEAD'].includes(request.method) && !isSameSiteWrite(request)) return error(403, 'Nguồn yêu cầu không hợp lệ.');
   return NextResponse.next();
 }

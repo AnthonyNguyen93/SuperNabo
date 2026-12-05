@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { isSameSiteWrite, SESSION_COOKIE, validSession } from './session';
+import { hasAppAccess, isSameSiteWrite, openAccessEnabled } from './session';
 
 export const gmailPath = '/api/sync/gmail';
 export const quickIngestPath = '/api/ingest/quick';
@@ -27,6 +27,7 @@ export async function bankRequestStatus(request: NextRequest): Promise<200 | 401
     if (path === quickIngestPath && (await matchesSecret(token, process.env.WEBHOOK_API_KEY) ||
       await matchesSecret(request.headers.get('x-api-key'), process.env.WEBHOOK_API_KEY))) return 200;
   }
-  if (!await validSession(request.cookies.get(SESSION_COOKIE)?.value)) return 401;
+  if (openAccessEnabled() && request.nextUrl.pathname === quickIngestPath) return 401;
+  if (!await hasAppAccess(request)) return 401;
   return ['GET', 'HEAD'].includes(request.method) || isSameSiteWrite(request) ? 200 : 403;
 }

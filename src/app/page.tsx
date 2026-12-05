@@ -23,10 +23,10 @@ import { setupGlobalTapSounds, unlockAudioEngine } from '@/lib/utils/soundAndHap
 import { registerPushServiceWorker, autoSyncSubscriptionIfNeeded } from '@/lib/utils/pushClient';
 
 export default function Home() {
-  return <PasscodeGate><FinanceHome /></PasscodeGate>;
+  return <PasscodeGate>{openAccess => <FinanceHome openAccess={openAccess} />}</PasscodeGate>;
 }
 
-function FinanceHome() {
+function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [notebook, setNotebook] = useState<{ tradeId?: string; transaction?: Transaction } | null>(null);
@@ -179,7 +179,7 @@ function FinanceHome() {
 
       {/* Main Content Area (Responsive max-w-4xl centered) */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 pb-safe-nav">
-        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu thử riêng, mở trực tiếp để kiểm tra. Bản dùng thật yêu cầu phiên PIN hợp lệ.</p>}
+        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu thử riêng, mở trực tiếp để kiểm tra.</p>}
         {negativeWallets.length > 0 && <div role="status" className="mb-4 break-words rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           <span className="font-semibold">Ví đang âm</span> · {negativeWallets.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
         </div>}
@@ -225,7 +225,7 @@ function FinanceHome() {
 
         {activeTab === 'settings' && (
           <div className="animate-fade-in">
-            <SettingsView openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} bankTransaction={notebook?.transaction} />
+            <SettingsView openAccess={openAccess} openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} bankTransaction={notebook?.transaction} />
           </div>
         )}
       </main>

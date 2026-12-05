@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { appConfig, isSameSiteWrite, issueSession, SESSION_COOKIE, SESSION_SECONDS, validSession } from '@/lib/server/session';
+import { appConfig, familyScope, isSameSiteWrite, issueSession, openAccessEnabled,
+  SESSION_COOKIE, SESSION_SECONDS, validSession } from '@/lib/server/session';
 import { permitPasscodeAttempt, verifyPasscode } from '@/lib/server/passcode';
 import { boundedJson } from '@/lib/server/notebookHttp';
 import { previewMode } from '@/lib/server/notebookAuth';
@@ -14,6 +15,11 @@ function reply(body: object, status = 200) {
 
 export async function GET(request: NextRequest) {
   if (previewMode()) return reply({ familyId: PREVIEW_FAMILY_ID });
+  if (openAccessEnabled()) {
+    const family = familyScope();
+    return family ? reply({ familyId: await familyStorageId(family), openAccess: true }) :
+      reply({ error: 'Máy chủ chưa cấu hình sổ gia đình.', openAccess: true }, 503);
+  }
   const config = appConfig();
   if (!config) return reply({ error: 'Máy chủ chưa cấu hình khóa PIN.' }, 503);
   if (!await validSession(request.cookies.get(SESSION_COOKIE)?.value)) return reply({}, 401);
@@ -22,6 +28,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (previewMode() || !isSameSiteWrite(request)) return reply({}, 403);
+  if (openAccessEnabled()) return reply({}, 405);
   const config = appConfig();
   if (!config) return reply({ error: 'Máy chủ chưa cấu hình khóa PIN.' }, 503);
   let pin: unknown;
@@ -45,6 +52,7 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!isSameSiteWrite(request)) return reply({}, 403);
+  if (openAccessEnabled()) return reply({}, 405);
   const response = reply({ success: true });
   response.cookies.set(SESSION_COOKIE, '', { httpOnly: true, sameSite: 'lax', secure: true, path: '/', maxAge: 0 });
   return response;

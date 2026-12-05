@@ -4,12 +4,21 @@ export const SESSION_COOKIE = 'supernabo_session';
 export const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const encode = new TextEncoder();
 
+function configuredFamily() {
+  const family = process.env.APP_FAMILY_CODE;
+  return family && /^[\w-]{1,100}$/.test(family) ? family : null;
+}
+
+export function openAccessEnabled() {
+  return process.env.APP_ACCESS_MODE === 'open';
+}
+
 export function appConfig() {
   const hash = process.env.APP_PASSCODE_HASH;
   const secret = process.env.APP_SESSION_SECRET;
-  const family = process.env.APP_FAMILY_CODE;
+  const family = configuredFamily();
   if (!hash || !/^[a-f0-9]{32}:[a-f0-9]{64}$/i.test(hash) ||
-      !secret || secret.length < 32 || !family || !/^[\w-]{1,100}$/.test(family)) return null;
+      !secret || secret.length < 32 || !family) return null;
   return { hash, secret, family };
 }
 
@@ -49,6 +58,10 @@ export function isSameSiteWrite(request: NextRequest) {
 }
 
 export function familyScope(requested?: unknown) {
-  const family = appConfig()?.family;
+  const family = openAccessEnabled() ? configuredFamily() : appConfig()?.family;
   return family && (requested == null || requested === '' || requested === family) ? family : null;
+}
+
+export function hasAppAccess(request: NextRequest) {
+  return openAccessEnabled() ? Boolean(configuredFamily()) : validSession(request.cookies.get(SESSION_COOKIE)?.value);
 }

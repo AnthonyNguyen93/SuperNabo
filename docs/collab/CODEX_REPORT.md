@@ -1,6 +1,12 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Mở SuperNaBo không nhập PIN
+
+- Vercel Production có thể bật `APP_ACCESS_MODE=open` để mở sổ từ URL thông thường. Địa chỉ này cho phép người truy cập xem và sửa sổ đã cấu hình. Các thiết bị tiếp tục dùng cùng `APP_FAMILY_CODE` và cùng Redis/KV. Chế độ mở không cần tạo PIN hay khóa phiên.
+- Lịch tự động ngoài app tiếp tục dùng `CRON_SECRET`. API nhận giao dịch qua phím tắt, webhook cũ và lịch nhắc thẻ tiếp tục xác thực riêng. API ghi từ app vẫn kiểm tra nguồn yêu cầu và sổ dữ liệu đích. Preview tiếp tục chạy độc lập.
+- `bash .github/codex/verify.sh` đạt với cả chế độ mở và PIN, gồm TypeScript, hai bản build và toàn bộ kiểm thử. Chromium 390×844 và 1280×844 vào thẳng sổ và tải lại trang mà không hiện PIN.
+
 ## Mốc bắt đầu nhập Gmail khi lên Production
 
 - `GMAIL_IMPORT_FROM` đặt một mốc chung cho hai hộp Gmail. So sánh với giờ Gmail nhận thư, bao gồm thư đến đúng mốc. Thư cũ được bỏ qua trước khi đọc nội dung. Cài đặt hiện mốc theo giờ Việt Nam và báo lỗi nếu cấu hình sai.

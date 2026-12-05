@@ -4,6 +4,7 @@ export NEXT_TELEMETRY_DISABLED=1
 # Ignore any deployment credentials inherited from a shell or .env file.
 export VERCEL='' VERCEL_ENV='' GMAIL_USER='' GMAIL_APP_PASSWORD='' GMAIL_BANK_SENDERS=''
 export GMAIL_USER_2='' GMAIL_APP_PASSWORD_2='' GMAIL_IMPORT_FROM=''
+export APP_ACCESS_MODE='' APP_PASSCODE_HASH='' APP_SESSION_SECRET=''
 export UPSTASH_REDIS_REST_URL='' UPSTASH_REDIS_REST_TOKEN='' KV_REST_API_URL='' KV_REST_API_TOKEN=''
 export STORAGE_KV_REST_API_URL='' STORAGE_KV_REST_API_TOKEN='' STORAGE_REST_API_URL='' STORAGE_REST_API_TOKEN='' STORAGE_URL='' STORAGE_TOKEN=''
 export VAPID_PUBLIC_KEY='' VAPID_PRIVATE_KEY='' VAPID_SUBJECT='' CRON_SECRET='' WEBHOOK_API_KEY=''
@@ -61,6 +62,14 @@ DATA_SANDBOX=false APP_PASSCODE_HASH="$test_pin_hash" APP_SESSION_SECRET=actions
 server=$!
 wait_for_server 401
 node scripts/test-round1-auth-http.cjs "http://127.0.0.1:$verify_port"
+cleanup
+
+DATA_SANDBOX=false APP_ACCESS_MODE=open APP_FAMILY_CODE=ROUND1-AUTH-TEST \
+  WEBHOOK_API_KEY=round-one-local-test-webhook-key-only CRON_SECRET=standalone-local-gmail-cron-test-key-only \
+  ./node_modules/.bin/next start --hostname 127.0.0.1 --port "$verify_port" >"$scratch/server.log" 2>&1 &
+server=$!
+wait_for_server 200
+node scripts/test-round1-auth-http.cjs "http://127.0.0.1:$verify_port" --open
 cleanup
 
 DATA_SANDBOX=true npm run build
