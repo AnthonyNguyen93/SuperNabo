@@ -1,0 +1,378 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { EventEmitter } = require('node:events');
+const { NextRequest } = require('next/server');
+const ts = require('typescript');
+
+const modules = new Map();
+const saved = new Map();
+const notifications = [];
+const connections = [];
+const mailRows = new Map();
+const env = {
+  APP_PASSCODE_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64),
+  APP_SESSION_SECRET: 'round-four-offline-session-secret-123',
+  APP_FAMILY_CODE: 'ROUND4-ISOLATED',
+  CRON_SECRET: 'round-four-offline-cron-secret-123456',
+  WEBHOOK_API_KEY: 'round-four-offline-webhook-key-123456',
+  GMAIL_USER: 'test@example.test',
+  GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+  UPSTASH_REDIS_REST_URL: 'https://round4-redis.invalid',
+  UPSTASH_REDIS_REST_TOKEN: 'offline-only',
+  DATA_SANDBOX: 'false',
+};
+
+class OfflineImap extends EventEmitter {
+  constructor(options) {
+    super();
+    assert.equal(options.host, 'imap.gmail.com');
+    assert.equal(options.port, 993);
+    assert.equal(options.secure, true);
+    assert.equal(options.auth.pass, 'abcdefghijklmnop');
+    connections.push(this);
+    this.fetched = [];
+  }
+
+  async connect() { this.connected = true; }
+
+  async mailboxOpen(name, options) {
+    assert.ok(this.connected);
+    assert.equal(name, 'INBOX');
+    assert.equal(options.readOnly, true);
+    return { uidValidity: 18n };
+  }
+
+  async search(criteria, options) {
+    assert.ok(criteria.since instanceof Date);
+    assert.equal(options.uid, true);
+    this.criteria = criteria;
+    return Array.from(mailRows.keys());
+  }
+
+  async fetchOne(id, query, options) {
+    assert.equal(query.uid, true);
+    assert.equal(options.uid, true);
+    assert.equal(query.source.start, 0);
+    assert.ok(query.source.maxLength > 0);
+    this.fetched.push(Number(id));
+    const source = mailRows.get(Number(id));
+    return { source, size: source.length, internalDate: new Date() };
+  }
+
+  close() { this.closed = true; }
+}
+
+async function fakeRedis(url, options) {
+  assert.equal(url, env.UPSTASH_REDIS_REST_URL, 'unit tests must never use a live URL');
+  const [command, ...args] = JSON.parse(options.body);
+  let result;
+  if (command === 'GET') result = saved.get(args[0]) ?? null;
+  else if (command === 'EVAL') {
+    const [script, keyCount, key, expected, replacement] = args;
+    assert.equal(keyCount, 1);
+    assert.match(script, /SET/);
+    result = (saved.get(key) ?? '') === expected ? 1 : 0;
+    if (result) saved.set(key, replacement);
+  } else assert.fail('Unexpected Redis command: ' + command);
+  return { ok: true, json: async () => ({ result }) };
+}
+
+function load(filename) {
+  const file = path.resolve(filename);
+  if (modules.has(file)) return modules.get(file);
+  const exports = {};
+  modules.set(file, exports);
+  const requireLocal = name => {
+    if (name === 'imapflow') return { ImapFlow: OfflineImap };
+    if (name.endsWith('/pushManager')) return { PushNotificationManager: {
+      sendFamilyPush: async payload => { notifications.push(payload); },
+    } };
+    if (!name.startsWith('@/') && !name.startsWith('.')) return require(name);
+    const root = name.startsWith('@/') ? path.resolve('src', name.slice(2)) : path.resolve(path.dirname(file), name);
+    return load(fs.existsSync(root + '.ts') ? root + '.ts' : path.join(root, 'index.ts'));
+  };
+  const { outputText } = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  });
+  vm.runInNewContext(outputText, {
+    exports, require: requireLocal, Date, TextEncoder, URL, Buffer, crypto: globalThis.crypto,
+    AbortSignal, setTimeout, clearTimeout, console, fetch: fakeRedis, process: { env, cwd: process.cwd },
+  }, { filename: file });
+  return exports;
+}
+
+const data = mod => load('src/' + mod + '.ts');
+const { parseBankAlert, matchAlertWallet } = load('src/lib/email-parsers/index.ts');
+const { CloudDbManager, financeDataForClient } = data('lib/server/cloudDb');
+const { DEFAULT_CATEGORIES, DEFAULT_MEMBERS } = data('lib/constants/seedData');
+const { normalizeMessageId, gmailReceipt, acquireGmailSync, finishGmailSync, automationSettings } = data('lib/server/bankIngest');
+const { issueSession, SESSION_COOKIE } = data('lib/server/session');
+const { middleware } = data('middleware');
+const gmailApi = data('app/api/sync/gmail/route');
+const gmailCheck = data('app/api/sync/gmail/check/route');
+const quickApi = data('app/api/ingest/quick/route');
+const { planBankTriage, pairedBankAlerts, prefillPhoneTrade } = data('lib/utils/bankTriage');
+const { inFinancialReport } = data('lib/utils/financeFlows');
+const { planPhoneLedger } = data('lib/utils/phoneLedger');
+const { balanceDifference, reconciliationTransaction } = data('lib/utils/balanceReconciliation');
+const { mergeFullState, recalculateWalletBalances } = data('lib/sync/merger');
+const now = '2026-12-05T10:00:00.000Z';
+const date = now.slice(0, 10);
+const origin = 'http://localhost:3015';
+const gmailPath = '/api/sync/gmail';
+const quickPath = '/api/ingest/quick';
+const family = env.APP_FAMILY_CODE;
+const ledger = () => CloudDbManager.getFamilyData(family);
+const balance = (ledger, id) => ledger.wallets.find(wallet => wallet.id === id).balance;
+const wallet = (id, type, bankId, accountNumber, balance) => ({
+  id, name: id, type, bankId, accountNumber, currency: 'VND', owner: 'HUSBAND', balance,
+  isArchived: false, createdAt: now, updatedAt: now, color: '#111111', icon: 'Banknote',
+});
+const wallets = [
+  wallet('MB account', 'CHECKING', 'MB', '0123452668', 10_000_000),
+  wallet('BIDV account', 'CHECKING', 'BIDV', '7213', 6_000_000),
+  wallet('VPBank card', 'CREDIT', 'VPBANK', '2450', -2_000_000),
+  wallet('HSBC card', 'CREDIT', 'HSBC', '9009', -1_000_000),
+  wallet('Cash', 'CASH', undefined, undefined, 900_000),
+];
+
+const fixtures = [
+  ['MB', '2668', 'DEBIT', 120000, 'Winmart', 9880000, 'MB Bank báo giao dịch',
+    ['TK 0123452668', 'GD: -120.000 VND', 'SD: 9.880.000 VND', 'Nội dung: Winmart']],
+  ['BIDV', '7213', 'CREDIT', 1800000, 'Lương tháng 12', 7800000, 'BIDV SmartBanking',
+    ['STK: **7213', 'Biến động: +1,800,000 VND', 'Số dư khả dụng: 7,800,000 VND', 'Nội dung: Lương tháng 12']],
+  ['VPBANK', '2450', 'DEBIT', 3000000, 'SHOPEE', 15000000, 'VPBank thông báo giao dịch',
+    ['Thẻ tín dụng: ****2450', 'Giá trị giao dịch: -3.000.000 VNĐ', 'Số dư sau GD: 15.000.000 VNĐ', 'Đơn vị chấp nhận thẻ: SHOPEE']],
+  ['HSBC', '9009', 'CREDIT', 250000, 'CARD PAYMENT', 5000000, 'HSBC Card Alert',
+    ['Card ending in XXXX 9009', 'Transaction amount: VND 250,000.00', 'Transaction type: Credited', 'Available balance: VND 5,000,000.00', 'Merchant: CARD PAYMENT']],
+];
+const fixtureDate = '05/12/2026 08:09:10';
+const toHtml = lines => '<html><table>' + [...lines, fixtureDate].map(line => '<tr><td>' + line.replace('Lương', 'L&#432;&#417;ng') + '</td></tr>').join('') + '</table></html>';
+const alertText = fixture => [fixture[6], ...fixture[7], fixtureDate].join('\n');
+const request = (url, method, headers = {}, body) => new NextRequest(origin + url, {
+  method, headers: { Host: 'localhost:3015', ...headers }, body,
+});
+const bearer = key => ({ Authorization: 'Bearer ' + key });
+const json = (url, method, auth, body) => request(url, method, { 'Content-Type': 'application/json', ...auth }, JSON.stringify(body));
+
+function mime(uid, fixture, from, messageId, authentication = 'pass') {
+  const domain = from.split('@')[1];
+  const source = [
+    'From: ' + from,
+    'Authentication-Results: mx.google.com; dmarc=' + authentication + ' header.from=' + domain,
+    'Message-ID: ' + messageId,
+    'Subject: Bank activity',
+    'MIME-Version: 1.0',
+    'Content-Type: text/html; charset=utf-8',
+    '',
+    toHtml(fixture[7]),
+  ].join('\r\n');
+  mailRows.set(uid, Buffer.from(source));
+}
+
+async function main() {
+  for (const [index, [bankCode, last4, direction, amount, merchantOrNote, reportedBalance, subject, lines]] of fixtures.entries()) {
+    for (const representation of [{ plainText: [...lines, fixtureDate].join('\n') }, { html: toHtml(lines) }]) {
+      const parsed = parseBankAlert({ subject, ...representation });
+      assert.ok(parsed, bankCode + ' ' + Object.keys(representation));
+      assert.deepEqual({ ...parsed, walletType: undefined }, {
+        bankCode, last4, direction, amount, merchantOrNote, reportedBalance, currency: 'VND',
+        occurredAt: '2026-12-05T01:09:10.000Z', walletType: undefined,
+      });
+      assert.equal(matchAlertWallet(parsed, wallets)?.id, wallets[index].id);
+      assert.equal(matchAlertWallet(parsed, wallets.filter(row => row !== wallets[index])), undefined);
+      assert.equal(matchAlertWallet(parsed, [...wallets, { ...wallets[index], id: 'duplicate account' }]), undefined);
+    }
+  }
+  assert.equal(parseBankAlert({ plainText: 'MB Bank TK 2668\nSố dư: -1.000 VND' }), undefined);
+  const compact = parseBankAlert({ plainText: 'MB Bank TK 2668 -50.000 VND; ND: Cafe' });
+  assert.equal(compact?.last4, '2668');
+  assert.equal(compact?.merchantOrNote, 'Cafe');
+  assert.equal(parseBankAlert({ subject: 'HSBC Credit Card Alert',
+    plainText: 'Card: XXXX9009\nAmount: 80,000 VND\nTransaction type: Purchase\nMerchant: Café' })?.direction, 'DEBIT');
+  console.log('PASS 1/5: Four bank parsers, plain text and HTML, full fields and unique wallet matching');
+
+  // Simulate pre-Round 4 data that has balances but lacks initialBalance and all new fields.
+  const historical = { id: 'legacy-entry', type: 'EXPENSE', amount: 50_000, walletId: wallets[0].id,
+    date, categoryId: 'cat-other-exp', source: 'MANUAL', note: 'Giữ nguyên', createdAt: now, updatedAt: now };
+  const original = { wallets, transactions: [historical], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS,
+    deletedTxIds: { 'legacy-deleted': now }, deletedWalletIds: { 'old-wallet': now }, lastUpdated: now,
+    updatedBy: 'LEGACY_DEVICE', legacyExtension: { savings: [25] } };
+  saved.set('familyfin_' + family, JSON.stringify(original));
+
+  const pin = { Cookie: SESSION_COOKIE + '=' + await issueSession(), Origin: origin };
+  const cron = bearer(env.CRON_SECRET);
+  assert.equal((await middleware(request(gmailPath, 'POST'))).status, 401);
+  assert.equal((await middleware(request(gmailPath, 'POST', { ...pin, Origin: 'https://untrusted.invalid' }))).status, 403);
+  assert.equal((await middleware(request(gmailPath, 'POST', { Cookie: pin.Cookie }))).status, 403);
+  assert.equal((await middleware(request(gmailPath, 'POST', pin))).status, 200);
+  assert.equal((await middleware(request(gmailPath, 'POST', cron))).status, 200);
+  assert.equal((await gmailApi.GET(request(gmailPath, 'GET', cron))).status, 401);
+  assert.equal((await gmailCheck.POST(request(gmailPath + '/check', 'POST', cron))).status, 401);
+  assert.equal((await gmailApi.GET(request(gmailPath, 'GET', pin))).status, 200);
+  assert.equal((await gmailApi.PATCH(json(gmailPath, 'PATCH', pin, { triageThreshold: 0 }))).status, 400);
+  assert.equal((await gmailApi.PATCH(json(gmailPath, 'PATCH', pin, { triageThreshold: 3_000_000 }))).status, 200);
+  assert.equal((await gmailCheck.POST(request(gmailPath + '/check', 'POST', pin))).status, 200);
+  assert.equal(connections[0].criteria, undefined, 'connection check should only open the mailbox');
+  assert.equal(connections[0].closed, true);
+
+  const attempts = await Promise.all([acquireGmailSync('LOCK', 100_000), acquireGmailSync('LOCK', 100_000)]);
+  assert.equal(attempts.filter(Boolean).length, 1);
+  const token = attempts.find(Boolean);
+  await finishGmailSync('LOCK', 'stale-token', undefined, false, 100_001);
+  assert.equal(await acquireGmailSync('LOCK', 105_000), null);
+  await finishGmailSync('LOCK', token, undefined, false, 106_000);
+  assert.equal(await acquireGmailSync('LOCK', 125_999), null);
+  assert.ok(await acquireGmailSync('LOCK', 126_000));
+  assert.ok(await acquireGmailSync('LOCK', 216_001), 'lease recovers after a terminated worker');
+
+  assert.equal(normalizeMessageId(' < Alert-1@EXAMPLE.TEST > '), 'alert-1@example.test');
+  assert.equal(gmailReceipt(env.GMAIL_USER, 18n, 1, '<alert-1@EXAMPLE.TEST>').externalId,
+    gmailReceipt(env.GMAIL_USER, 19n, 2, '<ALERT-1@example.test>').externalId);
+  assert.notEqual(gmailReceipt(env.GMAIL_USER, 18n, 1).externalId, gmailReceipt(env.GMAIL_USER, 19n, 1).externalId);
+  const imapRoot = path.dirname(require.resolve('imapflow'));
+  const fetchCommand = fs.readFileSync(path.join(imapRoot, 'commands/fetch.js'), 'utf8');
+  assert.match(fetchCommand, /\.PEEK/);
+  assert.match(fetchCommand, /query\.source[\s\S]{0,550}setBodyPeek/);
+
+  mime(1, fixtures[0], 'alerts@mbbank.com.vn', '<alert-1@mbbank.com.vn>');
+  mime(2, fixtures[0], 'alerts@mbbank.com.vn', '<ALERT-1@MBBANK.COM.VN>');
+  mime(3, fixtures[2], 'alerts@vpbank.com.vn', '<alert-2@vpbank.com.vn>');
+  mime(4, fixtures[0], 'spoof@mbbank.com.vn', '<spoof@mbbank.com.vn>', 'fail');
+  mime(5, fixtures[0], 'alerts@untrusted.invalid', '<other@untrusted.invalid>');
+  const gmailResponses = await Promise.all([gmailApi.POST(request(gmailPath, 'POST', cron)), gmailApi.POST(request(gmailPath, 'POST', pin))]);
+  const results = await Promise.all(gmailResponses.map(response => response.json()));
+  assert.deepEqual(results.map(result => result.status).sort(), ['complete', 'cooldown']);
+  assert.equal(results.find(result => result.status === 'complete').added, 2);
+  assert.deepEqual(connections[1].fetched, [1, 2, 3, 4, 5]);
+  assert.equal(connections[1].closed, true);
+  assert.ok(connections[1].criteria.or.some(entry => entry.from === '@hsbc.com.vn'));
+  assert.equal((await (await gmailApi.POST(request(gmailPath, 'POST', cron))).json()).status, 'cooldown');
+  const state = await ledger();
+  const gmailReceipts = state.bankAutomation.processedMessageIds;
+  assert.equal(gmailReceipts[gmailReceipt(env.GMAIL_USER, 18n, 1).externalId], gmailReceipts[gmailReceipt(env.GMAIL_USER, 18n, 2).externalId]);
+  assert.equal(Object.keys(state.bankAutomation.ingestEvents).length, 2);
+  assert.equal(notifications.length, 2);
+  assert.ok(notifications.every(item => item.data.url === '/' && item.data.bankIngest));
+  const settings = automationSettings(state);
+  assert.ok(settings.lastSyncedAt && settings.lastConnectedAt);
+  assert.ok(settings.logs.some(log => log.status === 'duplicate'));
+  assert.ok(settings.logs.some(log => log.status === 'parse_error'));
+  assert.equal(financeDataForClient(state).bankAutomation, undefined);
+  env.VERCEL_ENV = 'preview';
+  assert.equal((await gmailApi.POST(request(gmailPath, 'POST', cron))).status, 403);
+  assert.equal((await quickApi.POST(request(quickPath, 'POST', bearer(env.WEBHOOK_API_KEY)))).status, 403);
+  env.VERCEL_ENV = 'production';
+  env.DATA_SANDBOX = 'true';
+  assert.equal((await gmailApi.POST(request(gmailPath, 'POST', cron))).status, 403);
+  assert.equal(connections.length, 2);
+  delete env.VERCEL_ENV;
+  env.DATA_SANDBOX = 'false';
+  console.log('PASS 2/5: Gmail authentication, TLS read-only PEEK, Redis locking/cooldown, receipts, duplicates and Preview isolation');
+
+  const regular = state.transactions.find(tx => tx.walletId === wallets[0].id && tx.externalId);
+  const pending = state.transactions.find(tx => tx.walletId === wallets[2].id);
+  assert.equal(regular.triageStatus, 'CONFIRMED');
+  assert.equal(pending.triageStatus, 'PENDING_TRIAGE');
+  assert.equal(balance(state, wallets[0].id), 9_880_000);
+  assert.equal(balance(state, wallets[2].id), -5_000_000);
+  assert.equal(inFinancialReport(pending, false), false);
+  assert.equal(inFinancialReport(pending, true), false);
+  assert.equal(inFinancialReport(regular, false), true);
+  assert.equal(inFinancialReport(historical, false), true);
+
+  const choose = (choice, extra = []) => planBankTriage(pending, choice, state.wallets, state.categories, [...state.transactions, ...extra], now);
+  const familyTx = choose({ flow: 'FAMILY', categoryId: 'cat-other-exp' }).confirmed;
+  assert.equal(familyTx.triageStatus, 'CONFIRMED');
+  assert.equal(inFinancialReport(familyTx, false), true);
+  const resale = choose({ flow: 'RESALE' }).confirmed;
+  assert.equal(resale.triageStatus, 'CONFIRMED');
+  assert.equal(inFinancialReport(resale, false), false);
+  assert.equal(inFinancialReport(resale, true), true);
+  const prefill = prefillPhoneTrade(resale, wallets[2]);
+  assert.equal(prefill.cost, resale.amount);
+  assert.equal(prefill.purchased, resale.date);
+  assert.equal(prefill.purchaseWalletId, wallets[2].id);
+  const plan = planPhoneLedger({
+    ...prefill, id: 'phone-r4', brand: 'Apple', model: 'iPhone test', version: '', condition: '', activated: '',
+    status: 'arriving', sold: '', sale: 0, fees: 0, cashback: 0, notes: '',
+  }, state.wallets, [resale], now);
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0].id, resale.id, 'link the already posted purchase');
+  assert.equal(plan.writes[0].phoneTradeRole, 'purchase');
+  assert.equal(plan.phone.linkedTransactionId, pending.id);
+  assert.equal(recalculateWalletBalances(state.wallets, [plan.writes[0]]).find(row => row.id === wallets[2].id).balance, -5_000_000);
+
+  const internal = choose({ flow: 'INTERNAL', counterWalletId: wallets[1].id }).confirmed;
+  assert.equal(internal.type, 'TRANSFER');
+  assert.equal(internal.toWalletId, wallets[1].id);
+  assert.equal(inFinancialReport(internal, true), false);
+  const withInternal = recalculateWalletBalances(state.wallets, state.transactions.map(tx => tx.id === pending.id ? internal : tx));
+  assert.equal(withInternal.find(row => row.id === wallets[2].id).balance, -5_000_000);
+  assert.equal(withInternal.find(row => row.id === wallets[1].id).balance, 9_000_000);
+  const opposite = { ...pending, id: 'other-leg', walletId: wallets[1].id, type: 'INCOME' };
+  assert.equal(pairedBankAlerts(pending, wallets[1].id, [opposite])[0].id, opposite.id);
+  assert.equal(choose({ flow: 'INTERNAL', counterWalletId: wallets[1].id, matchingTransactionId: opposite.id }, [opposite]).pairedId, opposite.id);
+  console.log('PASS 3/5: Posted balances and report exclusion, Family, Resale with notebook link, Internal and matching opposite leg');
+
+  const cash = wallets[4];
+  assert.equal(balanceDifference(950000, cash.balance), 50000);
+  assert.equal(balanceDifference(800000, cash.balance), -100000);
+  assert.equal(balanceDifference(cash.balance, cash.balance), 0);
+  assert.equal(reconciliationTransaction(cash, 950000, 'salary', date).type, 'INCOME');
+  assert.equal(reconciliationTransaction(cash, 950000, 'sale', date).flowType, 'RESALE');
+  assert.equal(reconciliationTransaction(cash, 950000, 'bonus', date).categoryId, 'cat-bonus');
+  assert.equal(reconciliationTransaction(cash, 800000, 'expense', date).amount, 100000);
+  assert.equal(reconciliationTransaction(cash, 950000, 'transfer', date, wallets[0]).walletId, wallets[0].id);
+  assert.equal(reconciliationTransaction(cash, 850000, 'transfer', date, wallets[0]).toWalletId, wallets[0].id);
+  assert.throws(() => reconciliationTransaction(cash, cash.balance, 'expense', date), /Số dư đã khớp/);
+
+  const quick = bearer(env.WEBHOOK_API_KEY);
+  const text = alertText(fixtures[1]);
+  assert.equal((await middleware(json(quickPath, 'POST', cron, { text }))).status, 401);
+  assert.equal((await quickApi.POST(json(quickPath, 'POST', {}, { text }))).status, 401);
+  assert.equal((await quickApi.POST(json(quickPath, 'POST', { ...pin, Origin: 'https://invalid.example' }, { text }))).status, 403);
+  assert.equal((await quickApi.POST(json(quickPath, 'POST', quick, { text: 'unrecognized' }))).status, 422);
+  const addIncome = () => quickApi.POST(json(quickPath, 'POST', quick, { text, eventId: 'stable-income-event' }));
+  const quickResponses = await Promise.all([addIncome(), addIncome()]);
+  assert.deepEqual(quickResponses.map(response => response.status).sort(), [200, 201]);
+  const incoming = await quickResponses.find(response => response.status === 201).json();
+  assert.equal(incoming.transaction.type, 'INCOME');
+  assert.equal(balance(await ledger(), wallets[1].id), 7_800_000);
+  const debitText = alertText(fixtures[0]).replaceAll('120.000', '25.000').replaceAll('9.880.000', '9.855.000');
+  const outgoing = await quickApi.POST(request(quickPath, 'POST', { 'x-api-key': env.WEBHOOK_API_KEY }, debitText));
+  assert.equal(outgoing.status, 201);
+  assert.equal((await outgoing.json()).transaction.type, 'EXPENSE');
+  const repeat = await quickApi.POST(json(quickPath, 'POST', pin, { text: debitText.replaceAll('\n', '  \n') }));
+  assert.equal((await repeat.json()).status, 'duplicate');
+  assert.equal(balance(await ledger(), wallets[0].id), 9_855_000);
+  assert.equal(notifications.length, 4);
+  console.log('PASS 4/5: Reconciliation positive/negative/equal, authenticated Quick Ingest, income/debit and concurrent retry');
+
+  const docs = fs.readFileSync('docs/GMAIL_IMAP_SETUP.md', 'utf8');
+  assert.match(docs, /## 1\..*App Password/);
+  assert.match(docs, /## 2\..*Vercel/);
+  assert.match(docs, /## 3\..*cron-job\.org/);
+  assert.match(docs, /## 4\..*iOS.*Chạm hai lần/);
+  const mergedLegacy = mergeFullState(original, {});
+  assert.equal(balance(mergedLegacy, wallets[0].id), wallets[0].balance);
+  assert.equal(balance(mergeFullState(mergedLegacy, {}), wallets[0].id), wallets[0].balance);
+  const after = await ledger();
+  assert.equal(after.transactions.find(tx => tx.id === historical.id).note, 'Giữ nguyên');
+  assert.deepEqual({ ...after.deletedTxIds }, original.deletedTxIds);
+  assert.deepEqual({ ...after.deletedWalletIds }, original.deletedWalletIds);
+  assert.equal(after.legacyExtension.savings[0], 25);
+  assert.equal(after.members.length, original.members.length);
+  assert.equal(after.categories.length, original.categories.length);
+  const receiptCount = Object.keys(after.bankAutomation.processedMessageIds).length;
+  await CloudDbManager.saveFamilyData(family, { transactions: [historical], updatedBy: 'OLDER_DEVICE' });
+  assert.equal(Object.keys((await ledger()).bankAutomation.processedMessageIds).length, receiptCount);
+  await CloudDbManager.saveFamilyData(family, { deletedTxIds: { [incoming.transaction.id]: '2099-01-01T00:00:00.000Z' } });
+  assert.equal((await (await addIncome()).json()).status, 'duplicate', 'deletion does not allow replay');
+  assert.equal(balance(await ledger(), wallets[1].id), wallets[1].balance);
+  console.log('PASS 5/5: Four setup sections and backward compatibility for balances, history, metadata and tombstones');
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

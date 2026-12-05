@@ -101,6 +101,8 @@ export interface Transaction {
   id: string;
   type: TransactionType;
   flowType?: FlowType;
+  triageStatus?: 'CONFIRMED' | 'PENDING_TRIAGE';
+  externalId?: string;
   cashbackTags?: CashbackTag[];
   phoneTradeId?: string;
   phoneTradeRole?: 'purchase' | 'sale' | 'profit';

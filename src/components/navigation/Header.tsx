@@ -6,6 +6,7 @@ import { Moon, Sun, Zap, RefreshCw, Calendar } from 'lucide-react';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { DatePickerModal } from './DatePickerModal';
 import { NaboLogo } from '@/components/ui/NaboLogo';
+import { gmailFeedback, requestGmailSync } from '@/lib/utils/gmailClient';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 
 export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
@@ -33,8 +34,16 @@ export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
     setFeedback('Đang đồng bộ…');
     try {
       const success = await fetchFromCloud(true);
-      if (process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true') setFeedback('Đồng bộ cloud đang tắt trong bản xem thử.');
-      else setFeedback(success ? 'Đã đồng bộ mới nhất' : 'Chưa đồng bộ được. Hãy kiểm tra kết nối rồi thử lại.');
+      if (process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true') {
+        setFeedback('Đồng bộ cloud đang tắt trong bản xem thử.');
+      } else if (!success) {
+        setFeedback('Chưa đồng bộ được. Hãy kiểm tra kết nối rồi thử lại.');
+      } else {
+        const result = await requestGmailSync().catch(() => null);
+        const refreshed = !result?.added || await fetchFromCloud(true);
+        const message = result ? gmailFeedback(result) : 'Chưa quét được Gmail.';
+        setFeedback([refreshed ? (message ? 'Đã đồng bộ' : 'Đã đồng bộ mới nhất') : 'Chưa tải được giao dịch vừa lưu', message].filter(Boolean).join(' · '));
+      }
     } catch {
       setFeedback('Chưa đồng bộ được. Hãy thử lại.');
     } finally {

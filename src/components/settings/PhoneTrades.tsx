@@ -1,16 +1,18 @@
 'use client';
 import React, {useEffect,useState} from 'react';
 import {PhoneTrade,phoneNetProfit,summarizeTrades} from '@/lib/utils/phoneNotebook';
+import { TransactionType } from '@/types';
+import { prefillPhoneTrade } from '@/lib/utils/bankTriage';
 import type {Transaction,Wallet} from '@/types';
 import {formatVND} from '@/lib/utils/formatters';
 import {PhoneTradeForm} from './PhoneTradeForm';
 import {actionClass,fieldClass} from './NotebookFields';
 const statuses = {arriving:'Đang về',holding:'Đang giữ',sold:'Đã bán'};
-export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,linksEnabled,focusTrade,disabled,onEditingChange}: {
+export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,linksEnabled,focusTrade,bankTransaction,disabled,onEditingChange}: {
   trades:PhoneTrade[];wallets:Wallet[];transactions:Transaction[];onSave:(p:PhoneTrade)=>boolean;
-  onRecognize:(p:PhoneTrade)=>void;linksEnabled:boolean;focusTrade?:string;disabled:boolean;onEditingChange?:(editing:boolean)=>void;
+  onRecognize:(p:PhoneTrade)=>void;linksEnabled:boolean;focusTrade?:string;bankTransaction?:Transaction;disabled:boolean;onEditingChange?:(editing:boolean)=>void;
 }) {
-  const [editing,setEditing] = useState<PhoneTrade|'new'|null>(null);
+  const [editing,setEditing] = useState<Partial<PhoneTrade>|'new'|null>(null);
   const [focused,setFocused] = useState<string>();
   useEffect(()=>{onEditingChange?.(!!editing);return()=>onEditingChange?.(false);},[editing,onEditingChange]);
   useEffect(()=>{
@@ -18,6 +20,19 @@ export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,link
     const phone = trades.find(row => row.id === focusTrade);
     if (phone) {setEditing(phone);setFocused(focusTrade);}
   },[focusTrade,focused,disabled,trades]);
+  const [handledBankTx, setHandledBankTx] = useState<string>();
+  const [attachTarget, setAttachTarget] = useState('');
+  const bankWallet = wallets.find(wallet => wallet.id === bankTransaction?.walletId);
+  const fromBank = Boolean(bankTransaction && bankTransaction.id === handledBankTx && editing &&
+    editing !== 'new' && [editing.linkedTransactionId, editing.saleTransactionId].includes(bankTransaction.id));
+  useEffect(() => {
+    if (!bankTransaction || handledBankTx === bankTransaction.id || !bankWallet || disabled) return;
+    setEditing(prefillPhoneTrade(bankTransaction, bankWallet));
+    setHandledBankTx(bankTransaction.id);
+  }, [bankTransaction, bankWallet, disabled, handledBankTx]);
+  const attachable = trades.filter(phone => bankTransaction?.type === TransactionType.INCOME ?
+    !phone.saleTransactionId && !phone.profitTransactionId && phone.purchased <= bankTransaction.date :
+    !phone.linkedTransactionId && (!phone.sold || phone.sold >= (bankTransaction?.date || '')));
   const [search,setSearch] = useState('');
   const [month,setMonth] = useState('');
   const [status,setStatus] = useState('');
@@ -25,7 +40,18 @@ export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,link
   const filtered = trades.filter(p => (!status||p.status===status) && `${p.model} ${p.version} ${p.brand}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')) && (!month||p.purchased.startsWith(month)||p.sold.startsWith(month)));
   return <div className="space-y-5">
     <div className="flex flex-wrap justify-between gap-3 items-center"><div><h3 className="font-bold">Máy đã mua / bán</h3><p className="text-xs text-slate-500 mt-1">Theo dõi từng máy từ lúc đặt mua đến khi thu tiền.</p></div><button disabled={disabled} onClick={()=>setEditing('new')} className={actionClass}>+ Thêm máy</button></div>
-    {editing&&<PhoneTradeForm key={editing==='new'?'new':editing.id} initial={editing==='new'?undefined:editing} wallets={wallets} transactions={transactions} linksEnabled={linksEnabled} onSave={onSave} onCancel={()=>setEditing(null)}/>}
+    {fromBank && bankTransaction && bankWallet && !!attachable.length && (
+      <label className="block text-sm">Máy cần liên kết
+        <select className={fieldClass} value={attachTarget} onChange={event => {
+          setAttachTarget(event.target.value);
+          setEditing(prefillPhoneTrade(bankTransaction, bankWallet, trades.find(phone => phone.id === event.target.value)));
+        }}>
+          <option value="">Ghi nhận máy mới</option>
+          {attachable.map(phone => <option key={phone.id} value={phone.id}>{phone.model} · {phone.purchased}</option>)}
+        </select>
+      </label>
+    )}
+    {editing&&<PhoneTradeForm key={editing==='new'?'new':editing.id || editing.linkedTransactionId || editing.saleTransactionId} initial={editing==='new'?undefined:editing} wallets={wallets} transactions={transactions} linksEnabled={linksEnabled} onSave={onSave} onCancel={()=>setEditing(null)}/>}
     <div className="grid sm:grid-cols-3 gap-3"><label className="text-xs space-y-1"><span>Tìm máy</span><input value={search} onChange={e=>setSearch(e.target.value)} className={fieldClass} placeholder="Tên dòng máy"/></label><label className="text-xs space-y-1"><span>Tháng mua / bán</span><input type="month" value={month} onChange={e=>setMonth(e.target.value)} className={fieldClass}/></label><label className="text-xs space-y-1"><span>Trạng thái</span><select value={status} onChange={e=>setStatus(e.target.value)} className={fieldClass}><option value="">Tất cả</option>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label></div>
     {month&&<button onClick={()=>setMonth('')} className="text-xs underline">Xem tất cả tháng</button>}
     {!filtered.length?<p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{trades.length?'Không có máy phù hợp bộ lọc.':'Chưa ghi nhận máy. Thêm máy mua đầu tiên để theo dõi vốn và lãi.'}</p>:

@@ -49,10 +49,14 @@ self.addEventListener('notificationclick', (event) => {
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       // Nếu đã có tab/app đang mở, focus vào đó
       for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
+        if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+          if (event.notification.data?.bankIngest && 'navigate' in client) {
+            const app = await client.navigate('/').catch(() => null);
+            if (app) return app.focus();
+          }
           return client.focus();
         }
       }

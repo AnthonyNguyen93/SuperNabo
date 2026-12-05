@@ -229,6 +229,7 @@ export class PushNotificationManager {
     senderMember,
     excludeSender = false,
     excludeEndpoint,
+    tag,
     data = { url: '/' },
   }: {
     familyCode: string;
@@ -237,6 +238,7 @@ export class PushNotificationManager {
     senderMember?: string;
     excludeSender?: boolean;
     excludeEndpoint?: string;
+    tag?: string;
     data?: any;
   }) {
     assertPushConfigured();
@@ -251,7 +253,7 @@ export class PushNotificationManager {
       body,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
-      tag: `familyfin-${Date.now()}`,
+      tag: tag || `familyfin-${Date.now()}`,
       data,
     });
 
@@ -280,6 +282,7 @@ export class PushNotificationManager {
             },
             TTL: 60 * 60 * 24, // 24 hours
             urgency: 'high',
+            timeout: 10_000,
           }
         );
         sentCount++;

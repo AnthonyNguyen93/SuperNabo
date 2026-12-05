@@ -1,7 +1,7 @@
 import { categoryDisplayName, memberDisplayName } from '@/lib/utils/memberPresentation';
 import { familyScope } from '@/lib/server/session';
 import { NextRequest, NextResponse } from 'next/server';
-import { CloudDbManager } from '@/lib/server/cloudDb';
+import { CloudDbManager, financeDataForClient } from '@/lib/server/cloudDb';
 import { PushNotificationManager } from '@/lib/server/pushManager';
 import { Transaction } from '@/types';
 
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        data,
+        data: financeDataForClient(data),
         serverTime: new Date().toISOString(),
       },
       {
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
       {
         success: true,
         message: 'Đồng bộ dữ liệu gia đình thành công!',
-        data: mergedData,
+        data: financeDataForClient(mergedData),
         serverTime: new Date().toISOString(),
       },
       {

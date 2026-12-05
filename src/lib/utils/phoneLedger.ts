@@ -4,7 +4,7 @@ import { phoneNetProfit, validTrade } from '@/lib/utils/phoneNotebook';
 import type { PhoneTrade } from '@/lib/utils/phoneNotebook';
 
 type Role = NonNullable<Transaction['phoneTradeRole']>;
-export const phoneEntryId = (phone: PhoneTrade, role: Role) => `phone:${encodeURIComponent(phone.id)}:${role}`;
+export const phoneEntryId = (phone: Pick<PhoneTrade, 'id'>, role: Role) => `phone:${encodeURIComponent(phone.id)}:${role}`;
 
 export function planPhoneLedger(phone: PhoneTrade, wallets: Wallet[], transactions: Transaction[], now: string) {
   if (!validTrade(phone)) throw Error('Thông tin máy chưa hợp lệ.');
@@ -39,11 +39,11 @@ export function planPhoneLedger(phone: PhoneTrade, wallets: Wallet[], transactio
       throw Error(`${verb}: đã có giao dịch khớp. Hãy chọn liên kết giao dịch đó để tránh ghi trùng.`);
     }
     const cashbackTags = role === 'purchase' && phone.purchaseTag ? [phone.purchaseTag] : existing?.cashbackTags;
-    if (existing && matches(existing) && existing.phoneTradeId === phone.id && existing.flowType === 'RESALE' &&
+    if (existing && matches(existing) && existing.phoneTradeId === phone.id && existing.flowType === 'RESALE' && existing.triageStatus !== 'PENDING_TRIAGE' &&
       JSON.stringify(cashbackTags) === JSON.stringify(existing.cashbackTags)) return id;
     writes.push({
       ...existing, id, type, amount, date, walletId: wallet.id, flowType: 'RESALE',
-      toWalletId: undefined, cashbackTags, phoneTradeId: phone.id, phoneTradeRole: role,
+      toWalletId: undefined, cashbackTags, triageStatus: existing?.triageStatus ? 'CONFIRMED' : undefined, phoneTradeId: phone.id, phoneTradeRole: role,
       member: existing?.member || wallet.owner || Member.FAMILY, source: existing?.source || 'MANUAL',
       note: existing?.note || `${verb} · ${phone.model}`, createdAt: existing?.createdAt || now, updatedAt: now,
     });

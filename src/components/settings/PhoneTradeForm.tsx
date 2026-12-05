@@ -11,7 +11,7 @@ import type { Transaction, Wallet } from '@/types';
 import { NotebookField, fieldClass, actionClass, formText, formMoney } from './NotebookFields';
 
 interface Props {
-  initial?: PhoneTrade;
+  initial?: Partial<PhoneTrade>;
   wallets: Wallet[];
   transactions: Transaction[];
   linksEnabled: boolean;
@@ -26,8 +26,8 @@ export function PhoneTradeForm({ initial, wallets, transactions, linksEnabled, o
   const [saleLink, setSaleLink] = useState(Boolean(initial?.saleTransactionId || initial?.saleWalletId));
   const [buyWallet, setBuyWallet] = useState(initial?.purchaseWalletId || '');
   const [sellWallet, setSellWallet] = useState(initial?.saleWalletId || '');
-  const [buyTx, setBuyTx] = useState(initial?.linkedTransactionId && initial.linkedTransactionId !== phoneEntryId(initial, 'purchase') ? initial.linkedTransactionId : '');
-  const [sellTx, setSellTx] = useState(initial?.saleTransactionId && initial.saleTransactionId !== phoneEntryId(initial, 'sale') ? initial.saleTransactionId : '');
+  const [buyTx, setBuyTx] = useState(initial?.linkedTransactionId && (!initial.id || initial.linkedTransactionId !== phoneEntryId({ id: initial.id }, 'purchase')) ? initial.linkedTransactionId : '');
+  const [sellTx, setSellTx] = useState(initial?.saleTransactionId && (!initial.id || initial.saleTransactionId !== phoneEntryId({ id: initial.id }, 'sale')) ? initial.saleTransactionId : '');
   const [buyDate, setBuyDate] = useState(initial?.purchased || '');
   const [sellDate, setSellDate] = useState(initial?.sold || '');
   const [cost, setCost] = useState(String(initial?.cost || ''));
@@ -77,7 +77,7 @@ export function PhoneTradeForm({ initial, wallets, transactions, linksEnabled, o
   }
 
   return <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:grid-cols-2">
-    <h4 className="font-bold sm:col-span-2">{initial ? 'Sửa thông tin máy' : 'Ghi nhận một máy mới'}</h4>
+    <h4 className="font-bold sm:col-span-2">{initial?.id ? 'Sửa thông tin máy' : 'Ghi nhận một máy mới'}</h4>
     <NotebookField name="brand" label="Loại máy / hãng" value={initial?.brand}/><NotebookField name="model" label="Dòng máy *" value={initial?.model} required/>
     <NotebookField name="version" label="Dung lượng / phiên bản" value={initial?.version}/><NotebookField name="condition" label="Tình trạng máy" value={initial?.condition}/>
     <NotebookField name="activated" label="Ngày kích hoạt bảo hành" type="date" value={initial?.activated}/>

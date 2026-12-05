@@ -1,6 +1,7 @@
 'use client';
 
 import { memberDisplayName, resolveDeviceMember, walletHolderName } from '@/lib/utils/memberPresentation';
+import { BalanceReconciliationDialog } from './BalanceReconciliationDialog';
 import { WalletDialog } from './WalletDialog';
 import { dueCountdownLabel } from '@/lib/utils/calendar';
 
@@ -48,6 +49,7 @@ export const WalletList: React.FC<WalletListProps> = ({
 }) => {
   const { wallets, transactions, members, addWallet, updateWallet, deleteWallet } = useFinanceStore();
   const defaultOwner = resolveDeviceMember(members)?.id || Member.FAMILY;
+  const [reconcileWallet, setReconcileWallet] = useState<string>();
   const [filterType, setFilterType] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -514,6 +516,12 @@ export const WalletList: React.FC<WalletListProps> = ({
                   ) : null}
                 </div>
 
+                {(isChecking || isCash) && (
+                  <button type="button" onClick={() => setReconcileWallet(wallet.id)}
+                    className="relative z-20 mt-3 min-h-10 rounded-xl border border-current px-3 py-2 text-sm font-semibold">
+                    ⚡ Khớp số dư
+                  </button>
+                )}
                 {isCredit && <div className="mt-3"><CreditProgressView wallet={wallet}/></div>}
                 {/* Credit Card Statement Info Footer */}
                 {isCredit && cycle && (
@@ -543,6 +551,7 @@ export const WalletList: React.FC<WalletListProps> = ({
         {(filterType === 'ALL' || filterType === WalletType.CREDIT) && additionalCards}
       </div>
       {profileControls}
+      {reconcileWallet && <BalanceReconciliationDialog walletId={reconcileWallet} onClose={() => setReconcileWallet(undefined)} />}
 
       {/* 4. Modal Thêm Ví / Thẻ Mới (Flat White) */}
       {isAddModalOpen && (

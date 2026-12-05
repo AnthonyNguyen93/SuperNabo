@@ -8,6 +8,7 @@ import { SummaryCards } from '@/components/dashboard/SummaryCards';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
 import { WalletList } from '@/components/wallets/WalletList';
 import { CardDraftPreview } from '@/components/wallets/CardDraftPreview';
+import { BankTriageInbox } from '@/components/dashboard/BankTriageInbox';
 import { WalletDetailModal } from '@/components/wallets/WalletDetailModal';
 import { MonthlyReportView } from '@/components/reports/MonthlyReportView';
 import { SettingsView } from '@/components/settings/SettingsView';
@@ -26,9 +27,9 @@ export default function Home() {
 function FinanceHome() {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
-  const [notebook, setNotebook] = useState<{ tradeId?: string } | null>(null);
-  function openNotebook(tradeId?: string) {
-    setNotebook({ tradeId });
+  const [notebook, setNotebook] = useState<{ tradeId?: string; transaction?: Transaction } | null>(null);
+  function openNotebook(tradeId?: string, transaction?: Transaction) {
+    setNotebook({ tradeId, transaction });
     setActiveTab('settings');
     setIsWalletDetailOpen(false);
     window.scrollTo(0, 0);
@@ -176,6 +177,7 @@ function FinanceHome() {
         {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu riêng. Cloud/API đã tắt. Không ghi vào dữ liệu thật.</p>}
         {activeTab === 'dashboard' && (
           <div className="space-y-6 animate-fade-in">
+            <BankTriageInbox onNotebook={tx => openNotebook(undefined, tx)} />
             {/* Thẻ chỉ số tổng quan (Bấm vào nhảy sang tab Báo cáo) */}
             <SummaryCards
               onNavigateTab={(tab) => setActiveTab(tab)}
@@ -214,7 +216,7 @@ function FinanceHome() {
 
         {activeTab === 'settings' && (
           <div className="animate-fade-in">
-            <SettingsView openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} />
+            <SettingsView openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} bankTransaction={notebook?.transaction} />
           </div>
         )}
       </main>

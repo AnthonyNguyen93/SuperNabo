@@ -2,11 +2,16 @@ import fs from 'fs';
 import path from 'path';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS } from '@/lib/constants/seedData';
 import { migrateCategories } from '@/lib/utils/categoryDefaults';
+import type { BankAutomation } from '@/lib/server/bankIngest';
 import { mergeFullState, SyncPayload } from '@/lib/sync/merger';
 
 const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
 const DATA_DIR = isVercel ? path.join('/tmp', 'familyfin') : path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'family-db.json');
+
+export interface FamilyData extends SyncPayload {
+  bankAutomation?: BankAutomation;
+}
 
 function getKvCredentials(): { url: string | undefined; token: string | undefined } {
   const url =
@@ -41,12 +46,12 @@ function getDefaultFamilyData(): SyncPayload {
 }
 
 // 1. Lưu trữ cục bộ trên file system (File-based)
-function readLocalFile(): Record<string, SyncPayload> {
+function readLocalFile(): Record<string, FamilyData> {
   if (!fs.existsSync(DB_FILE)) return {};
   return JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
 }
 
-function writeLocalFile(allData: Record<string, SyncPayload>) {
+function writeLocalFile(allData: Record<string, FamilyData>) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temp = DB_FILE + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(allData, null, 2), 'utf-8');
@@ -72,7 +77,7 @@ async function redis(connection: NonNullable<ReturnType<typeof remoteConnection>
   return data.result;
 }
 
-function decode(raw: unknown): SyncPayload {
+function decode(raw: unknown): FamilyData {
   if (raw === null) return getDefaultFamilyData();
   if (typeof raw !== 'string') throw Error('Dữ liệu tài chính chưa hợp lệ.');
   const data = JSON.parse(raw);
@@ -80,8 +85,9 @@ function decode(raw: unknown): SyncPayload {
   return { ...data, categories: migrateCategories(data.categories || []) };
 }
 
-function combine(current: SyncPayload, incoming: Partial<SyncPayload>) {
+function combine(current: FamilyData, incoming: Partial<SyncPayload>): FamilyData {
   return {
+    ...current,
     ...mergeFullState(current, incoming),
     lastUpdated: new Date(Math.max(Date.now(), (Date.parse(current.lastUpdated || '') || 0) + 1)).toISOString(),
     updatedBy: incoming.updatedBy || 'DEVICE',
@@ -89,7 +95,7 @@ function combine(current: SyncPayload, incoming: Partial<SyncPayload>) {
 }
 
 export class CloudDbManager {
-  static async getFamilyData(familyCode: string): Promise<SyncPayload> {
+  static async getFamilyData(familyCode: string): Promise<FamilyData> {
     const connection = remoteConnection();
     if (connection) return decode(await redis(connection, ['GET', `familyfin_${familyCode}`]));
     const data = readLocalFile();
@@ -97,28 +103,58 @@ export class CloudDbManager {
     return existing ? { ...existing, categories: migrateCategories(existing.categories || []) } : getDefaultFamilyData();
   }
 
-  static async saveFamilyData(familyCode: string, incoming: Partial<SyncPayload>): Promise<SyncPayload> {
+  static async saveFamilyData(familyCode: string, incoming: Partial<SyncPayload>): Promise<FamilyData> {
+    return this.updateFamilyData(familyCode, current => {
+      const data = combine(current, incoming);
+      return { data, result: data };
+    });
+  }
+
+  static async updateFamilyData<T>(familyCode: string, update: (current: FamilyData) => {
+    data?: FamilyData; result: T;
+  }): Promise<T> {
     const connection = remoteConnection();
     if (!connection) {
-      const data = readLocalFile();
-      const existing = Object.hasOwn(data, familyCode) ? data[familyCode] : getDefaultFamilyData();
-      const merged = combine(existing, incoming);
-      writeLocalFile({ ...data, [familyCode]: merged });
-      return merged;
+      // All local writes run under the same OS-backed directory lock.
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const lock = DB_FILE + '.lock';
+      for (let attempt = 0; attempt < 40; attempt++) {
+        try {
+          fs.mkdirSync(lock);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+          await new Promise(resolve => setTimeout(resolve, 50));
+          continue;
+        }
+        try {
+          const all = readLocalFile();
+          const current = Object.hasOwn(all, familyCode) ? all[familyCode] : getDefaultFamilyData();
+          const { data, result } = update(current);
+          if (data) writeLocalFile({ ...all, [familyCode]: data });
+          return result;
+        } finally {
+          fs.rmdirSync(lock);
+        }
+      }
+      throw Error('Dữ liệu đang được cập nhật. Hãy thử lại.');
     }
 
     const key = `familyfin_${familyCode}`;
-    // Merge against the exact version we read. Retry if another device wrote first.
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       const raw = await redis(connection, ['GET', key]);
-      const merged = combine(decode(raw), incoming);
+      const { data, result } = update(decode(raw));
+      if (!data) return result;
       const stored = await redis(connection, [
         'EVAL', "local current=redis.call('GET',KEYS[1]); if (current or '')~=ARGV[1] then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1",
-        1, key, raw ?? '', JSON.stringify(merged),
+        1, key, raw ?? '', JSON.stringify(data),
       ]);
-      if (stored === 1) return merged;
+      if (stored === 1) return result;
       if (stored !== 0) throw Error('Không xác nhận được lưu dữ liệu tài chính.');
     }
     throw Error('Dữ liệu vừa cập nhật trên thiết bị khác. Hãy thử lại.');
   }
+}
+
+export function financeDataForClient({ bankAutomation: _automation, ...data }: FamilyData): SyncPayload {
+  return data;
 }

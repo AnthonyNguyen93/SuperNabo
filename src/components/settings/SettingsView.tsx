@@ -1,5 +1,8 @@
 'use client';
 
+import type { Transaction } from '@/types';
+import { GmailSettings } from './GmailSettings';
+
 import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -45,7 +48,7 @@ import {
   Send,
 } from 'lucide-react';
 
-export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: string }> = ({ openNotebook, focusTrade }) => {
+export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: string; bankTransaction?: Transaction }> = ({ openNotebook, focusTrade, bankTransaction }) => {
   const {
     familySyncCode,
     fetchFromCloud,
@@ -268,7 +271,8 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
 
   return (
     <div className="space-y-4">
-      <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade}/>
+      <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade} bankTransaction={bankTransaction}/>
+      <GmailSettings />
       {process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true' && <button type="button" onClick={lockApp}
         className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}
       {notice && <p role="status" className="text-sm">{notice}</p>}

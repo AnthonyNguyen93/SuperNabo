@@ -7,6 +7,7 @@ export function transactionFlow(tx: Transaction): FlowType {
 }
 
 export function inFinancialReport(tx: Transaction, includeResale: boolean): boolean {
+  if (tx.triageStatus === 'PENDING_TRIAGE') return false;
   const flow = transactionFlow(tx);
   // Recognized notebook profit is attribution only; the combined view contains the underlying sales and purchases.
   return flow === 'FAMILY' ? !(includeResale && tx.phoneTradeRole === 'profit') : includeResale && flow === 'RESALE';

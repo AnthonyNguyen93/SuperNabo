@@ -1,4 +1,5 @@
 'use client';
+import type { Transaction } from '@/types';
 import React, {useEffect,useId,useState} from 'react';
 import {ChevronDown,ChevronUp} from 'lucide-react';
 import {Notebook,PhoneTrade,PriceQuote} from '@/lib/utils/phoneNotebook';
@@ -9,7 +10,7 @@ import {PhoneTrades} from './PhoneTrades';
 import {useNotebookCloud} from './useNotebookCloud';
 import {NotebookSyncPanel} from './NotebookSyncPanel';
 const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
-export function ProductPrices({ openNotebook, focusTrade }: {openNotebook?:boolean; focusTrade?:string}) {
+export function ProductPrices({ openNotebook, focusTrade, bankTransaction }: {openNotebook?:boolean; focusTrade?:string; bankTransaction?:Transaction}) {
   const [expanded,setExpanded] = useState(Boolean(openNotebook));
   const [linksEnabled,setLinksEnabled] = useState(false);
   const [linkError,setLinkError] = useState('');
@@ -57,7 +58,7 @@ export function ProductPrices({ openNotebook, focusTrade }: {openNotebook?:boole
         setLinksEnabled(event.target.checked);localStorage.setItem(preference,String(event.target.checked));
       }}/>Cho phép liên kết Ví &amp; Thẻ trên thiết bị này</label>
       {linkError && <p role="alert" className="text-sm text-rose-600">{linkError}</p>}
-      <PhoneTrades trades={data.trades} wallets={wallets} transactions={transactions} linksEnabled={linksEnabled} focusTrade={focusTrade}
+      <PhoneTrades trades={data.trades} wallets={wallets} transactions={transactions} linksEnabled={linksEnabled} focusTrade={focusTrade} bankTransaction={bankTransaction}
         onSave={saveTrade} onRecognize={phone => {
           try {
             if (!saveTrade({...phone,profitTransactionId:phoneEntryId(phone,'profit')})) setLinkError('Chưa chốt được lãi. Hãy thử lại.');

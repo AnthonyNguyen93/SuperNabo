@@ -1,3 +1,4 @@
+import { planBankTriage, type TriageChoice } from '@/lib/utils/bankTriage';
 import { activateCardProfile } from '@/lib/utils/cardActivation';
 import type { CardDraft } from '@/lib/utils/cardIntake';
 import { planPhoneLedger } from '@/lib/utils/phoneLedger';
@@ -66,6 +67,7 @@ interface FinanceState {
   activateProfile: (profile: CardDraft, initialDebt?: number) => void;
   addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>) => Transaction;
   updateTransaction: (id: string, updates: Partial<Transaction>) => void;
+  confirmBankTransaction: (id: string, choice: TriageChoice) => Transaction;
   deleteTransaction: (id: string) => void;
 
   // Actions - Ví
@@ -430,6 +432,23 @@ export const useFinanceStore = create<FinanceState>()(
           get().pushToCloud();
 
           return newTx;
+        },
+
+        confirmBankTransaction: (id, choice) => {
+          const state = get();
+          const tx = state.transactions.find(row => row.id === id);
+          if (!tx) throw Error('Không tìm thấy giao dịch.');
+          const now = new Date().toISOString();
+          const { confirmed, pairedId } = planBankTriage(tx, choice, state.wallets, state.categories, state.transactions, now);
+          const transactions = state.transactions.filter(row => row.id !== pairedId).map(row => row.id === id ? confirmed : row);
+          set({
+            transactions,
+            wallets: recalculateWalletBalances(state.wallets, transactions),
+            deletedTxIds: pairedId ? { ...state.deletedTxIds, [pairedId]: now } : state.deletedTxIds,
+          });
+          broadcastChange();
+          void get().pushToCloud();
+          return confirmed;
         },
 
         updateTransaction: (id, updates) => {

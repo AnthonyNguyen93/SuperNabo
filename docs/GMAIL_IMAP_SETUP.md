@@ -1,0 +1,39 @@
+# Tự động ghi nhận biến động số dư với Gmail IMAP
+
+## 1. Bật xác minh 2 bước và tạo App Password
+
+1. Trong tài khoản Google nhận thư ngân hàng, mở **Bảo mật → Xác minh 2 bước** và bật tính năng này.
+2. Mở [Mật khẩu ứng dụng của Google](https://myaccount.google.com/apppasswords), đặt tên `SuperNaBo`, tạo và sao chép mật khẩu ứng dụng 16 ký tự. Dùng mật khẩu ứng dụng cho IMAP. Một số tài khoản do tổ chức quản lý có thể cần quản trị viên cấp quyền. Xem [hướng dẫn của Google](https://support.google.com/accounts/answer/185833).
+3. Trong **Ví & Thẻ**, kiểm tra ngân hàng, loại ví, đơn vị tiền và 4 số cuối của thẻ hoặc tài khoản. Khi có nhiều ví trùng thông tin, SuperNaBo sẽ chờ bạn sửa thông tin ví trước khi ghi giao dịch.
+
+## 2. Thêm biến môi trường Vercel
+
+Trong dự án SuperNaBo, vào **Settings → Environment Variables**, chọn **Production** rồi triển khai lại. Đánh dấu mật khẩu và khóa là biến nhạy cảm. Xem [hướng dẫn Vercel](https://vercel.com/docs/environment-variables).
+
+| Biến | Giá trị |
+| --- | --- |
+| `GMAIL_USER` | Địa chỉ Gmail nhận thông báo ngân hàng |
+| `GMAIL_APP_PASSWORD` | Mật khẩu ứng dụng Gmail 16 ký tự |
+| `CRON_SECRET` | Khóa ngẫu nhiên ít nhất 32 ký tự dùng cho lịch quét |
+| `GMAIL_BANK_SENDERS` (tùy chọn) | Danh sách thay thế các miền gửi mặc định. Dùng dạng `BANK=địa_chỉ` hoặc `BANK=@tên_miền`, phân cách bằng dấu phẩy. Mã hỗ trợ gồm `MB`, `BIDV`, `VPBANK`, `HSBC`. Ví dụ với địa chỉ đã kiểm tra `MB=alerts@mbbank.com.vn,BIDV=@bidv.com.vn`. |
+| `WEBHOOK_API_KEY` (tùy chọn) | Khóa riêng ít nhất 32 ký tự cho Phím tắt iOS hoặc MacroDroid |
+
+Mặc định app tìm thư trong Inbox từ các miền `mbbank.com.vn`, `bidv.com.vn`, `vpbank.com.vn`, `hsbc.com.vn` và `hsbc.com`. Đối chiếu địa chỉ gửi thực tế trong Gmail và cập nhật danh sách nếu ngân hàng dùng miền khác. App yêu cầu Gmail xác thực DMARC thành công cho miền gửi. Trong **Cài đặt → Tự Động Từ Gmail (IMAP) & Thông Báo**, bấm **Kiểm tra kết nối IMAP**, rồi **Quét Gmail ngay**. Bản Preview và môi trường `DATA_SANDBOX=true` tắt tích hợp.
+
+Lần quét đầu đọc tối đa cửa sổ ba ngày gần nhất. Các lần tiếp theo quét chồng thêm một ngày. App mở Inbox ở chế độ chỉ đọc, cập nhật sổ ngay khi xác định chính xác ví, và hiển thị số dư ngân hàng báo về trong nhật ký nếu thư có số dư.
+
+## 3. Tạo lịch cron-job.org và bật Web Push
+
+1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng URL `https://supernabo.vercel.app/api/sync/gmail` và lịch mỗi 2–5 phút.
+2. Chọn phương thức **POST**, thêm header `Authorization` với giá trị `Bearer <CRON_SECRET>`. Chạy thử một lần và kiểm tra nhật ký trong **Cài đặt**.
+3. Trên iPhone, mở SuperNaBo bằng Safari, chọn **Chia sẻ → Thêm vào MH chính**, mở app từ biểu tượng mới rồi bật Web Push trong **Cài đặt**. Mỗi thiết bị muốn nhận thông báo có thể bật riêng. Chạm vào thông báo để xem **Hộp Chờ Xác Nhận**.
+4. Nếu từng dùng Gmail → Google Apps Script để nhập giao dịch, tắt lịch cũ trước khi bật IMAP để một thông báo chỉ đi qua một luồng tự động.
+
+## 4. Tạo Phím tắt iOS với Chạm hai lần mặt lưng
+
+1. Sao chép nội dung biến động số dư mà app ngân hàng hoặc SMS cho phép sao chép. Nội dung cần có tên ngân hàng, 4 số cuối, số tiền và dấu/chiều biến động. Khi thông báo không sao chép được, mở app ngân hàng để lấy nội dung, hoặc dán/nhập mẫu theo nội dung hiển thị. Back Tap khởi chạy phím tắt từ clipboard, còn iOS không cấp quyền đọc thông báo của app khác cho phím tắt này.
+2. Tạo phím tắt **Ghi biến động SuperNaBo** với hành động **Lấy bảng nhớ tạm** và **Lấy nội dung của URL**. Dùng URL `https://supernabo.vercel.app/api/ingest/quick`, phương thức **POST**, header `Authorization: Bearer <WEBHOOK_API_KEY>`, body **JSON** có trường `text` lấy từ bảng nhớ tạm. Thêm **Hiển thị kết quả** để biết đã ghi hay bị bỏ qua do trùng.
+3. Chọn **Cài đặt → Trợ năng → Cảm ứng → Chạm vào mặt sau → Chạm hai lần** rồi chọn phím tắt vừa tạo. Xem [hướng dẫn Back Tap của Apple](https://support.apple.com/guide/shortcuts/run-shortcuts-tapping-iphone-apd897693606/ios).
+4. Trên Android, MacroDroid có thể gửi cùng payload từ thông báo ngân hàng. Nếu có mã lần phát sinh ổn định, có thể gửi thêm `eventId` để nhận diện từng thông báo; mọi lần gửi lại phải dùng cùng mã. Khi chỉ gửi `text`, giữ lại ngày giờ, số dư hoặc mã giao dịch để phân biệt các biến động khác nhau. Khi Gmail và phím tắt cùng nhận một biến động, chọn một kênh nhập vì hai nguồn có thể dùng mã và nội dung khác nhau.
+
+Giữ khóa trong phím tắt riêng và tránh chia sẻ bản phím tắt còn chứa khóa. Khi không có thông báo tiền vào, mở **Ví & Thẻ → ⚡ Khớp số dư** và nhập số dư ngân hàng đang hiển thị.

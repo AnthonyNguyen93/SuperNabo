@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isDataSandbox } from '@/lib/utils/cardManagement';
+import { bankRequestStatus, gmailPath, quickIngestPath } from '@/lib/server/bankAuth';
 import { isSameSiteWrite, SESSION_COOKIE, validSession } from '@/lib/server/session';
 
 export async function middleware(request: NextRequest) {
@@ -8,6 +9,11 @@ export async function middleware(request: NextRequest) {
     { success: false, error: message }, { status, headers: { 'Cache-Control': 'no-store' } }
   );
 
+  if (path === gmailPath || path === quickIngestPath || path === gmailPath + '/check') {
+    const status = await bankRequestStatus(request);
+    return status === 200 ? NextResponse.next() : error(status, status === 401 ?
+      'Cần mở khóa bằng mã PIN hoặc cung cấp khóa hợp lệ.' : 'Yêu cầu bị từ chối.');
+  }
   if (path === '/api/auth/session') return NextResponse.next();
   if (isDataSandbox(process.env.VERCEL_ENV, process.env.DATA_SANDBOX)) {
     if (path.startsWith('/api/notebook/')) return NextResponse.next();
