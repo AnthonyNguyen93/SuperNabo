@@ -125,15 +125,31 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
   </form>;
 }
 
-export function PhonePassForm({ phone, onSave, onCancel }: { phone: PhoneTrade; onSave: Props['onSave']; onCancel: Props['onCancel'] }) {
+export function PhonePassForm({ phone, wallets, transactions, onSave, onCancel }: Pick<Props, 'wallets' | 'transactions' | 'onSave' | 'onCancel'> & { phone: PhoneTrade }) {
+  const [walletId, setWalletId] = useState('');
+  const [transactionId, setTransactionId] = useState('');
   const [error, setError] = useState('');
+  const [sale, setSale] = useState('');
+  const [sold, setSold] = useState(() => vietnamDate());
+  const saleWallets = wallets.filter(wallet => !wallet.isArchived && (wallet.currency || 'VND') === 'VND' &&
+    [WalletType.CHECKING, WalletType.CASH].includes(wallet.type));
+
+  function selectSaleTransaction(id: string) {
+    setTransactionId(id);
+    const tx = transactions.find(row => row.id === id);
+    if (!tx) return;
+    setWalletId(tx.walletId || '');
+    setSale(String(tx.amount));
+    setSold(tx.date.slice(0, 10));
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const amount = formText(data, 'sale');
+    if (!saleWallets.some(wallet => wallet.id === walletId)) return setError('Chọn tài khoản đã nhận tiền bán máy.');
+    const amount = sale.trim();
     const supported = /^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?\s*(?:tr|triệu))$/i.test(amount);
-    const next: PhoneTrade = { ...phone, status: 'sold', sold: formText(data, 'sold'), sale: supported ? BankParserEngine.parseAmount(amount) : 0 };
+    const next: PhoneTrade = { ...phone, status: 'sold', sold, sale: supported ? BankParserEngine.parseAmount(amount) : 0,
+      saleWalletId: walletId, saleTransactionId: transactionId || undefined };
     if (!validTrade(next)) return setError('Nhập tiền thực thu và chọn ngày pass từ ngày mua trở đi.');
     try {
       if (onSave(next)) onCancel();
@@ -143,9 +159,15 @@ export function PhonePassForm({ phone, onSave, onCancel }: { phone: PhoneTrade; 
 
   return <form onSubmit={submit} className="space-y-3 rounded-xl border p-3">
     <label className="block text-sm">Tiền thực thu (đ)
-      <input className={fieldClass} name="sale" placeholder="39,4 tr" inputMode="decimal" required />
+      <input className={fieldClass} name="sale" placeholder="39,4 tr" inputMode="decimal" value={sale}
+        onChange={event => setSale(event.target.value)} readOnly={Boolean(transactionId)} required />
     </label>
-    <NotebookField name="sold" label="Ngày pass" type="date" value={vietnamDate()} required />
+    <label className="block text-sm">Ngày pass
+      <input className={fieldClass} type="date" value={sold} onChange={event => setSold(event.target.value)}
+        readOnly={Boolean(transactionId)} required />
+    </label>
+    <LinkFields side="sale" enabled locked={false} wallets={saleWallets} transactions={transactions} phoneId={phone.id}
+      walletId={walletId} transactionId={transactionId} onWallet={setWalletId} onTransaction={selectSaleTransaction}/>
     {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <button className={actionClass}>Lưu đã pass</button>
@@ -155,7 +177,7 @@ export function PhonePassForm({ phone, onSave, onCancel }: { phone: PhoneTrade; 
 }
 
 function LinkFields({ side, enabled, onToggle, locked, wallets, transactions, phoneId, walletId, transactionId, onWallet, onTransaction }: {
-  side: 'purchase' | 'sale'; enabled: boolean; onToggle: (value: boolean) => void; locked: boolean;
+  side: 'purchase' | 'sale'; enabled: boolean; onToggle?: (value: boolean) => void; locked: boolean;
   wallets: Wallet[]; transactions: Transaction[]; phoneId: string; walletId: string; transactionId: string;
   onWallet: (id: string) => void; onTransaction: (id: string) => void;
 }) {
@@ -164,10 +186,10 @@ function LinkFields({ side, enabled, onToggle, locked, wallets, transactions, ph
     (!tx.phoneTradeId || (tx.phoneTradeId === phoneId && tx.phoneTradeRole === side)) &&
     !tx.id.startsWith('phone:') && wallets.some(wallet => wallet.id === tx.walletId));
   return <fieldset className="min-w-0 space-y-2 rounded-xl border p-3 sm:col-span-2">
-    <label className="flex items-start gap-2 text-sm font-semibold">
+    {onToggle && <label className="flex items-start gap-2 text-sm font-semibold">
       <input type="checkbox" disabled={locked} checked={enabled} onChange={event => onToggle(event.target.checked)}/>
       {buy ? 'Ghi nhận tiền mua vào ví hoặc thẻ' : 'Ghi nhận tiền bán vào tài khoản'}
-    </label>
+    </label>}
     {!enabled && <p className="text-xs text-slate-600 dark:text-slate-300">Chỉ lưu trong Máy mua bán.</p>}
     {enabled && <>
       <label className="block min-w-0 text-xs">{buy ? 'Nguồn tiền mua' : 'Tài khoản nhận tiền'}
@@ -178,7 +200,7 @@ function LinkFields({ side, enabled, onToggle, locked, wallets, transactions, ph
       </label>
       <label className="block min-w-0 text-xs">{buy ? 'Gắn với giao dịch mua có sẵn' : 'Gắn với giao dịch nhận tiền có sẵn'}
         <select aria-label={buy ? 'Gắn với giao dịch mua có sẵn' : 'Gắn với giao dịch nhận tiền có sẵn'} className={fieldClass} value={transactionId} onChange={event => onTransaction(event.target.value)} disabled={locked}>
-          <option value="">Tạo giao dịch mua bán máy</option>
+          <option value="">{buy ? 'Ghi khoản mua mới' : 'Ghi khoản nhận tiền mới'}</option>
           {transactionId && !candidates.some(tx => tx.id === transactionId) && <option value={transactionId}>Giao dịch đã liên kết</option>}
           {candidates.map(tx => <option key={tx.id} value={tx.id}>
             {tx.date.slice(0, 10)} · {formatVND(tx.amount)} · {tx.note || wallets.find(wallet => wallet.id === tx.walletId)?.name}

@@ -135,6 +135,7 @@ const quickApi = data('app/api/ingest/quick/route');
 const { planBankTriage, pairedBankAlerts, prefillPhoneTrade } = data('lib/utils/bankTriage');
 const { inFinancialReport } = data('lib/utils/financeFlows');
 const { planPhoneLedger } = data('lib/utils/phoneLedger');
+const { totalCreditCapacity } = data('lib/utils/creditInsights');
 const { balanceDifference, reconciliationTransaction } = data('lib/utils/balanceReconciliation');
 const { mergeFullState, recalculateWalletBalances } = data('lib/sync/merger');
 const now = '2026-12-05T10:00:00.000Z';
@@ -375,14 +376,59 @@ async function checkMarketplacePurchase(cron) {
   assert.equal(phone.model, 'iPhone 18 Pro Max');
   assert.equal(phone.version, '256 GB');
   assert.equal(phone.cost, 39_400_000);
-  const pass = planPhoneLedger({ ...phone, status:'sold', sold:phone.purchased, sale:39_400_000 }, after.wallets, after.transactions, now);
-  assert.equal(pass.writes.length, 1);
-  assert.equal(pass.writes[0].id, bought.id, 'pass updates the existing purchase instead of adding another debit');
+  const receivingWallet = wallet('VietinBank', 'CHECKING', undefined, undefined, 500_000);
+  const withReceivingWallet = mergeFullState(after, { wallets: [receivingWallet] });
+  const sold = { ...phone, status: 'sold', sold: phone.purchased, sale: 39_400_000, saleWalletId: receivingWallet.id };
+  const passRecordedAt = new Date(Date.parse(bought.updatedAt) + 1000).toISOString();
+  const pass = planPhoneLedger(sold, withReceivingWallet.wallets, withReceivingWallet.transactions, passRecordedAt);
+  assert.equal(pass.writes.length, 2);
+  assert.equal(pass.writes.find(tx => tx.phoneTradeRole === 'purchase').id, bought.id);
+  const deposited = mergeFullState(withReceivingWallet, { transactions: pass.writes });
+  assert.equal(balance(deposited, receivingWallet.id), 39_900_000);
+  assert.equal(balance(deposited, bought.walletId), balance(after, bought.walletId));
+  assert.equal(planPhoneLedger(pass.phone, deposited.wallets, deposited.transactions, passRecordedAt).writes.length, 0);
+  assert.equal(deposited.transactions.filter(tx => tx.phoneTradeRole === 'sale').length, 1);
   assert.equal(phoneNetProfit(pass.phone), 0);
+  const recorded = { ...pass.writes.find(tx => tx.phoneTradeRole === 'sale'), id: 'existing-pass-deposit',
+    flowType: undefined, phoneTradeId: undefined, phoneTradeRole: undefined };
+  const existingDeposit = mergeFullState(withReceivingWallet, { transactions: [recorded] });
+  const linked = planPhoneLedger({ ...sold, saleTransactionId: recorded.id }, existingDeposit.wallets, existingDeposit.transactions, passRecordedAt);
+  const linkedLedger = mergeFullState(existingDeposit, { transactions: linked.writes });
+  assert.equal(linked.phone.saleTransactionId, recorded.id);
+  assert.equal(balance(linkedLedger, receivingWallet.id), 39_900_000);
+  assert.equal(linkedLedger.transactions.filter(tx => tx.type === 'INCOME').length, 1);
   saved.set(key, JSON.stringify({ ...after, bankAutomation: { ...after.bankAutomation, cooldownUntil:0 } }));
   assert.equal((await (await run()).json()).added, 0);
   assert.equal(balance(await ledger(), wallets[2].id), balance(after, wallets[2].id));
-  console.log('PASS: named Gmail marketplace purchase, pending unlabelled mail, exact-cost pass and idempotent balance');
+  console.log('PASS: named Gmail purchase and pass deposit reuse existing ledger entries without double-counting');
+}
+
+async function checkNewCreditCard(cron) {
+  const group = { sharedLimitGroupId: 'MB-CHUNG', sharedLimitAmount: 100_000_000 };
+  const mbCards = ['8501', '8502', '8503'].map((last4, index) => ({ ...wallet('MB card ' + last4, 'CREDIT', 'MB', last4,
+    -index * 10_000_000), initialBalance: -index * 10_000_000, creditLimit: 100_000_000, creditDetails: group }));
+  const [newCard] = mbCards;
+  const checking = { ...wallets[0], initialBalance: wallets[0].balance };
+  const state = { wallets: [...mbCards, checking], transactions: [], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS };
+  saved.set('familyfin_' + family, JSON.stringify(state));
+  mailRows.clear();
+  secondaryMailRows.clear();
+  receivedDates.clear();
+  gmailInternalIds.clear();
+  mime(70, { 7: ['Thẻ tín dụng: ****8501', 'GD: -120.000 VND', 'Nội dung: Winmart'] },
+    'alerts@mbbank.com.vn', '<new-mb-card@mbbank.com.vn>');
+  mime(71, { 7: ['TK 0123452668', 'GD: -50.000 VND', 'Nội dung: Chuyển tiền đi'] },
+    'alerts@mbbank.com.vn', '<outgoing-mb-transfer@mbbank.com.vn>');
+  assert.equal((await (await gmailApi.POST(request(gmailPath, 'POST', cron))).json()).added, 2);
+  const after = await ledger();
+  assert.equal(balance(after, checking.id), checking.balance - 50_000);
+  assert.equal(balance(after, newCard.id), -120_000);
+  assert.equal(balance(after, mbCards[1].id), -10_000_000);
+  assert.equal(balance(after, mbCards[2].id), -20_000_000);
+  assert.equal(totalCreditCapacity(after.wallets).limit, 100_000_000);
+  assert.equal(totalCreditCapacity(after.wallets).available, 69_880_000);
+  assert.equal(after.transactions.find(tx => tx.walletId === checking.id).triageStatus, 'PENDING_TRIAGE');
+  console.log('PASS: outgoing MB transfer, new MB card charge and its shared credit limit');
 }
 
 async function main() {
@@ -641,6 +687,7 @@ async function main() {
   await checkTwoMailboxes(pin, cron);
   await checkImportStart(pin, cron);
   await checkMarketplacePurchase(cron);
+  await checkNewCreditCard(cron);
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

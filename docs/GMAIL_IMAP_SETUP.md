@@ -35,7 +35,7 @@ Chọn **Ghi nhận pass**, nhập tiền thực thu rồi lưu. Để gắn ti�
 
 ## 3. Tạo lịch cron-job.org và bật Web Push
 
-1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng đường dẫn `/api/sync/gmail` trên tên miền Production, ví dụ `https://na-bo-final-v2.vercel.app/api/sync/gmail`, và một lịch mỗi 2–5 phút để quét cả hai hộp thư.
+1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng URL Production `https://supernabo.vercel.app/api/sync/gmail` và đặt lịch mỗi 2–5 phút để quét cả hai hộp thư.
 2. Chọn phương thức **POST**, thêm header `Authorization` với giá trị `Bearer <CRON_SECRET>`. Chạy thử một lần và kiểm tra nhật ký trong **Cài đặt**.
 3. Trên iPhone, mở SuperNaBo bằng Safari, chọn **Chia sẻ → Thêm vào MH chính**, mở app từ biểu tượng mới rồi bật Web Push trong **Cài đặt**. Mỗi thiết bị muốn nhận thông báo có thể bật riêng. Chạm vào thông báo để xem **Hộp Chờ Xác Nhận**.
 4. Nếu từng dùng Gmail → Google Apps Script để nhập giao dịch, tắt lịch cũ trước lần quét IMAP đầu. SuperNaBo đối chiếu mã nội bộ Gmail với mã mà script cũ đã lưu để bỏ qua thư đã ghi. Một bản ghi cũ thiếu mã Gmail cần được đối chiếu với thư trong Inbox trước lần quét đầu.

@@ -136,7 +136,8 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onRecognize
               onClick={() => { setPassId(phone.id); setEditing(null); }}>Ghi nhận pass</button>}
             <button type="button" disabled={disabled} className={secondary} onClick={() => { setPassId(undefined); setEditing(phone); }}>Sửa thông tin</button>
           </div>
-          {passId === phone.id && <PhonePassForm phone={phone} onSave={onSave} onCancel={() => setPassId(undefined)} />}
+          {passId === phone.id && <PhonePassForm phone={phone} wallets={wallets} transactions={transactions}
+            onSave={onSave} onCancel={() => setPassId(undefined)} />}
           {sold && net > 0 && (linkedSale || postedProfit) && <details className="text-sm">
             <summary className="cursor-pointer">Báo cáo gia đình</summary>
             <button type="button" disabled={disabled || postedProfit} onClick={() => onRecognize(phone)} className={secondary}>
