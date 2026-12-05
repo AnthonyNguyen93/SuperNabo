@@ -3,12 +3,17 @@
 import React, { useState, useEffect } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { SmartMultiParser, ParsedItem } from '@/lib/parser/smartMultiParser';
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { TransactionType, WalletType } from '@/types';
+import { sourceWallets, transferPair } from '@/lib/parser/walletMatching';
+import { fallbackCategory, matchCategory } from '@/lib/utils/autoCategorize';
 import { formatVND } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { X, Zap, Check, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, Sparkles, Plus, CornerDownLeft } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
+import { defaultManualTriageThreshold, needsManualBankTriage } from '@/lib/utils/bankTriage';
+import { transactionWarnings } from '@/lib/utils/transactionWarnings';
 
 interface SmartPasteModalProps {
   isOpen: boolean;
@@ -33,11 +38,15 @@ const SAMPLE_TEXTS = [
     text: 'MB: TK 99998888 GD: +32,000,000VND ND: Cong ty tra luong',
   },
 ];
+const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 
 export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClose }) => {
   const { wallets, categories, members, addTransaction } = useFinanceStore();
   const [rawText, setRawText] = useState<string>('');
   const [items, setItems] = useState<ParsedItem[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [threshold, setThreshold] = useState<number | undefined>(sandbox ? defaultManualTriageThreshold : undefined);
+  const [approvedCredit, setApprovedCredit] = useState('');
 
   const defaultMember = members.find((m) => m.isDefault)?.id || members[0]?.id || 'FAMILY';
   const prevIsOpenRef = React.useRef(false);
@@ -46,21 +55,43 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
     if (isOpen && !prevIsOpenRef.current) {
       setRawText('');
       setItems([]);
+      setRejected([]);
+      setApprovedCredit('');
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
 
-  // Tự động phân tích tức thì khi người dùng gõ hoặc dán văn bản
   useEffect(() => {
-    if (rawText.trim()) {
-      const parsedList = SmartMultiParser.parseAll(rawText, wallets, categories, defaultMember);
-      setItems(parsedList);
-    } else {
-      setItems([]);
-    }
-  }, [rawText, wallets, categories, defaultMember]);
+    if (!isOpen || sandbox) return;
+    const controller = new AbortController();
+    let active = true;
+    setThreshold(undefined);
+    const timeout = window.setTimeout(() => controller.abort(), 4000);
+    void fetch('/api/sync/gmail', { cache: 'no-store', signal: controller.signal }).then(async response => {
+      if (!response.ok) return;
+      const result = await response.json();
+      if (active && Number.isSafeInteger(result.triageThreshold) && result.triageThreshold > 0) {
+        setThreshold(result.triageThreshold);
+      }
+    }).catch(() => {}).finally(() => {
+      window.clearTimeout(timeout);
+      if (active) setThreshold(current => current ?? defaultManualTriageThreshold);
+    });
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+  }, [isOpen]);
+
+  // Reparse only after input changes so background sync cannot discard review edits.
+  const parseText = (text: string) => {
+    setRawText(text);
+    const batch = SmartMultiParser.parseBatch(text, wallets, categories, defaultMember, undefined, members);
+    setItems(batch.items);
+    setRejected(batch.rejected);
+  };
 
   if (!isOpen) return null;
+  const warnings = transactionWarnings(wallets, items);
+  const creditConfirmation = warnings.cardCredits.map(wallet => `${wallet.id}:${wallet.balance}`).join('|');
+  const pendingCount = threshold === undefined ? 0 : items.filter(item => needsManualBankTriage(item, threshold)).length;
 
   const handleUpdateItem = (id: string, updates: Partial<ParsedItem>) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
@@ -72,8 +103,18 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   };
 
   const handleSaveAllTransactions = () => {
+    if (threshold === undefined || rejected.length || (creditConfirmation && approvedCredit !== creditConfirmation)) return;
     if (items.length === 0) {
       alert('Chưa có giao dịch nào được nhận diện');
+      return;
+    }
+
+    const invalid = items.some(item => !Number.isSafeInteger(item.amount) || item.amount <= 0 ||
+      !item.date || !sourceWallets(wallets, item.type).some(wallet => wallet.id === item.walletId) ||
+      (item.type === TransactionType.TRANSFER && (item.walletId === item.toWalletId ||
+        !wallets.some(wallet => !wallet.isArchived && wallet.id === item.toWalletId))));
+    if (invalid) {
+      alert('Kiểm tra ngày, ví nguồn và ví đích của tất cả giao dịch trước khi lưu.');
       return;
     }
 
@@ -89,11 +130,12 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         toWalletId: it.type === TransactionType.TRANSFER ? it.toWalletId : undefined,
         categoryId: it.type !== TransactionType.TRANSFER ? it.categoryId : undefined,
         member: it.member || defaultMember,
-        date: (it.date || new Date().toLocaleDateString('en-CA')).slice(0, 10),
+        date: it.date,
         note: it.note.trim() || undefined,
+        ...(needsManualBankTriage(it, threshold) ? { triageStatus: 'PENDING_TRIAGE' as const } : {}),
         source: 'PARSER_MULTI',
         rawMessage: it.rawText,
-        isAutoCategorized: true,
+        isAutoCategorized: it.type !== TransactionType.TRANSFER && matchCategory(it.rawText, it.type, categories, it.member)?.id === it.categoryId,
       });
     }
 
@@ -178,7 +220,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                   type="button"
                   onClick={() => {
                     playTapSound('tick');
-                    setRawText(s.text);
+                    parseText(s.text);
                   }}
                   className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 border border-slate-200/80 dark:border-slate-700/80 text-left transition-all truncate cursor-pointer active:scale-95 flex items-center"
                 >
@@ -190,17 +232,30 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
 
           {/* Ô nhập liệu đa dòng */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Nhập nội dung (Mỗi giao dịch 1 dòng hoặc cách nhau bởi dấu chấm phẩy):
+            <label htmlFor="smart-paste-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Nhập nội dung, cách nhau bằng dấu phẩy, dấu chấm phẩy hoặc xuống dòng
             </label>
             <textarea
+              id="smart-paste-input"
               rows={3}
               value={rawText}
-              onChange={(e) => setRawText(e.target.value)}
+              onChange={(e) => parseText(e.target.value)}
               placeholder="Ví dụ:&#10;uống nước 35k chuyển khoản MB&#10;mua áo 100k tín dụng MB&#10;thưởng 2/9 700k MB..."
               className="w-full p-3 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 resize-none font-sans"
             />
           </div>
+          {rejected.length > 0 && <div role="alert" className="break-words text-sm text-rose-700 dark:text-rose-300">
+            Sửa các đoạn chưa nhận diện trước khi ghi nhận.
+            <ul className="list-inside list-disc">{rejected.map((text, index) => <li key={index}>{text}</li>)}</ul>
+          </div>}
+          {pendingCount > 0 && <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{pendingCount} giao dịch sẽ vào Hộp Chờ Xác Nhận.</p>}
+          {warnings.negative.map(wallet => <p key={wallet.id} role="status" className="text-sm text-amber-800 dark:text-amber-300">
+            {wallet.name} sẽ âm {formatVND(Math.abs(wallet.balance))} sau khi lưu.
+          </p>)}
+          {creditConfirmation && <label className="flex gap-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+            <input type="checkbox" checked={approvedCredit === creditConfirmation} onChange={event => setApprovedCredit(event.target.checked ? creditConfirmation : '')}/>
+            Tôi xác nhận số dư có sau khi chuyển · {warnings.cardCredits.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
+          </label>}
 
           {/* Danh sách các Thẻ Giao Dịch Đã Bóc Tách (Preview Cards) */}
           {items.length > 0 && (
@@ -224,8 +279,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
 
               {/* Danh sách thẻ */}
               <div className="space-y-2.5">
-                {items.map((it, idx) => {
-                  const cat = categories.find((c) => c.id === it.categoryId);
+                {items.map((it) => {
                   return (
                     <div
                       key={it.id}
@@ -245,7 +299,12 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                                   : it.type === TransactionType.INCOME
                                   ? TransactionType.TRANSFER
                                   : TransactionType.EXPENSE;
-                              handleUpdateItem(it.id, { type: nextType });
+                              const pair = nextType === TransactionType.TRANSFER ? transferPair(wallets, 'internal', it.walletId) :
+                                { walletId: sourceWallets(wallets, nextType).some(wallet => wallet.id === it.walletId) ? it.walletId : '', toWalletId: undefined };
+                              const nextCategory = nextType !== TransactionType.TRANSFER ?
+                                matchCategory(it.note, nextType, categories, it.member) || fallbackCategory(nextType, categories) : undefined;
+                              handleUpdateItem(it.id, { type: nextType, ...pair, categoryId: nextCategory?.id || '',
+                                member: wallets.find(wallet => wallet.id === pair.walletId)?.owner || it.member });
                             }}
                             className={`px-2 py-1 rounded-lg text-xs font-black flex items-center space-x-1 cursor-pointer active:scale-95 transition-all ${
                               it.type === TransactionType.EXPENSE
@@ -304,20 +363,20 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
 
                         <div>
                           <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
-                            Danh mục
+                            {it.type === TransactionType.TRANSFER ? 'Ví đích' : 'Danh mục'}
                           </label>
                           <select
-                            value={it.categoryId}
-                            onChange={(e) => handleUpdateItem(it.id, { categoryId: e.target.value })}
+                            value={it.type === TransactionType.TRANSFER ? it.toWalletId || '' : it.categoryId}
+                            onChange={event => handleUpdateItem(it.id, it.type === TransactionType.TRANSFER ?
+                              { toWalletId: event.target.value } : { categoryId: event.target.value })}
                             className="w-full min-h-[36px] px-2 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold"
                           >
-                            {categories
-                              .filter((c) => c.type === (it.type === TransactionType.INCOME ? 'INCOME' : 'EXPENSE'))
-                              .map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
+                            <option value="">Chọn…</option>
+                            {it.type === TransactionType.TRANSFER ?
+                              wallets.filter(wallet => !wallet.isArchived && wallet.id !== it.walletId).map(wallet =>
+                                <option key={wallet.id} value={wallet.id}>{wallet.name}</option>) :
+                              categories.filter(category => category.type === it.type).map(category =>
+                                <option key={category.id} value={category.id}>{categoryDisplayName(category, members)}</option>)}
                           </select>
                         </div>
                       </div>
@@ -330,10 +389,15 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                           </label>
                           <select
                             value={it.walletId}
-                            onChange={(e) => handleUpdateItem(it.id, { walletId: e.target.value })}
+                            onChange={event => {
+                              const walletId = event.target.value;
+                              handleUpdateItem(it.id, { walletId, member: wallets.find(wallet => wallet.id === walletId)?.owner || defaultMember,
+                                toWalletId: it.toWalletId === walletId ? undefined : it.toWalletId });
+                            }}
                             className="w-full min-h-[36px] px-2 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold"
                           >
-                            {wallets.map((w) => (
+                            <option value="">Chọn ví nguồn</option>
+                            {sourceWallets(wallets, it.type).map((w) => (
                               <option key={w.id} value={w.id}>
                                 {w.name} {w.type === WalletType.CREDIT ? '(Tín dụng)' : ''}
                               </option>
@@ -358,6 +422,11 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                           </select>
                         </div>
                       </div>
+                      <label className="block text-xs font-bold">
+                        Ngày giao dịch
+                        <input type="date" value={it.date} onChange={event => handleUpdateItem(it.id, { date: event.target.value })}
+                          className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900"/>
+                      </label>
                     </div>
                   );
                 })}
@@ -370,7 +439,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         <div className="shrink-0 p-3 sm:p-4 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 z-30 pb-[max(14px,env(safe-area-inset-bottom))] w-full">
           <button
             type="button"
-            disabled={items.length === 0}
+            disabled={threshold === undefined || items.length === 0 || rejected.length > 0 || Boolean(creditConfirmation && approvedCredit !== creditConfirmation)}
             onClick={handleSaveAllTransactions}
             className={`w-full min-h-[48px] py-3 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center space-x-2 transition-all shadow-lg cursor-pointer active:scale-98 ${
               items.length > 0
@@ -380,7 +449,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
           >
             <Check className="w-5 h-5 stroke-[3]" />
             <span>
-              {items.length > 0
+              {items.length > 0 && threshold === undefined ? 'Đang tải ngưỡng xác nhận…' : items.length > 0
                 ? `⚡ Ghi Nhận Tất Cả (${items.length} Giao Dịch • ${formatVND(totalAmount)})`
                 : 'Vui Lòng Nhập Nội Dung Giao Dịch'}
             </span>

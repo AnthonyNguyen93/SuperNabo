@@ -12,7 +12,7 @@ fs.writeFileSync(destination, [
   `VAPID_PRIVATE_KEY=${keys.privateKey}`,
   'VAPID_SUBJECT=mailto:anthonynguyen93@users.noreply.github.com',
   'CARD_REMINDERS_ENABLED=false',
-  'CARD_REMINDER_FAMILY_CODE=FAMILY-FIN-8888',
+  'CARD_REMINDER_FAMILY_CODE=<same value as APP_FAMILY_CODE>',
   '',
 ].join('\n'), {flag: 'wx', mode: 0o600});
 console.log('Created local-only push configuration. Import it into Vercel Production yourself; do not share it.');

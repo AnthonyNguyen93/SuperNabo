@@ -4,18 +4,20 @@ import {useFinanceStore} from '@/store/useFinanceStore';
 import {cardProfileKey} from '@/lib/utils/cardIntake';
 import {mergeLegacyQuotes,readNotebook} from '@/lib/utils/phoneNotebook';
 import {ResourceCache,ResourceData,ResourceKind,emptyResource,reconcileSnapshot,readSnapshot,sameData,validateResource} from '@/lib/utils/notebookSync';
+import {matchesStoredFamily, PREVIEW_FAMILY_ID} from '@/lib/utils/familyStorage';
+import {previewCardProfiles} from '@/lib/constants/previewCardProfiles';
 const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 export type SyncStatus = 'loading'|'syncing'|'synced'|'pending'|'conflict'|'locked';
 interface WorkingCopy {key:string;raw:string|null;cache:ResourceCache}
 export function useNotebookCloud(kind:ResourceKind) {
   const actualFamily = useFinanceStore(s=>s.familySyncCode);
-  const family = sandbox ? 'PREVIEW-NOTEBOOK' : actualFamily;
+  const family = sandbox ? PREVIEW_FAMILY_ID : actualFamily;
   const [data,setData] = useState<ResourceData>(()=>emptyResource(kind));
   const [ready,setReady] = useState(false), [status,setStatus] = useState<SyncStatus>('loading');
   const [message,setMessage] = useState('');
   const working = useRef<WorkingCopy|null>(null), busy = useRef<number|null>(null), epoch = useRef(0);
   const paused = useRef(false);
-  const endpoint = `/api/notebook/${kind}?family=${encodeURIComponent(family)}`;
+  const endpoint = `/api/notebook/${kind}${sandbox ? '?family=' + PREVIEW_FAMILY_ID : ''}`;
   const storeCopy = useCallback((cache:ResourceCache) => {
     const current = working.current;
     if (!current) throw Error('Not ready');
@@ -31,6 +33,7 @@ export function useNotebookCloud(kind:ResourceKind) {
     try {
       const response = await fetch(endpoint,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000)});
       if (!active()) return;
+      if (response.status===401) {window.dispatchEvent(new Event('supernabo:session-expired'));return;}
       if (!response.ok) throw Error('Cloud unavailable');
       const remote = readSnapshot(kind,await response.json());if (!active()) return;
       if (paused.current) return; // Do not replace an open form's source/base beneath its draft.
@@ -43,6 +46,7 @@ export function useNotebookCloud(kind:ResourceKind) {
       setStatus('syncing');setMessage('Đang gửi bản trên thiết bị lên cloud…');
       const saved = await fetch(endpoint,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:remote.revision,data:next.data}),signal:AbortSignal.timeout(10000)});
       if (!active()) return;
+      if (saved.status===401) {window.dispatchEvent(new Event('supernabo:session-expired'));return;}
       if (saved.status===409) {setStatus('pending');setMessage('Thiết bị khác vừa cập nhật. Sẽ đọc lại và ghép các mục không xung đột.');return;}
       if (!saved.ok) throw Error('Cloud unavailable');
       const acknowledged = readSnapshot(kind,await saved.json());if (!active()) return;
@@ -58,12 +62,26 @@ export function useNotebookCloud(kind:ResourceKind) {
   const pause = useCallback((value:boolean)=>{paused.current=value;if (!value) void synchronize();},[synchronize]);
   useEffect(()=>{
     epoch.current++;const generation = epoch.current;working.current=null;setReady(false);setStatus('loading');setMessage('');setData(emptyResource(kind));
-    const key = `${sandbox?'nabo-preview':'nabo'}-cloud-${kind}-v1:${encodeURIComponent(family)}`;
+    const prefix = `${sandbox?'nabo-preview':'nabo'}-cloud-${kind}-v1:`;
+    const key = prefix + encodeURIComponent(family);
     async function initialize() {
       try {
-        const raw = localStorage.getItem(key);let cache:ResourceCache;
-        if (raw !== null) {
-          const value = JSON.parse(raw);
+        const raw = localStorage.getItem(key);
+        let saved = raw;
+        if (saved === null && !sandbox) {
+          // Copy the old scoped cache, including its revision and unsynced edits.
+          for (const legacyKey of Object.keys(localStorage)) {
+            if (!legacyKey.startsWith(prefix) || legacyKey === key) continue;
+            const scope = legacyKey.slice(prefix.length);
+            if (/^[\w-]{1,100}$/.test(scope) && await matchesStoredFamily(scope, family)) {
+              saved = localStorage.getItem(legacyKey);
+              break;
+            }
+          }
+        }
+        let cache:ResourceCache;
+        if (saved !== null) {
+          const value = JSON.parse(saved);
           if (value.version!==1) throw Error();
           cache = {version:1,base:readSnapshot(kind,value.base),data:validateResource(kind,value.data)};
         } else {
@@ -71,16 +89,21 @@ export function useNotebookCloud(kind:ResourceKind) {
           // Legacy data has no family scope. Assign its owner once; never copy it to another family.
           const ownerKey = `${sandbox?'nabo-preview':'nabo'}-notes-legacy-owner:${kind}`;
           const owner = localStorage.getItem(ownerKey);
-          if (!owner || owner === family) {
+          if (!owner || await matchesStoredFamily(owner, family)) {
+            if (generation !== epoch.current) return;
             localStorage.setItem(ownerKey,family);
             if (kind==='notebook') local = mergeLegacyQuotes(readNotebook(localStorage.getItem(sandbox?'nabo-preview-phone-notebook-v1':'nabo-phone-notebook-v1')),localStorage.getItem(sandbox?'nabo-preview-prices-v1':'nabo-prices-v1'));
             else {
               const old = localStorage.getItem(cardProfileKey(sandbox));
               if (old!==null) local = validateResource(kind,JSON.parse(old));
               else if (sandbox) {
-                const response = await fetch('/preview-card-intake.json',{cache:'no-store'});
-                if (response.ok) local = validateResource(kind,await response.json());
-                else if (response.status!==404) throw Error();
+                local = previewCardProfiles;
+                // This optional fixture isn't a saved copy. An absent/unreachable or invalid
+                // file must not lock an otherwise healthy preview's cloud profile list.
+                try {
+                  const response = await fetch('/preview-card-intake.json',{cache:'no-store'});
+                  if (response.ok) local = validateResource(kind,await response.json());
+                } catch { /* Keep the illustrative profiles and load sandbox API data. */ }
               }
             }
           }
@@ -106,11 +129,27 @@ export function useNotebookCloud(kind:ResourceKind) {
       setStatus('pending');setMessage('Đã lưu trên thiết bị, đang chờ đồng bộ.');void synchronize();return true;
     } catch {setMessage('Chưa lưu được. Có thể tab khác vừa thay đổi bản lưu; xuất JSON bản này và tải lại.');return false;}
   }
+  function stageRestore(next:ResourceData) {
+    const previous = working.current;
+    if (!ready || !previous || status==='conflict') throw Error('Sổ máy chưa sẵn sàng để khôi phục.');
+    const data = validateResource(kind,next);
+    localStorage.setItem(previous.key+':backup:'+Date.now(),JSON.stringify(previous.cache));
+    storeCopy({...previous.cache,data});
+    return {
+      rollback: () => storeCopy(previous.cache),
+      commit: () => {
+        setStatus('pending');setMessage('Đã khôi phục Sổ máy trên thiết bị, đang chờ đồng bộ.');
+        void synchronize();
+      },
+    };
+  }
   async function takeCloud() {
     const generation = epoch.current;
     if (!window.confirm('Đã xuất JSON bản thiết bị chưa? Lấy bản cloud sẽ thay bản đang xem; bản thiết bị được giữ thêm trong sao lưu cục bộ.')) return;
     try {
       const response = await fetch(endpoint,{cache:'no-store',credentials:'same-origin'});
+      if (generation!==epoch.current) return;
+      if (response.status===401) {window.dispatchEvent(new Event('supernabo:session-expired'));return;}
       if (!response.ok) throw Error();const remote = readSnapshot(kind,await response.json());
       if (generation!==epoch.current) return;
       const current = working.current!;
@@ -118,6 +157,6 @@ export function useNotebookCloud(kind:ResourceKind) {
       storeCopy({version:1,base:remote,data:remote.data});setStatus('synced');setMessage('Đã lấy bản cloud; bản trước được giữ trong sao lưu thiết bị.');
     } catch {setMessage('Chưa lấy được cloud; không thay đổi bản thiết bị.');}
   }
-  return {data,persist,pause,loaded:ready,ready:ready&&status!=='conflict',status,message,retry:synchronize,takeCloud,sandbox,family};
+  return {data,persist,stageRestore,pause,loaded:ready,ready:ready&&status!=='conflict',status,message,retry:synchronize,takeCloud,sandbox,family};
 }
 

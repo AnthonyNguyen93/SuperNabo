@@ -17,7 +17,7 @@ export function ReferencePrices({quotes,onAdd,disabled,onEditingChange}: {quotes
   const filtered = quotes.filter(q => `${q.product} ${q.version||''} ${q.buyer}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi'))).sort((a,b) => b.date.localeCompare(a.date));
   const today = new Date(); today.setHours(0,0,0,0);
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">Giá thợ thu tham khảo</h3><p className="text-xs text-slate-500 mt-1">Mỗi lần cập nhật là một báo giá mới, giữ lại lịch sử giá.</p></div><button className={actionClass} disabled={disabled} onClick={()=>setAdding(!adding)}>{adding?'Đóng form':'+ Thêm báo giá'}</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">Giá thợ thu tham khảo</h3><p className="text-xs text-slate-500 mt-1">Mỗi lần cập nhật là một báo giá mới, giữ lại lịch sử giá.</p></div>{!adding && <button type="button" className={actionClass} disabled={disabled} onClick={()=>{setError('');setAdding(true);}}>+ Thêm báo giá</button>}</div>
     {adding && <form onSubmit={submit} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 grid sm:grid-cols-2 gap-3">
       <NotebookField name="brand" label="Loại máy / hãng"/><NotebookField name="product" label="Dòng máy *" required/>
       <NotebookField name="version" label="Dung lượng / phiên bản"/><NotebookField name="condition" label="Tình trạng máy"/>
@@ -25,7 +25,10 @@ export function ReferencePrices({quotes,onAdd,disabled,onEditingChange}: {quotes
       <NotebookField name="buyer" label="Thợ / nơi thu *" required/><NotebookField name="date" label="Ngày báo giá *" type="date" required/>
       <NotebookField name="price" label="Giá thu tham khảo (đ) *" type="number" required/>
       {error&&<p role="alert" className="text-sm text-rose-600 sm:col-span-2">{error}</p>}
-      <button className={actionClass}>Lưu báo giá mới</button>
+      <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <button className={actionClass}>Lưu báo giá mới</button>
+        <button type="button" onClick={()=>setAdding(false)} className="rounded-xl border px-4 py-2 text-sm">Hủy</button>
+      </div>
     </form>}
     <label className="block text-xs space-y-1"><span>Tìm dòng máy / phiên bản / thợ thu</span><input value={search} onChange={e=>setSearch(e.target.value)} className={fieldClass} placeholder="Ví dụ: iPhone 16 128GB"/></label>
     {!filtered.length?<p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{quotes.length?'Không có báo giá phù hợp.':'Chưa có báo giá. Thêm giá thợ báo để so sánh trước khi mua.'}</p>:

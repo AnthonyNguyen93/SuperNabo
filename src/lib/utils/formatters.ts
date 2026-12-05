@@ -1,5 +1,10 @@
+import { findMember, memberDisplayName } from '@/lib/utils/memberPresentation';
+import { creditCapacity, creditProgress } from '@/lib/utils/creditInsights';
+import type { Transaction } from '@/types';
 import { CreditCardStatementInfo, Member, MemberProfile, Wallet, WalletType } from '@/types';
-import { format, parseISO, isToday, isYesterday, differenceInDays } from 'date-fns';
+import { format, parseISO, isToday, isYesterday } from 'date-fns';
+import { calendarDate, calendarDay, vietnamDate } from './calendar';
+import { remainingStatement } from './cardManagement';
 import { vi } from 'date-fns/locale';
 
 /**
@@ -111,70 +116,55 @@ export function getMemberLabel(
   memberId?: string | Member,
   members?: MemberProfile[]
 ): { name: string; tag: string; avatar: string; color: string; badgeColor: string } {
-  if (members && members.length > 0) {
-    const found = members.find((m) => m.id === memberId);
-    if (found) {
-      return {
-        name: found.name,
-        tag: found.name,
-        avatar: found.avatar || '👤',
-        color: found.color || '#3b82f6',
-        badgeColor: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
-      };
-    }
+  const found = findMember(members || [], memberId);
+  if (found) {
+    return {
+      name: found.name, tag: found.name, avatar: found.avatar || '👤', color: found.color || '#3b82f6',
+      badgeColor: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
+    };
   }
 
-  // Fallback for default enum/legacy IDs
-  switch (memberId) {
-    case Member.HUSBAND:
-    case 'HUSBAND':
-      return { name: 'Chồng', tag: 'Anh', avatar: '👨', color: '#3b82f6', badgeColor: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
-    case Member.WIFE:
-    case 'WIFE':
-      return { name: 'Vợ Yêu', tag: 'Vợ Yêu', avatar: '👩', color: '#ec4899', badgeColor: 'bg-pink-500/15 text-pink-400 border-pink-500/30' };
-    case Member.FAMILY:
-    case 'FAMILY':
-      return { name: 'Cả nhà', tag: 'Chung', avatar: '👨‍👩‍👧', color: '#10b981', badgeColor: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
-    default:
-      return { name: memberId || 'Chung', tag: memberId || 'Chung', avatar: '👤', color: '#64748b', badgeColor: 'bg-slate-500/15 text-slate-400 border-slate-500/30' };
-  }
+  const name = memberDisplayName([], memberId || Member.FAMILY);
+  const common = !memberId || memberId === Member.FAMILY;
+  return {
+    name, tag: name, avatar: common ? '👨‍👩‍👧' : '👤', color: common ? '#10b981' : '#64748b',
+    badgeColor: common ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+  };
 }
 
 /**
  * Tính toán chu kỳ sao kê và ngày đến hạn thanh toán của Thẻ tín dụng
  */
-export function calculateCreditCardCycle(wallet: Wallet): CreditCardStatementInfo | null {
+export function calculateCreditCardCycle(wallet: Wallet, now = new Date(), wallets = [wallet]): CreditCardStatementInfo | null {
   if (wallet.type !== WalletType.CREDIT || !wallet.statementDay || !wallet.dueDay) {
     return null;
   }
 
-  const today = new Date();
-  const currentYear = today.getFullYear();
-  const currentMonth = today.getMonth(); // 0 - 11
-  const currentDate = today.getDate();
+  const today = vietnamDate(now);
+  const [year, month] = today.split('-').map(Number);
+  const nextDate = (day: number) => {
+    const thisMonth = calendarDate(year, month - 1, day);
+    return thisMonth >= today ? thisMonth : calendarDate(year, month, day);
+  };
 
-  const creditLimit = wallet.creditLimit || 0;
+  const capacity = creditCapacity(wallet, wallets);
+  const creditLimit = capacity.limit;
   // Số dư thẻ tín dụng luôn âm khi nợ, chuyển về số dương biểu thị dư nợ
   const currentDebt = Math.abs(wallet.balance < 0 ? wallet.balance : 0);
-  const availableLimit = Math.max(0, creditLimit - currentDebt);
+  const availableLimit = capacity.available;
 
-  // Tính ngày sao kê tiếp theo
-  let nextStatementDate = new Date(currentYear, currentMonth, wallet.statementDay);
-  if (currentDate > wallet.statementDay) {
-    // Nếu đã qua ngày sao kê tháng này, ngày sao kê tiếp là tháng sau
-    nextStatementDate = new Date(currentYear, currentMonth + 1, wallet.statementDay);
+  const statementDate = nextDate(wallet.statementDay);
+  let dueDate = nextDate(wallet.dueDay);
+  const actual = wallet.creditDetails?.statement;
+  if (actual) {
+    try {
+      calendarDay(actual.dueDate);
+      if ((remainingStatement(actual) ?? 0) > 0) dueDate = actual.dueDate;
+    } catch { /* Ignore invalid legacy statement dates. */ }
   }
-
-  // Tính ngày đến hạn thanh toán tiếp theo
-  let nextDueDate = new Date(currentYear, currentMonth, wallet.dueDay);
-  if (currentDate > wallet.dueDay) {
-    nextDueDate = new Date(currentYear, currentMonth + 1, wallet.dueDay);
-  }
-
-  const daysUntilDue = differenceInDays(nextDueDate, today);
-  const daysUntilStatement = differenceInDays(nextStatementDate, today);
-
-  const isUrgent = currentDebt > 0 && daysUntilDue >= 0 && daysUntilDue <= 3;
+  const daysUntilDue = calendarDay(dueDate) - calendarDay(today);
+  const daysUntilStatement = calendarDay(statementDate) - calendarDay(today);
+  const isUrgent = currentDebt > 0 && daysUntilDue <= 3;
 
   return {
     walletId: wallet.id,
@@ -185,11 +175,11 @@ export function calculateCreditCardCycle(wallet: Wallet): CreditCardStatementInf
     availableLimit,
     statementDay: wallet.statementDay,
     dueDay: wallet.dueDay,
-    daysUntilDue: Math.max(0, daysUntilDue),
-    daysUntilStatement: Math.max(0, daysUntilStatement),
+    daysUntilDue: daysUntilDue,
+    daysUntilStatement: daysUntilStatement,
     isUrgent,
-    dueDateFormatted: format(nextDueDate, 'dd/MM/yyyy'),
-    statementDateFormatted: format(nextStatementDate, 'dd/MM/yyyy'),
+    dueDateFormatted: formatDisplayDate(dueDate),
+    statementDateFormatted: formatDisplayDate(statementDate),
   };
 }
 
@@ -203,47 +193,49 @@ export interface BestCardRecommendation {
 /**
  * Thuật toán tính toán Thẻ tín dụng tối ưu nhất để quẹt hôm nay (Tối đa ngày miễn lãi)
  */
-export function getBestCreditCardForToday(wallets: Wallet[]): BestCardRecommendation | null {
+export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), transactions: Transaction[] = []): BestCardRecommendation | null {
   const creditCards = wallets.filter(
-    (w) => w.type === WalletType.CREDIT && !w.isArchived && w.statementDay && w.dueDay
+    (w) => w.type === WalletType.CREDIT && !w.isArchived && w.statementDay && w.dueDay && creditCapacity(w, wallets).available > 0
   );
 
   if (creditCards.length === 0) return null;
 
-  const today = new Date();
-  const currentDate = today.getDate();
-  const currentMonth = today.getMonth();
-  const currentYear = today.getFullYear();
+  const today = vietnamDate(now);
+  const [year, month] = today.split('-').map(Number);
 
   let bestCard: Wallet | null = null;
   let maxDaysFree = -1;
   let bestDueDateStr = '';
   let bestReason = '';
+  let bestRank = -Infinity;
 
   creditCards.forEach((card) => {
     const stmtDay = card.statementDay || 20;
     const dueDay = card.dueDay || 5;
 
-    let targetDueDate: Date;
-    // Nếu hôm nay đã qua ngày chốt sao kê, giao dịch này rơi vào kỳ sao kê tháng sau -> hạn trả là tháng kế tiếp nữa
-    if (currentDate >= stmtDay) {
-      targetDueDate = new Date(currentYear, currentMonth + 2, dueDay);
-    } else {
-      // Chưa qua ngày chốt sao kê tháng này -> hạn trả là tháng sau
-      targetDueDate = new Date(currentYear, currentMonth + 1, dueDay);
-    }
+    const afterStatement = today >= calendarDate(year, month - 1, stmtDay);
+    const statementMonth = month - 1 + (afterStatement ? 1 : 0);
+    const statementDate = calendarDate(year, statementMonth, stmtDay);
+    let dueDate = calendarDate(year, statementMonth, dueDay);
+    if (dueDate <= statementDate) dueDate = calendarDate(year, statementMonth + 1, dueDay);
+    const daysFree = calendarDay(dueDate) - calendarDay(today);
 
-    const daysFree = differenceInDays(targetDueDate, today);
-
-    if (daysFree > maxDaysFree) {
+    const capacity = creditCapacity(card, wallets);
+    const progress = creditProgress(card, transactions, now);
+    const hasRewardHeadroom = progress.rewards.some(row => row.reward < row.rule.capAmount);
+    const capped = progress.rewards.length > 0 && !hasRewardHeadroom;
+    const rank = daysFree + (hasRewardHeadroom ? 0.4 : capped ? -0.4 : 0) + 0.1 * capacity.available / (capacity.available + 1e6);
+    if (rank > bestRank) {
+      bestRank = rank;
       maxDaysFree = daysFree;
       bestCard = card;
-      bestDueDateStr = format(targetDueDate, 'dd/MM/yyyy');
-      if (currentDate >= stmtDay) {
-        bestReason = `Vừa qua ngày chốt sao kê (${stmtDay}/${currentMonth + 1}) nên được miễn lãi tối đa`;
+      bestDueDateStr = formatDisplayDate(dueDate);
+      if (afterStatement) {
+        bestReason = `Vừa qua ngày chốt sao kê (${stmtDay}/${month}) nên được miễn lãi tối đa`;
       } else {
-        bestReason = `Hạn trả nợ xa nhất (${bestDueDateStr})`;
+        bestReason = `Hạn trả dự kiến ${bestDueDateStr}`;
       }
+      bestReason += ` · Còn hạn mức ${formatVND(capacity.available)}${hasRewardHeadroom ? ' · Còn trần cashback' : capped ? ' · Đã chạm trần cashback' : ''}`;
     }
   });
 

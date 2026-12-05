@@ -1,4 +1,4 @@
-// FamilyFin PWA Service Worker - Web Push & Background Sync for iOS / Android / Desktop
+// SuperNaBo PWA Service Worker - Web Push & Background Sync for iOS / Android / Desktop
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
@@ -10,7 +10,7 @@ self.addEventListener('activate', (event) => {
 // Nhận thông báo Push từ máy chủ (Hỗ trợ iOS 16.4+ PWA & Web Standards)
 self.addEventListener('push', (event) => {
   let data = {
-    title: 'FamilyFin - Tài Chính Gia Đình',
+    title: 'SuperNaBo - Tài Chính Gia Đình',
     body: 'Có cập nhật tài chính mới từ gia đình!',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
@@ -49,10 +49,14 @@ self.addEventListener('notificationclick', (event) => {
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       // Nếu đã có tab/app đang mở, focus vào đó
       for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
+        if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+          if (event.notification.data?.bankIngest && 'navigate' in client) {
+            const app = await client.navigate('/').catch(() => null);
+            if (app) return app.focus();
+          }
           return client.focus();
         }
       }

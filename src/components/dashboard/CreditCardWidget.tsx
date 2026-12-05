@@ -1,5 +1,7 @@
 'use client';
 
+import { dueCountdownLabel } from '@/lib/utils/calendar';
+
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Wallet, WalletType } from '@/types';
@@ -12,9 +14,9 @@ interface CreditCardWidgetProps {
 }
 
 export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, onSelectCardForDetail }) => {
-  const { wallets } = useFinanceStore();
+  const { wallets, transactions } = useFinanceStore();
   const creditWallets = wallets.filter((w) => w.type === WalletType.CREDIT && !w.isArchived);
-  const bestCardRec = getBestCreditCardForToday(wallets);
+  const bestCardRec = getBestCreditCardForToday(wallets, undefined, transactions);
 
   if (creditWallets.length === 0) return null;
 
@@ -72,7 +74,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
       {/* 3. Danh Sách Thẻ Tín Dụng Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {creditWallets.map((wallet) => {
-          const cycle = calculateCreditCardCycle(wallet);
+          const cycle = calculateCreditCardCycle(wallet, undefined, wallets);
           if (!cycle) return null;
 
           const utilizationRate = cycle.creditLimit > 0 ? (cycle.currentDebt / cycle.creditLimit) * 100 : 0;
@@ -153,8 +155,8 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               {/* Footer hạn thanh toán */}
               <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                 <span>Khả dụng: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{formatVND(cycle.availableLimit)}</strong></span>
-                <span className={cycle.isUrgent ? 'text-rose-500 font-bold' : ''}>
-                  Hạn trả: Ngày {cycle.dueDay} (còn {cycle.daysUntilDue} ngày)
+                <span className={cycle.currentDebt > 0 && cycle.isUrgent ? 'text-rose-500 font-bold' : ''}>
+                  {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có dư nợ cần trả'}
                 </span>
               </div>
             </div>

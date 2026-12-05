@@ -1,24 +1,26 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { familyScope } from '@/lib/server/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { BankParserEngine } from '@/lib/parser/bankParser';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS } from '@/lib/constants/seedData';
-import { Transaction, TransactionType } from '@/types';
+import { Member, Transaction, TransactionType } from '@/types';
 import { CloudDbManager } from '@/lib/server/cloudDb';
-import { recalculateWalletBalances } from '@/lib/sync/merger';
 
-const EXPECTED_API_KEY = process.env.WEBHOOK_API_KEY || 'ff_live_secret_key_8888';
+export const runtime = 'nodejs';
+
+function authorized(req: NextRequest) {
+  const expected = process.env.WEBHOOK_API_KEY;
+  const supplied = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] || req.headers.get('x-api-key');
+  if (!expected || expected.length < 32 || !supplied) return false;
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(expected), digest(supplied));
+}
 
 export async function POST(req: NextRequest) {
+  if (!authorized(req)) return NextResponse.json({ success: false }, { status: 401 });
+  const familyCode = familyScope(req.nextUrl.searchParams.get('familyCode'));
+  if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
   try {
-    const authHeader = req.headers.get('authorization');
-    const xApiKey = req.headers.get('x-api-key');
-    const queryKey = req.nextUrl.searchParams.get('key');
-    const familyCode = req.nextUrl.searchParams.get('familyCode') || 'FAMILY-FIN-8888';
-
-    let providedKey = xApiKey || queryKey;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      providedKey = authHeader.substring(7);
-    }
-
     let rawText = '';
     let messageId = '';
     const contentType = req.headers.get('content-type') || '';
@@ -27,14 +29,11 @@ export async function POST(req: NextRequest) {
       const body = await req.json();
       rawText = body.rawMessage || body.text || body.message || body.body || JSON.stringify(body);
       messageId = body.messageId || '';
-      if (!providedKey && body.apiKey) {
-        providedKey = body.apiKey;
-      }
     } else {
       rawText = await req.text();
     }
 
-    if (!rawText || rawText.trim().length === 0) {
+    if (typeof rawText !== 'string' || !rawText.trim()) {
       return NextResponse.json(
         {
           success: false,
@@ -44,22 +43,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (providedKey && providedKey !== EXPECTED_API_KEY && EXPECTED_API_KEY !== 'ff_live_secret_key_8888') {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'API Key không hợp lệ. Vui lòng kiểm tra x-api-key hoặc Bearer token.',
-        },
-        { status: 401 }
-      );
-    }
-
     const currentFamilyData = await CloudDbManager.getFamilyData(familyCode);
 
     const parsed = BankParserEngine.parse(
       rawText,
       currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS,
-      currentFamilyData.categories || DEFAULT_CATEGORIES
+      currentFamilyData.categories || DEFAULT_CATEGORIES,
+      undefined, Member.FAMILY, currentFamilyData.members || []
     );
 
     // Nếu số tiền bằng 0 hoặc không bóc tách được số tiền hợp lệ -> Bỏ qua an toàn
@@ -75,7 +65,11 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date().toISOString();
-    const targetWalletId = parsed.walletId || (currentFamilyData.wallets?.[0]?.id || 'w-mb-chong');
+    const targetWalletId = parsed.walletId;
+    if (!targetWalletId || (parsed.type === TransactionType.TRANSFER &&
+        (!parsed.toWalletId || parsed.toWalletId === targetWalletId))) {
+      return NextResponse.json({ success: false, error: 'Không xác định được ví giao dịch.' }, { status: 422 });
+    }
 
     // === CHỐNG TRÙNG LẶP GIAO DỊCH (Anti-Duplication Protection) ===
     const existingTransactions = currentFamilyData.transactions || [];
@@ -94,8 +88,7 @@ export async function POST(req: NextRequest) {
       const isSameType = existingTx.type === parsed.type;
       const isSameAmount = existingTx.amount === parsed.amount;
       const timeDiff = Math.abs(
-        new Date(existingTx.date || existingTx.createdAt).getTime() -
-        new Date(parsed.date || now).getTime()
+        new Date(existingTx.createdAt || existingTx.date).getTime() - Date.parse(now)
       );
 
       if (isSameWallet && isSameType && isSameAmount && timeDiff < 15 * 60 * 1000) {
@@ -122,8 +115,8 @@ export async function POST(req: NextRequest) {
       amount: parsed.amount,
       walletId: targetWalletId,
       toWalletId: parsed.type === TransactionType.TRANSFER ? parsed.toWalletId : undefined,
-      categoryId: parsed.type !== TransactionType.TRANSFER ? (parsed.categoryId || 'cat-other-exp') : undefined,
-      member: parsed.member || (parsed.bank === 'BIDV' || parsed.bank === 'VPBANK' ? 'WIFE' : 'HUSBAND'),
+      categoryId: parsed.type !== TransactionType.TRANSFER ? (parsed.categoryId || (parsed.type === TransactionType.INCOME ? 'cat-other-inc' : 'cat-other-exp')) : undefined,
+      member: parsed.member || Member.FAMILY,
       date: parsed.date || now,
       note: parsed.note || (parsed.merchant ? `Thanh toán tại ${parsed.merchant}` : 'Giao dịch bóc tách tự động qua Email'),
       source: 'WEBHOOK',
@@ -133,16 +126,8 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
 
-    const newTransactionsList = [newTransaction, ...existingTransactions];
-    const updatedWallets = recalculateWalletBalances(
-      currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS,
-      newTransactionsList
-    );
-
     const updatedData = await CloudDbManager.saveFamilyData(familyCode, {
-      wallets: updatedWallets,
-      transactions: newTransactionsList,
-      categories: currentFamilyData.categories,
+      transactions: [newTransaction],
       updatedBy: 'AUTOMATION_WEBHOOK',
     });
 
@@ -170,12 +155,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET() {
-  return NextResponse.json({
-    status: 'online',
-    service: 'FamilyFin Bank Webhook Ingestion Engine',
-    version: '1.1.0',
-    supportedBanks: ['MBBank (Quân Đội)', 'BIDV', 'Techcombank', 'Vietcombank', 'TPBank', 'VPBank', 'Shopee Paylater'],
-    docs: 'Gửi POST request chứa raw text SMS hoặc JSON { rawMessage: "...", messageId: "..." } kèm header x-api-key',
-  });
+export async function GET(req: NextRequest) {
+  if (!authorized(req)) return NextResponse.json({ success: false }, { status: 401 });
+  return NextResponse.json({ status: 'online', service: 'SuperNaBo Bank Webhook' });
 }

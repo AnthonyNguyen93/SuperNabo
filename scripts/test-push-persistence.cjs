@@ -36,11 +36,15 @@ function load(file, dependencies = {}, globals = {}) {
   assert.equal(stored.length, 0);
   failRead = true;
   await assert.rejects(manager.getSubscriptions('OTHER'), /bền vững/);
+  let currentFamily = 'TEST';
   const route = load('src/app/api/v1/push/route.ts', {
+    '@/lib/server/session': {familyScope: requested => requested === currentFamily ? currentFamily : null},
     'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status || 200})}},
     '@/lib/server/pushManager': {assertPushConfigured() {}, PushNotificationManager: {saveSubscription: async () => false, removeSubscription: async (_, family) => assert.equal(family, 'CUSTOM')}},
   });
   assert.equal((await route.POST({json: async () => ({action: 'subscribe', ...entry})})).status, 503);
+  assert.equal((await route.POST({json: async () => ({action: 'unsubscribe', subscription: entry.subscription, familyCode: 'OTHER'})})).status, 403);
+  currentFamily = 'CUSTOM';
   assert.equal((await route.POST({json: async () => ({action: 'unsubscribe', subscription: entry.subscription, familyCode: 'CUSTOM'})})).status, 200);
   console.log('Push durable storage, failure handling and family-scoped unsubscribe passed');
 })().catch(error => {console.error(error); process.exitCode = 1;});

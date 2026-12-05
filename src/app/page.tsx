@@ -1,32 +1,48 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { PasscodeGate } from '@/components/navigation/PasscodeGate';
+import { WalletDialog } from '@/components/wallets/WalletDialog';
+import { formatVND } from '@/lib/utils/formatters';
 import { Header } from '@/components/navigation/Header';
 import { BottomNav, NavTab } from '@/components/navigation/BottomNav';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
 import { WalletList } from '@/components/wallets/WalletList';
 import { CardDraftPreview } from '@/components/wallets/CardDraftPreview';
+import { BankTriageInbox } from '@/components/dashboard/BankTriageInbox';
 import { WalletDetailModal } from '@/components/wallets/WalletDetailModal';
 import { MonthlyReportView } from '@/components/reports/MonthlyReportView';
 import { SettingsView } from '@/components/settings/SettingsView';
 import { TransactionFormModal } from '@/components/transactions/TransactionFormModal';
 import { SmartPasteModal } from '@/components/transactions/SmartPasteModal';
 import { WithdrawCashModal } from '@/components/transactions/WithdrawCashModal';
-import { Transaction, TransactionType, Wallet } from '@/types';
+import { Transaction, TransactionType, Wallet, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { setupGlobalTapSounds, unlockAudioEngine } from '@/lib/utils/soundAndHaptics';
 import { registerPushServiceWorker, autoSyncSubscriptionIfNeeded } from '@/lib/utils/pushClient';
 
 export default function Home() {
+  return <PasscodeGate>{openAccess => <FinanceHome openAccess={openAccess} />}</PasscodeGate>;
+}
+
+function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [notebook, setNotebook] = useState<{ tradeId?: string; transaction?: Transaction } | null>(null);
+  function openNotebook(tradeId?: string, transaction?: Transaction) {
+    setNotebook({ tradeId, transaction });
+    setActiveTab('settings');
+    setIsWalletDetailOpen(false);
+    window.scrollTo(0, 0);
+  }
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSmartPasteOpen, setIsSmartPasteOpen] = useState(false);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
 
   // Edit transaction state
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [deletingId, setDeletingId] = useState<string>();
 
   // Wallet detail popup state
   const [selectedWalletForDetail, setSelectedWalletForDetail] = useState<Wallet | null>(null);
@@ -37,14 +53,15 @@ export default function Home() {
   const [addModalSourceWalletId, setAddModalSourceWalletId] = useState<string | undefined>();
   const [addModalTargetWalletId, setAddModalTargetWalletId] = useState<string | undefined>();
 
-  const { wallets, fetchFromCloud } = useFinanceStore();
+  const { wallets, transactions, deleteTransaction, fetchFromCloud } = useFinanceStore();
+  const deleting = transactions.find(transaction => transaction.id === deletingId && !transaction.phoneTradeRole);
+  const negativeWallets = wallets.filter(wallet => !wallet.isArchived && wallet.type !== WalletType.CREDIT && wallet.balance < 0);
 
   useEffect(() => {
     setMounted(true);
     setupGlobalTapSounds();
     unlockAudioEngine();
     registerPushServiceWorker();
-    autoSyncSubscriptionIfNeeded();
 
     // Đồng bộ theme sáng/tối chuẩn xác theo state
     const isDark = useFinanceStore.getState().isDarkMode;
@@ -57,7 +74,12 @@ export default function Home() {
     }
 
     // Kéo dữ liệu mới nhất ngay khi mở app
-    fetchFromCloud(true);
+    let active = true;
+    void fetchFromCloud(true).then(() => {
+      if (!active) return;
+      const { members } = useFinanceStore.getState();
+      void autoSyncSubscriptionIfNeeded(members);
+    });
 
     // Chu kỳ đồng bộ nền khi ứng dụng đang mở (10 giây/lần)
     const syncInterval = setInterval(() => {
@@ -91,6 +113,7 @@ export default function Home() {
     window.addEventListener('pointerdown', handleUserInteraction, { passive: true });
 
     return () => {
+      active = false;
       clearInterval(syncInterval);
       document.removeEventListener('visibilitychange', handleReactivate);
       window.removeEventListener('focus', handleReactivate);
@@ -113,6 +136,7 @@ export default function Home() {
   };
 
   const handleOpenEditModal = (tx: Transaction) => {
+    if (tx.phoneTradeId) { openNotebook(tx.phoneTradeId); return; }
     setEditingTransaction(tx);
     setIsAddModalOpen(true);
   };
@@ -140,9 +164,9 @@ export default function Home() {
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="flex flex-col items-center space-y-4">
           <div className="w-20 h-20 rounded-3xl overflow-hidden shadow-2xl shadow-amber-500/30 ring-4 ring-amber-400/50 animate-pulse bg-amber-400/10 flex items-center justify-center">
-            <img src="/logo.png" alt="Nabo Final Logo" className="w-full h-full object-cover" />
+            <img src="/logo.png" alt="SuperNaBo Logo" className="w-full h-full object-cover" />
           </div>
-          <span className="text-sm font-bold text-slate-300 tracking-wide">Đang khởi tạo Nabo Final...</span>
+          <span className="text-sm font-bold text-slate-300 tracking-wide">Đang khởi tạo SuperNaBo...</span>
         </div>
       </div>
     );
@@ -155,9 +179,13 @@ export default function Home() {
 
       {/* Main Content Area (Responsive max-w-4xl centered) */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 pb-safe-nav">
-        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu riêng. Cloud/API đã tắt. Không ghi vào dữ liệu thật.</p>}
+        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu thử riêng, mở trực tiếp để kiểm tra.</p>}
+        {negativeWallets.length > 0 && <div role="status" className="mb-4 break-words rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          <span className="font-semibold">Ví đang âm</span> · {negativeWallets.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
+        </div>}
         {activeTab === 'dashboard' && (
           <div className="space-y-6 animate-fade-in">
+            <BankTriageInbox onNotebook={tx => openNotebook(undefined, tx)} />
             {/* Thẻ chỉ số tổng quan (Bấm vào nhảy sang tab Báo cáo) */}
             <SummaryCards
               onNavigateTab={(tab) => setActiveTab(tab)}
@@ -167,12 +195,15 @@ export default function Home() {
             <RecentTransactions
               onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
               onEditTransaction={handleOpenEditModal}
+              onDeleteTransaction={setDeletingId}
             />
           </div>
         )}
 
         {activeTab === 'wallets' && (
           <div className="animate-fade-in">
+            <button type="button" className="mb-3 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"
+              onClick={() => openNotebook()}>Mở Sổ máy</button>
             <CardDraftPreview>{(cards, count, controls) => <WalletList
               additionalCards={cards}
               additionalCreditCount={count}
@@ -188,13 +219,13 @@ export default function Home() {
 
         {activeTab === 'reports' && (
           <div className="animate-fade-in">
-            <MonthlyReportView onEditTransaction={handleOpenEditModal} />
+            <MonthlyReportView onEditTransaction={handleOpenEditModal} onDeleteTransaction={setDeletingId} />
           </div>
         )}
 
         {activeTab === 'settings' && (
           <div className="animate-fade-in">
-            <SettingsView />
+            <SettingsView openAccess={openAccess} openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} bankTransaction={notebook?.transaction} />
           </div>
         )}
       </main>
@@ -202,7 +233,7 @@ export default function Home() {
       {/* Fixed Mobile-first Bottom Navigation Bar */}
       <BottomNav
         activeTab={activeTab}
-        onTabChange={(tab) => setActiveTab(tab)}
+        onTabChange={tab => { setNotebook(null); setActiveTab(tab); }}
         onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
       />
 
@@ -217,6 +248,7 @@ export default function Home() {
         initialSourceWalletId={addModalSourceWalletId}
         initialTargetWalletId={addModalTargetWalletId}
         editingTransaction={editingTransaction}
+        onDeleteTransaction={setDeletingId}
       />
 
       <SmartPasteModal
@@ -242,7 +274,25 @@ export default function Home() {
         }}
         onPayCreditCard={handlePayCreditCard}
         onEditTransaction={handleOpenEditModal}
+        onDeleteTransaction={setDeletingId}
       />
+      {deleting && <WalletDialog title="Xóa giao dịch" onClose={() => setDeletingId(undefined)}>
+        <div className="mt-4 space-y-4">
+          <p className="break-words">{deleting.note || 'Giao dịch'} · {formatVND(deleting.amount)}</p>
+          <p className="text-sm">Số dư và báo cáo sẽ được cập nhật sau khi xóa.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="min-h-11 rounded-xl border px-4" onClick={() => setDeletingId(undefined)}>Hủy</button>
+            <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 font-semibold text-white" onClick={() => {
+              deleteTransaction(deleting.id);
+              setDeletingId(undefined);
+              if (editingTransaction?.id === deleting.id) {
+                setEditingTransaction(null);
+                setIsAddModalOpen(false);
+              }
+            }}>Xóa giao dịch này</button>
+          </div>
+        </div>
+      </WalletDialog>}
     </div>
   );
 }

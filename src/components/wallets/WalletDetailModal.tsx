@@ -1,5 +1,9 @@
 'use client';
 
+import { categoryDisplayName, walletHolderName } from '@/lib/utils/memberPresentation';
+
+import { dueCountdownLabel } from '@/lib/utils/calendar';
+
 import React, { useState } from 'react';
 import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -36,6 +40,7 @@ interface WalletDetailModalProps {
   onOpenAddModalForWallet?: (walletId: string, type: TransactionType) => void;
   onPayCreditCard?: (cardId: string) => void;
   onEditTransaction?: (tx: Transaction) => void;
+  onDeleteTransaction: (id: string) => void;
 }
 
 export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
@@ -45,15 +50,16 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   onOpenAddModalForWallet,
   onPayCreditCard,
   onEditTransaction,
+  onDeleteTransaction,
 }) => {
-  const { wallets, transactions, categories, members, deleteTransaction, selectedMonth, selectedYear } = useFinanceStore();
+  const { wallets, transactions, categories, members, selectedMonth, selectedYear } = useFinanceStore();
   const [filterPeriod, setFilterPeriod] = useState<'MONTH' | 'ALL'>('MONTH');
 
   if (!isOpen || !wallet) return null;
 
   const activeWallet = wallets.find((w) => w.id === wallet.id) || wallet;
   const isCredit = activeWallet.type === WalletType.CREDIT;
-  const cycle = isCredit ? calculateCreditCardCycle(activeWallet) : null;
+  const cycle = isCredit ? calculateCreditCardCycle(activeWallet, undefined, wallets) : null;
 
   // Lọc các giao dịch liên quan đến ví này
   const walletTransactions = transactions
@@ -87,6 +93,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   let totalReceived = 0;
 
   walletTransactions.forEach((tx) => {
+    if (tx.phoneTradeRole === 'profit') return;
     if (tx.walletId === activeWallet.id) {
       if (tx.type === TransactionType.EXPENSE || tx.type === TransactionType.TRANSFER) {
         totalSpent += tx.amount;
@@ -127,6 +134,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng chi tiết ví"
             className="absolute top-4 right-4 w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-black/25 hover:bg-black/45 text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
           >
             <X className="w-5 h-5" />
@@ -140,7 +148,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               <div className="flex items-center space-x-2 flex-wrap">
                 <h3 className="text-lg font-semibold tracking-tight">{activeWallet.name}</h3>
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-white/20 text-white backdrop-blur-sm">
-                  {getMemberLabel(activeWallet.owner, members).name}
+                  {walletHolderName(activeWallet.cardHolder, activeWallet.owner, members)}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-white/80 font-mono mt-0.5">
@@ -155,7 +163,6 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                   : activeWallet.type === WalletType.CASH
                   ? 'Ví tiền mặt chi tiêu'
                   : 'Quỹ tiết kiệm gia đình'}
-                {activeWallet.cardHolder ? ` • ${activeWallet.cardHolder}` : ''}
               </p>
             </div>
           </div>
@@ -173,8 +180,9 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                   : 'Số dư khả dụng:'}
               </span>
               <span className="text-2xl sm:text-3xl font-semibold tracking-tight mt-0.5 block">
-                {isCredit && cycle ? formatVND(cycle.currentDebt) : formatVND(activeWallet.balance)}
+                {formatVND(isCredit ? Math.max(0, -activeWallet.balance) : activeWallet.balance)}
               </span>
+              {isCredit && activeWallet.balance > 0 && <p className="text-sm font-semibold">Số dư có {formatVND(activeWallet.balance)}</p>}
             </div>
 
             {isCredit && cycle && (
@@ -195,10 +203,10 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                 <span className="font-bold text-amber-300">Còn {cycle.daysUntilStatement} ngày</span>
               </div>
               <div className="flex justify-between">
-                <span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
+                {cycle.currentDebt > 0 ? <><span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
                 <span className={`font-bold ${cycle.isUrgent ? 'text-rose-300 animate-pulse' : 'text-emerald-300'}`}>
-                  Hạn trả: {cycle.daysUntilDue} ngày
-                </span>
+                  {dueCountdownLabel(cycle.daysUntilDue)}
+                </span></> : <span>Không có dư nợ cần trả</span>}
               </div>
             </div>
           )}
@@ -329,7 +337,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center space-x-1.5">
                         <span className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
-                          {isTransfer ? 'Chuyển khoản / Trả thẻ' : category?.name || 'Giao dịch'}
+                          {isTransfer ? 'Chuyển khoản / Trả thẻ' : categoryDisplayName(category, members) || 'Giao dịch'}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded-md font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">
                           {getMemberLabel(tx.member, members).name}
@@ -368,12 +376,10 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                       <Edit3 className="w-4 h-4" />
                     </button>
 
-                    <button
+                    <button disabled={Boolean(tx.phoneTradeRole)}
                       type="button"
                       onClick={() => {
-                        if (confirm('Bạn có chắc muốn xoá giao dịch này?')) {
-                          deleteTransaction(tx.id);
-                        }
+                        onDeleteTransaction(tx.id);
                       }}
                       className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                       title="Xoá giao dịch"

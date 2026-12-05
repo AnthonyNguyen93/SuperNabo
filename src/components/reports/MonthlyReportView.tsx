@@ -1,5 +1,10 @@
 'use client';
 
+import { CompactVndTick } from '@/components/ui/CompactVndTick';
+
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
+import { budgetRate, budgetTotals, pocketSavingsLabel } from '@/lib/utils/reportMetrics';
+
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, TransactionType, Category, Transaction } from '@/types';
@@ -35,6 +40,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
+import { inFinancialReport, transactionFlow } from '@/lib/utils/financeFlows';
+import { FlowScopeToggle } from '@/components/dashboard/FlowScopeToggle';
 import { CashflowTrendChart } from '@/components/dashboard/CashflowTrendChart';
 
 const COLORS = [
@@ -51,18 +58,19 @@ const COLORS = [
 
 interface MonthlyReportViewProps {
   onEditTransaction?: (tx: Transaction) => void;
+  onDeleteTransaction: (id: string) => void;
 }
 
-export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTransaction }) => {
+export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTransaction, onDeleteTransaction }) => {
   const {
     transactions,
     categories,
     members,
     updateCategory,
-    deleteTransaction,
     selectedMonth,
     selectedYear,
     getMonthlySummary,
+    includeResale,
   } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
@@ -81,7 +89,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
     .forEach((cat) => {
       categoryExpenseMap[cat.id] = {
         id: cat.id,
-        name: cat.name,
+        name: categoryDisplayName(cat, members) || cat.name,
         amount: 0,
         color: cat.color || '#94a3b8',
         icon: cat.icon || 'MoreHorizontal',
@@ -95,14 +103,14 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
       if (
         getMonth(d) + 1 === selectedMonth &&
         getYear(d) === selectedYear &&
-        tx.type === TransactionType.EXPENSE
+        tx.type === TransactionType.EXPENSE && inFinancialReport(tx, includeResale)
       ) {
         const catId = tx.categoryId || 'cat-other-exp';
         if (!categoryExpenseMap[catId]) {
           const cat = categories.find((c) => c.id === catId);
           categoryExpenseMap[catId] = {
             id: catId,
-            name: cat?.name || 'Chi tiêu khác',
+            name: categoryDisplayName(cat, members) || 'Chi tiêu khác',
             amount: 0,
             color: cat?.color || '#94a3b8',
             icon: cat?.icon || 'MoreHorizontal',
@@ -128,27 +136,19 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
     }));
 
   // 2. Dữ liệu so sánh Thu - Chi qua các tháng gần đây
-  const monthlyComparisonData = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    .filter((m) => m <= selectedMonth)
-    .slice(-6)
-    .map((m) => {
-      const s = getMonthlySummary(selectedYear, m);
-      return {
-        month: `T${m}`,
-        'Thu Nhập': s.totalIncome,
-        'Chi Tiêu': s.totalExpense,
-        'Tiết Kiệm': Math.max(0, s.netSavings),
-      };
-    });
+  const monthlyComparisonData = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(selectedYear, selectedMonth - 1 - (5 - index), 1);
+    const month = date.getMonth() + 1;
+    const s = getMonthlySummary(date.getFullYear(), month);
+    return {
+      month: `T${month}`, 'Thu Nhập': s.totalIncome, 'Chi Tiêu': s.totalExpense,
+      'Tiết Kiệm': s.savingsContributions || 0,
+    };
+  });
 
   // 3. Tổng ngân sách tháng và tính toán cảnh báo
-  const totalMonthlyBudget = categories
-    .filter((c) => c.type === 'EXPENSE')
-    .reduce((sum, c) => sum + (c.monthlyBudget || 0), 0);
-
-  const totalSpent = summary.totalExpense;
-  const budgetUtilizationRate =
-    totalMonthlyBudget > 0 ? (totalSpent / totalMonthlyBudget) * 100 : 0;
+  const { spent: totalSpent, limit: totalMonthlyBudget, count: budgetedCount } = budgetTotals(categoryExpenseList);
+  const budgetUtilizationRate = budgetRate(totalSpent, totalMonthlyBudget);
 
   const handleOpenBudgetModal = (cat: Category) => {
     setEditingBudgetCat(cat);
@@ -209,10 +209,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
             Tỷ Lệ Tích Lũy Túi
           </span>
           <div className="text-base sm:text-lg font-bold text-amber-500 mt-1">
-            {summary.totalIncome > 0
-              ? (((summary.cashFlowNet ?? 0) / summary.totalIncome) * 100).toFixed(1)
-              : '0.0'}
-            %
+            {pocketSavingsLabel(summary.totalIncome, summary.cashFlowNet ?? 0)}
           </div>
           <span className="text-[10px] text-slate-400 block mt-0.5">
             Dựa trên dòng tiền túi
@@ -220,6 +217,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
         </div>
       </div>
 
+      <FlowScopeToggle />
       {/* 2. Biểu đồ sóng dòng tiền tích lũy 6 tháng */}
       <CashflowTrendChart isClickable={false} />
 
@@ -311,7 +309,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           Xu Hướng Tài Chính Các Tháng Gần Đây
         </h3>
         <p className="text-xs text-slate-500 mb-3">
-          So sánh tương quan giữa Thu nhập, Chi tiêu thực tế và Tiết kiệm
+          Cột Tiết Kiệm là số tiền chuyển vào các quỹ tiết kiệm.
         </p>
 
         <div className="h-60 w-full">
@@ -325,7 +323,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <YAxis
                 stroke="#94a3b8"
                 fontSize={10}
-                tickFormatter={(v) => formatCompactVND(v)}
+                tick={<CompactVndTick />}
                 tickLine={false}
               />
               <Tooltip
@@ -408,9 +406,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Hạn Mức Ngân Sách Tháng {selectedMonth}/{selectedYear}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium" title={totalMonthlyBudget > 0 ? `${formatVND(totalSpent)} / ${formatVND(totalMonthlyBudget)}` : undefined}>
                 {totalMonthlyBudget > 0
-                  ? `${formatCompactVND(totalSpent)} / ${formatCompactVND(totalMonthlyBudget)} (${budgetUtilizationRate.toFixed(0)}%) • Chạm để ${isBudgetExpanded ? 'thu gọn' : 'mở rộng'}`
+                  ? `${budgetedCount} danh mục đã đặt hạn mức · ${formatCompactVND(totalSpent)} / ${formatCompactVND(totalMonthlyBudget)}`
                   : `Chưa đặt hạn mức • Chạm để ${isBudgetExpanded ? 'thu gọn' : 'cài đặt'}`}
               </p>
             </div>
@@ -429,7 +427,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div className="flex justify-between items-center text-xs sm:text-sm mb-1.5">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">
-                    Tiến độ chi tiêu tổng ngân sách:
+                    Chi trong các danh mục có hạn mức
                   </span>
                   <span
                     className={`font-bold ${
@@ -460,11 +458,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
             {/* Category Budget Cards */}
             <div className="space-y-2.5">
-              {categoryExpenseList.slice(0, 8).map((item) => {
+              {categoryExpenseList.map((item) => {
                 const catObj = categories.find((c) => c.id === item.id);
                 const budget = item.budget || 0;
                 const hasBudget = budget > 0;
-                const rate = hasBudget ? (item.amount / budget) * 100 : 0;
+                const rate = budgetRate(item.amount, budget);
                 const isOverspent = hasBudget && item.amount > budget;
 
                 return (
@@ -490,7 +488,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                           <span className="text-sm font-bold text-slate-900 dark:text-slate-100 block">
                             {formatVND(item.amount)}
                           </span>
-                          <span className="text-xs text-slate-400 font-medium">
+                          <span className="text-xs text-slate-400 font-medium" title={hasBudget ? formatVND(budget) : undefined}>
                             {hasBudget
                               ? `Hạn mức: ${formatCompactVND(budget)}`
                               : 'Chưa đặt hạn mức'}
@@ -564,7 +562,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           const monthTxs = transactions.filter((tx) => {
             try {
               const d = parseISO(tx.date);
-              return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
+              return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear &&
+                (transactionFlow(tx) === 'INTERNAL' || inFinancialReport(tx, includeResale));
             } catch (e) {
               return false;
             }
@@ -604,7 +603,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       <div className="min-w-0">
                         <div className="flex items-center space-x-1.5">
                           <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                            {isTransfer ? 'Chuyển tiền / Trả nợ thẻ' : category?.name || 'Chi tiêu khác'}
+                            {isTransfer ? 'Chuyển tiền / Trả nợ thẻ' : categoryDisplayName(category, members) || 'Chi tiêu khác'}
                           </span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600">
                             {getMemberLabel(tx.member, members).name}
@@ -642,13 +641,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                         </button>
                       )}
 
-                      <button
+                      <button disabled={Boolean(tx.phoneTradeRole)}
                         type="button"
-                        onClick={() => {
-                          if (confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) {
-                            deleteTransaction(tx.id);
-                          }
-                        }}
+                        onClick={() => onDeleteTransaction(tx.id)}
                         className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                         title="Xóa giao dịch"
                       >

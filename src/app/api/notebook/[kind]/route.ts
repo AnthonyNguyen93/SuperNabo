@@ -1,3 +1,4 @@
+import {previewMode} from '@/lib/server/notebookAuth';
 import {NextRequest,NextResponse} from 'next/server';
 import {ResourceKind,validateResource} from '@/lib/utils/notebookSync';
 import {getResource,putResource,RevisionConflict} from '@/lib/server/notebookCloud';
@@ -12,7 +13,8 @@ export async function GET(request:NextRequest) {
   try {
     const kind = kindOf(request);if (!kind) return apiError(404,'NOT_FOUND','Không tìm thấy.');
     const family = resourceFamily(request);
-    if (!family) return apiError(400,'INVALID_FAMILY','Mã gia đình chưa hợp lệ.');
+    if (!family) return previewMode() ? apiError(400,'INVALID_FAMILY','Phạm vi preview chưa hợp lệ.') :
+      apiError(403,'FAMILY_FORBIDDEN','Không có quyền truy cập gia đình này.');
     return NextResponse.json(await getResource(family,kind),{headers:{'Cache-Control':'no-store'}});
   } catch {return apiError(503,'UNAVAILABLE','Chưa đọc được cloud. Giữ nguyên bản trên thiết bị.');}
 }
@@ -21,7 +23,8 @@ export async function PUT(request:NextRequest) {
   try {
     const kind = kindOf(request);if (!kind) return apiError(404,'NOT_FOUND','Không tìm thấy.');
     const family = resourceFamily(request);
-    if (!family) return apiError(400,'INVALID_FAMILY','Mã gia đình chưa hợp lệ.');
+    if (!family) return previewMode() ? apiError(400,'INVALID_FAMILY','Phạm vi preview chưa hợp lệ.') :
+      apiError(403,'FAMILY_FORBIDDEN','Không có quyền truy cập gia đình này.');
     let body,data;
     try {
       body = await boundedJson(request,600000);

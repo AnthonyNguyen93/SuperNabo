@@ -1,3 +1,6 @@
+import type { MemberProfile } from '@/types';
+import { DEVICE_MEMBER_KEY, resolveDeviceMember } from '@/lib/utils/memberPresentation';
+
 // Frontend Web Push Notification Client for iOS & Modern Browsers
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -70,13 +73,7 @@ export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistra
   }
 }
 
-export async function subscribeUserToPush({
-  familyCode,
-  memberName,
-}: {
-  familyCode: string;
-  memberName: string;
-}): Promise<{ success: boolean; message: string }> {
+export async function subscribeUserToPush(memberName: string): Promise<{ success: boolean; message: string }> {
   if (!isPushSupported()) {
     if (isIosDevice() && !isStandaloneMode()) {
       return {
@@ -98,7 +95,7 @@ export async function subscribeUserToPush({
       return {
         success: false,
         message:
-          'Bạn đã từ chối cấp quyền thông báo. Hãy vào Cài đặt của iPhone > FamilyFin để cho phép thông báo.',
+          'Bạn đã từ chối cấp quyền thông báo. Hãy vào Cài đặt của iPhone > SuperNaBo để cho phép thông báo.',
       };
     }
 
@@ -144,7 +141,6 @@ export async function subscribeUserToPush({
       body: JSON.stringify({
         action: 'subscribe',
         subscription: subscription.toJSON(),
-        familyCode,
         memberName,
         deviceName,
       }),
@@ -171,7 +167,7 @@ export async function subscribeUserToPush({
   }
 }
 
-export async function unsubscribeUserFromPush(familyCode: string = 'FAMILY-FIN-8888'): Promise<{ success: boolean; message: string }> {
+export async function unsubscribeUserFromPush(): Promise<{ success: boolean; message: string }> {
   try {
     const subscription = await getExistingSubscription();
     if (subscription) {
@@ -181,7 +177,6 @@ export async function unsubscribeUserFromPush(familyCode: string = 'FAMILY-FIN-8
         body: JSON.stringify({
           action: 'unsubscribe',
           subscription: subscription.toJSON(),
-          familyCode,
         }),
       });
       const data = await res.json();
@@ -242,7 +237,7 @@ export async function sendTestNotification(): Promise<{ success: boolean; messag
 /**
  * Tự động đồng bộ lại subscription lên Cloud khi mở app nếu người dùng đã cấp quyền
  */
-export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-FIN-8888') {
+export async function autoSyncSubscriptionIfNeeded(members: MemberProfile[], selectedId?: string) {
   if (typeof window === 'undefined' || !isPushSupported()) return;
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -255,8 +250,7 @@ export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-
     if (!keyRes.ok || !keyData.success || !keyData.publicKey ||
         !subscriptionUsesKey(sub, urlBase64ToUint8Array(keyData.publicKey))) return;
 
-    const savedMember = localStorage.getItem('familyfin_device_member') || 'HUSBAND';
-    const memberName = savedMember === 'WIFE' ? 'NGUYỄN NHẬT HÀ' : 'NGUYỄN THÀNH NAM';
+    const member = resolveDeviceMember(members, selectedId ?? localStorage.getItem(DEVICE_MEMBER_KEY));
 
     await fetch('/api/v1/push', {
       method: 'POST',
@@ -264,8 +258,7 @@ export async function autoSyncSubscriptionIfNeeded(familyCode: string = 'FAMILY-
       body: JSON.stringify({
         action: 'subscribe',
         subscription: sub.toJSON(),
-        familyCode,
-        memberName,
+        memberName: member?.name || 'Thành viên',
         deviceName: isIosDevice() ? 'iPhone' : 'Web Device',
       }),
     });

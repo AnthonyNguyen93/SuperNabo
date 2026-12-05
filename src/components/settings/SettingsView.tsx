@@ -1,12 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import type { Transaction } from '@/types';
+import { GmailSettings } from './GmailSettings';
+import { matchesStoredFamily } from '@/lib/utils/familyStorage';
+
+import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ProductPrices } from './ProductPrices';
+import { useNotebookCloud } from './useNotebookCloud';
+import type { Notebook } from '@/lib/utils/phoneNotebook';
+import { categoryDisplayName, DEVICE_MEMBER_KEY, resolveDeviceMember } from '@/lib/utils/memberPresentation';
 import { MemberProfile } from '@/types';
 import {
+  autoSyncSubscriptionIfNeeded,
   isPushSupported,
   isIosDevice,
   isStandaloneMode,
@@ -19,7 +27,6 @@ import {
   Download,
   Upload,
   RotateCcw,
-  Copy,
   Check,
   Trash2,
   Edit3,
@@ -43,17 +50,15 @@ import {
   Send,
 } from 'lucide-react';
 
-export const SettingsView: React.FC = () => {
+export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolean; focusTrade?: string; bankTransaction?: Transaction }> = ({ openAccess, openNotebook, focusTrade, bankTransaction }) => {
   const {
     familySyncCode,
-    setFamilySyncCode,
     fetchFromCloud,
     pushToCloud,
     lastSyncedAt,
     isSyncing,
     exportDataJSON,
     importDataJSON,
-    resetToSeedData,
     loadSampleDemoData,
     clearAllDataToZero,
     snapshots,
@@ -62,16 +67,16 @@ export const SettingsView: React.FC = () => {
     deleteSnapshot,
     categories,
     addCategory,
+    updateCategory,
     deleteCategory,
     members,
     addMember,
     updateMember,
     deleteMember,
   } = useFinanceStore();
-
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [syncCodeInput, setSyncCodeInput] = useState(familySyncCode);
+  const notebookSync = useNotebookCloud('notebook');
+  const stageNotebook = useRef(notebookSync.stageRestore);
+  stageNotebook.current = notebookSync.stageRestore;
 
   // Form thêm danh mục
   const [newCatName, setNewCatName] = useState('');
@@ -91,26 +96,19 @@ export const SettingsView: React.FC = () => {
   const [editMemberAvatar, setEditMemberAvatar] = useState('');
   const [editMemberColor, setEditMemberColor] = useState('');
 
-  const handleCopyCode = () => {
-    navigator.clipboard.writeText(familySyncCode);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-  };
-
-  const wifeShareUrl = typeof window !== 'undefined' ? `${window.location.origin}` : 'http://192.168.1.30:3000';
-
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(wifeShareUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
-  };
-
-  const handleSaveSyncCode = () => {
-    if (syncCodeInput.trim()) {
-      setFamilySyncCode(syncCodeInput);
-      alert(`Đã cập nhật Mã Gia Đình: ${syncCodeInput.toUpperCase()}`);
-    }
-  };
+  const [confirmation, setConfirmation] = useState<{ action: string; run: (code: string) => boolean } | null>(null);
+  const [notice, setNotice] = useState('');
+  function confirmReplacement(action: string, run: (code: string) => boolean) {
+    setNotice('');
+    setConfirmation({ action, run });
+  }
+  async function lockApp() {
+    try {
+      const response = await fetch('/api/auth/session', { method: 'DELETE' });
+      if (!response.ok) throw Error();
+      window.dispatchEvent(new Event('supernabo:session-locked'));
+    } catch { setNotice('Chưa khóa được phiên. Hãy thử lại khi kết nối ổn định.'); }
+  }
 
   const [isCloudSyncExpanded, setIsCloudSyncExpanded] = useState(false);
   const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
@@ -121,7 +119,8 @@ export const SettingsView: React.FC = () => {
   const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>('default');
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
-  const [activeMemberId, setActiveMemberId] = useState<string>('HUSBAND');
+  const [deviceMemberId, setDeviceMemberId] = useState<string|null>(null);
+  const deviceMember = resolveDeviceMember(members, deviceMemberId);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [isIosStandalone, setIsIosStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
@@ -129,10 +128,7 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     setIsIos(isIosDevice());
     setIsIosStandalone(isStandaloneMode());
-    const savedMember = typeof window !== 'undefined' ? localStorage.getItem('familyfin_device_member') : null;
-    if (savedMember) {
-      setActiveMemberId(savedMember);
-    }
+    setDeviceMemberId(localStorage.getItem(DEVICE_MEMBER_KEY));
 
     async function checkSub() {
       if (!isPushSupported()) {
@@ -153,16 +149,11 @@ export const SettingsView: React.FC = () => {
     setPushMessage(null);
     try {
       if (isPushSubscribed) {
-        const res = await unsubscribeUserFromPush(familySyncCode);
+        const res = await unsubscribeUserFromPush();
         if (res.success) setIsPushSubscribed(false);
         setPushMessage(res.message);
       } else {
-        const curMember = members.find((m) => m.id === activeMemberId);
-        const curMemberName = curMember ? curMember.name : (activeMemberId === 'WIFE' ? 'Nguyễn Nhật Hà' : 'Nguyễn Thành Nam');
-        const res = await subscribeUserToPush({
-          familyCode: familySyncCode,
-          memberName: curMemberName,
-        });
+        const res = await subscribeUserToPush(deviceMember?.name || 'Thành viên');
         setPushMessage(res.message);
         if (res.success) {
           setIsPushSubscribed(true);
@@ -190,12 +181,16 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleExport = () => {
-    const jsonStr = exportDataJSON();
+    if (!notebookSync.loaded || notebookSync.status === 'loading') {
+      setNotice('Chưa đọc được Sổ máy. Hãy tải lại trước khi xuất bản sao lưu đầy đủ.');
+      return;
+    }
+    const jsonStr = exportDataJSON(notebookSync.data as Notebook);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `familyfin-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `supernabo-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -203,18 +198,25 @@ export const SettingsView: React.FC = () => {
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      if (content) {
-        const success = importDataJSON(content);
-        if (success) {
-          alert('Khôi phục dữ liệu thành công!');
-        } else {
-          alert('File JSON không hợp lệ hoặc sai định dạng!');
+    reader.onload = async (event) => {
+      try {
+        const content = event.target?.result;
+        if (typeof content !== 'string' || !content) throw Error();
+        const data = JSON.parse(content);
+        const legacy = data?.familySyncCode;
+        if (legacy && (typeof legacy !== 'string' || !await matchesStoredFamily(legacy, familySyncCode))) throw Error();
+        if (legacy) {
+          data.familyId ??= familySyncCode;
+          delete data.familySyncCode;
         }
+        confirmReplacement('Nhập bản sao lưu', code => importDataJSON(JSON.stringify(data), code, book => stageNotebook.current(book)));
+      } catch {
+        setNotice('Bản sao lưu không hợp lệ hoặc thuộc phạm vi dữ liệu khác.');
       }
     };
+    reader.onerror = () => setNotice('Không đọc được tệp sao lưu.');
     reader.readAsText(file);
   };
 
@@ -272,7 +274,19 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <ProductPrices />
+      <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade} bankTransaction={bankTransaction} sync={notebookSync}/>
+      <GmailSettings />
+      {!openAccess && <button type="button" onClick={lockApp}
+        className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {confirmation && <ReplacementDialog action={confirmation.action} onCancel={() => setConfirmation(null)}
+        onConfirm={code => {
+          try {
+            if (!confirmation.run(code)) return 'Dữ liệu không hợp lệ hoặc không lưu được điểm khôi phục.';
+            setConfirmation(null); setNotice('Đã hoàn tất. Điểm khôi phục đã lưu trên thiết bị.');
+          } catch { return 'Chưa hoàn tất thao tác. Hãy kiểm tra dung lượng lưu trữ và thử lại.'; }
+        }}/>}
+
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
@@ -290,7 +304,7 @@ export const SettingsView: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Đổ chuông & báo rung khi vợ/chồng tạo giao dịch mới hoặc sửa số tiền
+                Nhận tin khi thành viên trong gia đình thêm giao dịch hoặc sửa số tiền
               </p>
             </div>
           </div>
@@ -323,33 +337,35 @@ export const SettingsView: React.FC = () => {
           {/* Chọn thành viên sở hữu thiết bị này */}
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              iPhone này do ai sử dụng?
+              Thiết bị này do ai sử dụng?
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {members.filter((m) => m.id !== 'FAMILY').map((m) => {
-                const isSelected = activeMemberId === m.id;
+              {members.map((m) => {
+                const isSelected = deviceMember?.id === m.id;
                 return (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => {
-                      setActiveMemberId(m.id);
-                      localStorage.setItem('familyfin_device_member', m.id);
+                      setDeviceMemberId(m.id);
+                      localStorage.setItem(DEVICE_MEMBER_KEY, m.id);
+                      if (isPushSubscribed) void autoSyncSubscriptionIfNeeded(members, m.id);
                     }}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 border transition-all cursor-pointer ${
+                    aria-pressed={isSelected}
+                    className={`min-h-[44px] min-w-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-500/30 ring-2 ring-indigo-500/20'
                         : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span>{m.avatar || '👤'}</span>
-                    <span className="truncate">{m.name}</span>
+                    <span className="min-w-0 break-words text-left">{m.name}</span>
                   </button>
                 );
               })}
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
-              (Khi {members.find((m) => m.id === activeMemberId)?.name || 'bạn'} tạo giao dịch, hệ thống sẽ gửi thông báo sang máy của người thân và không tự báo máy của bạn)
+              Giao dịch được gửi đến các thiết bị trong gia đình đã bật thông báo.
             </p>
           </div>
 
@@ -438,10 +454,7 @@ export const SettingsView: React.FC = () => {
               {/* Nạp Dữ Liệu Mẫu */}
               <button
                 type="button"
-                onClick={() => {
-                  loadSampleDemoData();
-                  alert('Đã nạp bộ dữ liệu mẫu thành công!');
-                }}
+                onClick={() => confirmReplacement('Nạp dữ liệu mẫu', loadSampleDemoData)}
                 className="min-h-[76px] p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <Sparkles className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
@@ -452,12 +465,7 @@ export const SettingsView: React.FC = () => {
               {/* Xóa Sạch Về 0đ */}
               <button
                 type="button"
-                onClick={() => {
-                  if (confirm('Bạn có chắc chắn muốn xóa sạch toàn bộ giao dịch và đặt số dư ví về 0đ để bắt đầu ghi chép thực tế? (Hệ thống sẽ tự động lưu 1 điểm khôi phục dự phòng)')) {
-                    clearAllDataToZero();
-                    alert('Đã làm sạch toàn bộ dữ liệu về 0đ! Bạn có thể khôi phục lại bất kỳ lúc nào ở danh sách Điểm Khôi Phục bên dưới.');
-                  }
-                }}
+                onClick={() => confirmReplacement('Làm sạch về 0đ', clearAllDataToZero)}
                 className="min-h-[76px] p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <RotateCcw className="w-4.5 h-4.5 text-rose-500" />
@@ -529,14 +537,7 @@ export const SettingsView: React.FC = () => {
                       <div className="flex items-center space-x-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            if (confirm(`Bạn có chắc muốn quay trở lại mốc "${snap.title}"? Dữ liệu hiện tại sẽ được thay thế bằng mốc này.`)) {
-                              const ok = restoreSnapshot(snap.id);
-                              if (ok) {
-                                alert(`Đã khôi phục thành công về mốc ${new Date(snap.timestamp).toLocaleString('vi-VN')}!`);
-                              }
-                            }
-                          }}
+                          onClick={() => confirmReplacement('Khôi phục dữ liệu', code => restoreSnapshot(snap.id, code))}
                           className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
                         >
                           <RotateCcw className="w-3 h-3" />
@@ -597,7 +598,7 @@ export const SettingsView: React.FC = () => {
               {members.map((mem) => (
                 <div
                   key={mem.id}
-                  className="p-3 rounded-xl border flex items-center justify-between transition-all"
+                  className="min-w-0 p-3 rounded-xl border flex items-center justify-between gap-2 transition-all"
                   style={{
                     backgroundColor: mem.color ? `${mem.color}12` : '#6366f112',
                     borderColor: mem.color ? `${mem.color}30` : '#6366f130',
@@ -613,8 +614,8 @@ export const SettingsView: React.FC = () => {
                       {mem.avatar || '👤'}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="min-w-0 break-words font-bold text-sm text-slate-900 dark:text-white">
                           {mem.name}
                         </span>
                         {mem.isDefault && (
@@ -623,7 +624,7 @@ export const SettingsView: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] text-slate-500 font-medium block">
+                      <span className="text-[11px] text-slate-500 font-medium block break-all">
                         Mã: {mem.id}
                       </span>
                     </div>
@@ -723,33 +724,15 @@ export const SettingsView: React.FC = () => {
 
         {isCategoriesExpanded && (
           <div className="pt-2 space-y-4 animate-slide-up">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
-              {categories.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-white/10 dark:border-white/10 text-xs sm:text-sm"
-                >
-                  <div className="flex items-center space-x-2.5 min-w-0">
-                    <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${c.color}20`, color: c.color }}
-                    >
-                      <CategoryIcon name={c.icon} className="w-3.5 h-3.5" />
-                    </div>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {c.name}
-                    </span>
-                  </div>
-                  {!c.isDefault && (
-                    <button
-                      type="button"
-                      onClick={() => deleteCategory(c.id)}
-                      className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer active:scale-95"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {categories.map(category => (
+                <details key={category.id} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
+                  <summary className="cursor-pointer text-sm font-semibold">{categoryDisplayName(category, members)}</summary>
+                  <KeywordEditor key={JSON.stringify(category.keywords)} name={categoryDisplayName(category, members) || category.name} keywords={category.keywords || []}
+                    onSave={keywords => updateCategory(category.id, { keywords })}/>
+                  {!category.isDefault && <button type="button" className="mt-2 text-xs text-rose-600"
+                    onClick={() => deleteCategory(category.id)}>Xóa danh mục</button>}
+                </details>
               ))}
             </div>
 
@@ -887,9 +870,50 @@ export const SettingsView: React.FC = () => {
 
       {/* App Version Info */}
       <div className="text-center text-xs text-slate-400 py-4">
-        <p className="font-bold text-amber-500/90">Nabo Final v1.3.0 • Dynamic Members & Real-Time Sync 🐷</p>
+        <p className="font-bold text-amber-500/90">SuperNaBo v2.0</p>
         <p className="mt-0.5">Quản lý Tài chính Linh hoạt cho Gia đình & Nhóm bạn bè</p>
       </div>
     </div>
   );
 };
+
+function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: string[]; onSave: (keywords: string[]) => void }) {
+  const [value, setValue] = useState(keywords.join(', '));
+  return <form className="mt-2 space-y-2" onSubmit={event => {
+    event.preventDefault();
+    onSave(Array.from(new Set(value.split(',').map(word => word.trim()).filter(Boolean))));
+  }}>
+    <label className="block text-xs font-semibold">
+      Từ khóa của {name} (cách nhau bằng dấu phẩy)
+      <textarea className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
+        value={value} onChange={event => setValue(event.target.value)}/>
+    </label>
+    <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Lưu từ khóa</button>
+  </form>;
+}
+
+function ReplacementDialog({ action, onCancel, onConfirm }: { action: string; onCancel: () => void; onConfirm: (code: string) => string | void }) {
+  const modal = useRef<HTMLDialogElement>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => { modal.current?.showModal(); }, []);
+  return <dialog ref={modal} aria-labelledby="replacement-confirmation-title" onCancel={onCancel}
+    className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
+    <form className="space-y-4" onSubmit={event => {
+      event.preventDefault();
+      if (code === 'XAC NHAN') setError(onConfirm(code) || '');
+    }}>
+      <h2 id="replacement-confirmation-title" className="font-bold">{action}</h2>
+      <p className="text-sm">Thao tác sẽ thay dữ liệu tài chính hiện tại. Điểm khôi phục sẽ được lưu trước trên thiết bị này.</p>
+      <label className="block text-sm font-semibold">Gõ XAC NHAN
+        <input className="mt-1 block w-full rounded-xl border p-2 dark:bg-slate-800" value={code} onChange={event => setCode(event.target.value)}
+          autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
+      </label>
+      {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="rounded-lg border px-3 py-2" onClick={onCancel}>Hủy</button>
+        <button disabled={code !== 'XAC NHAN'} className="rounded-lg bg-rose-700 px-3 py-2 font-bold text-white disabled:opacity-50">Xác nhận</button>
+      </div>
+    </form>
+  </dialog>;
+}

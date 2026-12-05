@@ -37,7 +37,7 @@ const BANK_LOGOS: Partial<Record<BankId, { url: string; display?: 'full' | 'mark
   BIDV: { url: 'https://s-vnba-cdn.aicms.vn/vnba-media/23/8/16/bidv-logo_64dc2f79a6d0c.jpg' },
   VIETINBANK: { url: 'https://logo.clearbit.com/vietinbank.vn?size=128', display: 'mark' },
   VIETCOMBANK: { url: 'https://logo.clearbit.com/vietcombank.com.vn?size=128', display: 'mark' },
-  VPBANK: { url: 'https://www.vpbank.com.vn/sites/default/files/logo.jpg' },
+  VPBANK: { url: '/banks/vpbank.jpg' },
   TECHCOMBANK: { url: 'https://logo.clearbit.com/techcombank.com?size=128', display: 'mark' },
   ACB: { url: 'https://logo.clearbit.com/acb.com.vn?size=128', display: 'mark' },
   TPBANK: { url: 'https://logo.clearbit.com/tpbank.com.vn?size=128', display: 'mark' },
@@ -95,24 +95,44 @@ export const BANK_BRANDINGS: Record<BankId, BankBranding> = {
 
 export const BANK_OPTIONS = Object.values(BANK_BRANDINGS);
 
-function normalize(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+function bankText(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function bankFromName(value?: string) {
+  const name = ` ${bankText(value || '')} `;
+  return BANK_OPTIONS.filter(brand => brand.id !== 'OTHER')
+    .flatMap(brand => brand.aliases.map(alias => ({ brand, alias: bankText(alias) })))
+    .sort((a, b) => b.alias.length - a.alias.length)
+    .find(({ alias }) => name.includes(` ${alias} `))?.brand;
+}
+
+function bankFromId(value?: string) {
+  const id = value?.trim().toUpperCase();
+  if (id === 'VPB') return BANK_BRANDINGS.VPBANK;
+  if (id && Object.hasOwn(BANK_BRANDINGS, id)) return BANK_BRANDINGS[id as BankId];
+  return bankFromName(value);
 }
 
 export function getBankBranding(bankId?: string, walletName?: string): BankBranding {
-  if (bankId && bankId in BANK_BRANDINGS) return BANK_BRANDINGS[bankId as BankId];
-
-  const normalizedName = normalize(walletName || '');
-  return (
-    BANK_OPTIONS.find((item) => item.id !== 'OTHER' && item.aliases.some((alias) => normalizedName.includes(alias))) ||
-    BANK_BRANDINGS.OTHER
-  );
+  const explicit = bankFromId(bankId);
+  const named = bankFromName(walletName);
+  // The old VPBank card was stored with a BIDV bank ID. Prefer its real name.
+  if (named?.id === 'VPBANK' && explicit?.id === 'BIDV') return named;
+  return explicit && explicit.id !== 'OTHER' ? explicit : named || BANK_BRANDINGS.OTHER;
 }
 
 export function getWalletBranding(wallet: Wallet): BankBranding | null {
   if (wallet.type === WalletType.CASH || wallet.type === WalletType.SAVINGS) return null;
+  if (wallet.type === WalletType.CREDIT) {
+    const last4 = wallet.accountNumber?.replace(/\D/g, '').slice(-4);
+    const named = bankFromName(wallet.name);
+    const explicit = bankFromId(wallet.bankId);
+    const legacy2450 = (last4 === '2450' || wallet.id === '2450') &&
+      (!explicit || explicit.id === 'OTHER' || explicit.id === 'BIDV') &&
+      (!named || wallet.id === 'w-cc-bidv');
+    if (wallet.id === 'w-cc-vpbank' || legacy2450) return BANK_BRANDINGS.VPBANK;
+  }
   return getBankBranding(wallet.bankId, wallet.name);
 }

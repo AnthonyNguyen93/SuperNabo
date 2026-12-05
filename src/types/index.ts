@@ -27,6 +27,18 @@ export interface MemberProfile {
   updatedAt?: string;
 }
 
+export type FlowType = 'FAMILY' | 'RESALE' | 'INTERNAL';
+export type CashbackTag = 'shopee' | 'tiktok' | 'dining' | 'supermarket' | 'online' | 'all';
+export type AutoDebitMode = 'NONE' | 'MINIMUM' | 'FULL';
+export interface CashbackRule {
+  rewardUnit: 'VND' | 'SHOPEE_XU';
+  minCycleSpend: number;
+  ratePercent: number;
+  capAmount: number;
+  capPeriod: 'STATEMENT_CYCLE' | 'CALENDAR_MONTH';
+  applicableTags: CashbackTag[];
+}
+
 export interface Wallet {
   id: string;
   name: string;
@@ -48,6 +60,16 @@ export interface Wallet {
   dueDay?: number;             // Ngày đến hạn trả nợ (1 - 31)
   gracePeriodDays?: number;    // Thời gian miễn lãi (45 hoặc 55 ngày)
   creditDetails?: {
+    profileId?: string;
+    sharedLimitGroupId?: string;
+    sharedLimitAmount?: number;
+    autoDebitMode?: AutoDebitMode;
+    annualFeeWaiverTarget?: number;
+    annualFeeMilestoneDate?: string;
+    annualFeeNote?: string;
+    cashbackRules?: CashbackRule[];
+    statementBalance?: number;
+    unbilledBalance?: number;
     remindersEnabled?: boolean;
     statement?: { period: string; dueDate: string; amount: number; paid: number };
     cashbackTerms?: string;
@@ -55,6 +77,8 @@ export interface Wallet {
     autopayNote?: string;
   }; // Metadata nhập tay; không tham gia tính số dư hoặc tạo giao dịch.
   
+  // Portion already included in a cash/bank balance and earmarked for someone else's card.
+  cardPaymentReserve?: number;
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -68,12 +92,20 @@ export interface Category {
   color: string;
   isDefault: boolean;
   monthlyBudget?: number;      // Hạn mức ngân sách hàng tháng (VND)
+  updatedAt?: string;
+  keywordVersion?: number;
   keywords?: string[];         // Dùng cho Engine tự động phân loại
 }
 
 export interface Transaction {
   id: string;
   type: TransactionType;
+  flowType?: FlowType;
+  triageStatus?: 'CONFIRMED' | 'PENDING_TRIAGE';
+  externalId?: string;
+  cashbackTags?: CashbackTag[];
+  phoneTradeId?: string;
+  phoneTradeRole?: 'purchase' | 'sale' | 'profit';
   amount: number;
   walletId?: string;           // Ví nguồn / Ví phát sinh (tuỳ chọn nếu là giao dịch thường / tiền mặt)
   toWalletId?: string;         // Ví đích (chỉ dùng cho TRANSFER / Trả nợ thẻ)
@@ -96,6 +128,7 @@ export interface MonthlyFinancialSummary {
   month: number;               // 1 - 12
   totalIncome: number;         // Tổng thu nhập
   totalExpense: number;        // Tổng chi tiêu thực tế (Không tính trả nợ thẻ)
+  savingsContributions?: number;
   netSavings: number;          // Tiết kiệm ròng = Thu nhập - Chi tiêu
   savingsRate: number;         // Tỷ lệ tiết kiệm (%)
   creditCardDebt: number;      // Tổng dư nợ thẻ tín dụng hiện tại

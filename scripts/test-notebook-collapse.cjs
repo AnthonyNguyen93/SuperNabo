@@ -8,6 +8,7 @@ const exportsObject = {};
 const sync = {data:{quotes:[],trades:[]},ready:true,loaded:true,persist:()=>{throw Error('Rendering must not save data');}};
 function requireUI(name) {
   if (name === 'react' || name === 'react/jsx-runtime' || name === 'lucide-react') return require(name);
+  if (name === '@/lib/utils/phoneLedger') return {};
   if (name === './useNotebookCloud') return {useNotebookCloud:()=>sync};
   if (name === '@/store/useFinanceStore') return {useFinanceStore:select=>select({wallets:[]})};
   if (name === './NotebookSyncPanel') return {NotebookSyncPanel:()=>React.createElement('p',null,'Sync content')};
@@ -16,7 +17,7 @@ function requireUI(name) {
   throw Error('Unexpected import: '+name);
 }
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/settings/ProductPrices.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports:exportsObject,require:requireUI,process});
-const html = renderToStaticMarkup(React.createElement(exportsObject.ProductPrices));
+const html = renderToStaticMarkup(React.createElement(exportsObject.ProductPrices, {sync}));
 assert.match(html,/aria-expanded="false"/,'Notebook starts collapsed');
 const controls = html.match(/aria-controls="([^"]+)"/);
 assert.ok(controls,'Toggle identifies its content');

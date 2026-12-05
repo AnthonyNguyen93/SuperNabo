@@ -1,8 +1,11 @@
 'use client';
 
-import React from 'react';
+import { CompactVndTick } from '@/components/ui/CompactVndTick';
+
+import React, { useId } from 'react';
+import { cashflowTrend } from '@/lib/utils/cashflowTrend';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND, formatCompactVND } from '@/lib/utils/formatters';
+import { formatVND } from '@/lib/utils/formatters';
 import { TrendingUp, TrendingDown } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -56,16 +59,13 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
   const currentNet = currentMonthData?.['Dòng Tiền Tích Lũy'] ?? 0;
   const prevNet = prevMonthData?.['Dòng Tiền Tích Lũy'] ?? 0;
 
-  const diff = currentNet - prevNet;
-  const isGrowing = diff >= 0;
-
-  // Tính tỷ lệ tăng trưởng
-  const growthPercent =
-    prevNet !== 0
-      ? Math.abs(Math.round((diff / Math.abs(prevNet)) * 100))
-      : currentNet > 0
-      ? 100
-      : 0;
+  const { difference, direction, label } = cashflowTrend(currentNet, prevNet);
+  const gradientId = useId();
+  const badgeStyle = direction === 'up'
+    ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
+    : direction === 'down'
+    ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950 dark:text-rose-300'
+    : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300';
 
   const handleClick = () => {
     if (isClickable && onNavigateToReports) {
@@ -95,23 +95,11 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
 
         {/* Badge Mũi Tên Xu Hướng */}
         <div
-          className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 border ${
-            isGrowing
-              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-              : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
-          }`}
+          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 border ${badgeStyle}`}
         >
-          {isGrowing ? (
-            <>
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span>+{growthPercent}% (Đi lên)</span>
-            </>
-          ) : (
-            <>
-              <TrendingDown className="w-3.5 h-3.5" />
-              <span>-{growthPercent}% (Đi xuống)</span>
-            </>
-          )}
+          {direction === 'up' && <TrendingUp className="w-3.5 h-3.5" aria-label="Tăng" />}
+          {direction === 'down' && <TrendingDown className="w-3.5 h-3.5" aria-label="Giảm" />}
+          <span>{label}</span>
         </div>
       </div>
 
@@ -120,7 +108,7 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <defs>
-              <linearGradient id="cashflowGoldWaveGradient" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.35} />
                 <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0} />
               </linearGradient>
@@ -133,10 +121,9 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
               tickLine={false}
             />
             <YAxis
-              tick={{ fontSize: 10, fill: '#64748b', fontWeight: 500 }}
+              tick={<CompactVndTick />}
               axisLine={false}
               tickLine={false}
-              tickFormatter={(val) => formatCompactVND(val)}
             />
             <Tooltip
               content={({ active, payload }) => {
@@ -165,7 +152,8 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
               stroke="#f59e0b"
               strokeWidth={2.5}
               fillOpacity={1}
-              fill="url(#cashflowGoldWaveGradient)"
+              fill={`url(#${gradientId})`}
+              isAnimationActive={false}
               dot={{ r: 3.5, fill: '#f59e0b', strokeWidth: 1.5, stroke: '#ffffff' }}
               activeDot={{ r: 5.5, fill: '#d97706', stroke: '#ffffff', strokeWidth: 2 }}
             />
@@ -176,7 +164,7 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
       {/* Footer Chú Thích Nhỏ */}
       <div className="mt-2 pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-normal">
         <span>T{selectedMonth}: <strong className="font-semibold text-slate-800 dark:text-slate-200">{formatVND(currentNet)}</strong></span>
-        <span>So với tháng trước: <strong className={`font-semibold ${isGrowing ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{diff >= 0 ? `+${formatVND(diff)}` : formatVND(diff)}</strong></span>
+        <span>So với tháng trước: <strong className="font-semibold">{formatVND(difference, true)}</strong></span>
       </div>
     </div>
   );

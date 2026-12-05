@@ -1,5 +1,7 @@
+import { categoryDisplayName, memberDisplayName } from '@/lib/utils/memberPresentation';
+import { familyScope } from '@/lib/server/session';
 import { NextRequest, NextResponse } from 'next/server';
-import { CloudDbManager } from '@/lib/server/cloudDb';
+import { CloudDbManager, financeDataForClient } from '@/lib/server/cloudDb';
 import { PushNotificationManager } from '@/lib/server/pushManager';
 import { Transaction } from '@/types';
 
@@ -8,13 +10,14 @@ export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
-    const familyCode = req.nextUrl.searchParams.get('familyCode') || 'FAMILY-FIN-8888';
+    const familyCode = familyScope(req.nextUrl.searchParams.get('familyCode'));
+    if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
     const data = await CloudDbManager.getFamilyData(familyCode);
 
     return NextResponse.json(
       {
         success: true,
-        data,
+        data: financeDataForClient(data),
         serverTime: new Date().toISOString(),
       },
       {
@@ -37,7 +40,6 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
-      familyCode = 'FAMILY-FIN-8888',
       wallets,
       transactions,
       categories,
@@ -47,6 +49,8 @@ export async function POST(req: NextRequest) {
       deletedMemberIds,
       updatedBy = 'DEVICE',
     } = body;
+    const familyCode = familyScope(body.familyCode);
+    if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
 
     // 1. Lấy dữ liệu trước khi merge để phát hiện giao dịch mới / sửa
     const previousData = await CloudDbManager.getFamilyData(familyCode);
@@ -80,7 +84,7 @@ export async function POST(req: NextRequest) {
       {
         success: true,
         message: 'Đồng bộ dữ liệu gia đình thành công!',
-        data: mergedData,
+        data: financeDataForClient(mergedData),
         serverTime: new Date().toISOString(),
       },
       {
@@ -126,18 +130,7 @@ async function triggerPushNotificationsInBackground({
   const allWallets = mergedData.wallets || previousData.wallets || [];
   const allCategories = mergedData.categories || previousData.categories || [];
 
-  const getMemberDisplayName = (memberId?: string) => {
-    if (!memberId) return 'Thành viên';
-    const found = allMembers.find(
-      (m: any) =>
-        m.id === memberId ||
-        (m.name && m.name.toLowerCase() === memberId.toLowerCase())
-    );
-    if (found) return found.name;
-    if (memberId === 'HUSBAND') return 'Nguyễn Thành Nam';
-    if (memberId === 'WIFE') return 'Nguyễn Nhật Hà';
-    return memberId;
-  };
+  const getMemberDisplayName = (memberId?: string) => memberDisplayName(allMembers, memberId);
 
   const getWalletName = (walletId?: string) => {
     if (!walletId) return 'Ví';
@@ -149,7 +142,7 @@ async function triggerPushNotificationsInBackground({
     if (note && note.trim()) return note.trim();
     if (!categoryId) return 'Khoản chi tiêu';
     const found = allCategories.find((c: any) => c.id === categoryId);
-    return found ? found.name : 'Khoản chi tiêu';
+    return categoryDisplayName(found, allMembers) || 'Khoản chi tiêu';
   };
 
   const formatVND = (num: number) => {

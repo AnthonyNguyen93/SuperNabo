@@ -1,5 +1,7 @@
 'use client';
 import React, {useEffect,useState} from 'react';
+import {useFinanceStore} from '@/store/useFinanceStore';
+import {cardProfileId,profileWallet} from '@/lib/utils/cardActivation';
 import {CardDraft,readCardDrafts,mergeCardDrafts} from '@/lib/utils/cardIntake';
 import {getBankBranding} from '@/lib/constants/bankBranding';
 import {formatVND} from '@/lib/utils/formatters';
@@ -7,16 +9,23 @@ import {BankLogo} from './BankLogo';
 import {CardProfileEditor} from './CardProfileEditor';
 import {useNotebookCloud} from '@/components/settings/useNotebookCloud';
 import {profileIdentity} from '@/lib/utils/notebookSync';
+import {previewCardProfiles} from '@/lib/constants/previewCardProfiles';
 import {CreditCard, Edit2} from 'lucide-react';
 export function CardDraftPreview({children}: {children: (cards: React.ReactNode, count: number, controls: React.ReactNode) => React.ReactNode}) {
   const sync = useNotebookCloud('profiles');
   const cards = sync.data as CardDraft[];
+  const wallets = useFinanceStore(state => state.wallets);
+  const activate = useFinanceStore(state => state.activateProfile);
+  const visible = cards.filter(card => profileWallet(card, wallets)?.creditDetails?.profileId !== cardProfileId(card));
+  const [activating, setActivating] = useState<string|null>(null);
   const {ready} = sync;
   const [error,setError] = useState('');
   const [editing,setEditing] = useState<string|null>(null);
   useEffect(()=>{sync.pause(!!editing);return()=>sync.pause(false);},[editing,sync.pause]);
   const [notice,setNotice] = useState('');
   const [intake,setIntake] = useState('');
+  const offerDemo = sync.sandbox && previewCardProfiles.some(sample =>
+    !cards.some(card => profileIdentity(card) === profileIdentity(sample)));
   function save(original:CardDraft,updated:CardDraft) {
     if (!ready) return;
     try {
@@ -39,6 +48,10 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const controls = <div className="mt-4 space-y-3">
+    {offerDemo && <button type="button" disabled={!ready} className="rounded-xl border px-3 py-2 text-sm"
+      onClick={() => {
+        if (sync.persist(mergeCardDrafts(cards,previewCardProfiles))) setNotice('Đã nạp hồ sơ thẻ minh họa vào preview.');
+      }}>Nạp 3 hồ sơ thẻ minh họa</button>}
     {sync.status==='loading'&&<p role="status" className="text-xs text-slate-500">Đang tải hồ sơ thẻ…</p>}
     {(sync.status==='pending'||sync.status==='locked'||sync.status==='conflict')&&<p role="status" className="text-xs text-amber-700">{sync.message}</p>}
     {sync.status==='conflict'&&<button type="button" onClick={sync.takeCloud} className="border rounded-xl px-3 py-2 text-sm">Đã xuất JSON — lấy bản cloud</button>}
@@ -46,7 +59,7 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
     {error&&<p role="alert" className="text-sm text-rose-600">{error}</p>}
     {notice&&<p role="status" className="text-xs text-emerald-600">{notice}</p>}
   </div>;
-  const tiles = cards.map(card => <article key={profileIdentity(card)} aria-label={card.name} className="rounded-3xl p-5 sm:p-6 text-slate-900 min-h-[200px] flex flex-col justify-between border border-slate-200 bg-white" style={{boxShadow:'0 16px 30px -18px rgba(15,23,42,0.3)'}}>
+  const tiles = visible.map(card => <article key={profileIdentity(card)} aria-label={card.name} className="rounded-3xl p-5 sm:p-6 text-slate-900 min-h-[200px] flex flex-col justify-between border border-slate-200 bg-white" style={{boxShadow:'0 16px 30px -18px rgba(15,23,42,0.3)'}}>
     <div className="flex justify-between items-start gap-3">
       <div className="flex flex-wrap gap-2">
         <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600">{card.holder}</span>
@@ -63,7 +76,25 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
       <div><h4 className="font-semibold">Cashback / ưu đãi</h4><p className="whitespace-pre-line">{card.cashback}</p></div><div><h4 className="font-semibold">Thanh toán tự động</h4><p>{card.autopay}</p></div><div><h4 className="font-semibold">Phí thường niên</h4><p>{card.annualFee}</p></div>
       <p className="text-xs text-slate-500">Chưa có dư nợ hiện tại nên chưa tính vào tổng nợ và chưa bật nhắc hạn. Thông tin ưu đãi theo ảnh đã gửi, chưa tự tính cashback.</p>
     </div></details>
+    {activating === profileIdentity(card) ? <form className="mt-3 space-y-2" onSubmit={event => {
+      event.preventDefault();
+      const debt = new FormData(event.currentTarget).get('debt');
+      try {
+        activate(card, debt === null || debt === '' ? undefined : Number(debt));
+        setActivating(null); setError(''); setNotice('Đã chuyển hồ sơ sang thẻ đang dùng. Bản hồ sơ cũ vẫn còn trong dữ liệu xuất.');
+      } catch (reason) {setError(reason instanceof Error ? reason.message : 'Chưa chuyển được hồ sơ.');}
+    }}>
+      {profileWallet(card, wallets) ? <p className="text-xs">Gắn hồ sơ vào thẻ đã có, giữ số dư và giao dịch hiện tại.</p> :
+        <label className="block text-xs font-semibold">Dư nợ ban đầu đã đối chiếu (VNĐ)
+          <input type="number" name="debt" required min="0" step="1" className="mt-1 block w-full rounded-lg border bg-white p-2"/>
+        </label>}
+      <div className="flex flex-wrap gap-2">
+        <button className="rounded-lg bg-indigo-600 px-3 py-2 text-xs text-white">Xác nhận chuyển</button>
+        <button type="button" className="px-3 py-2 text-xs" onClick={() => setActivating(null)}>Hủy</button>
+      </div>
+    </form> : <button type="button" disabled={!ready} className="mt-3 rounded-lg border px-3 py-2 text-sm font-semibold"
+      onClick={() => setActivating(profileIdentity(card))}>Chuyển thành thẻ đang dùng</button>}
     {editing===profileIdentity(card)&&<CardProfileEditor card={card} onSave={value=>save(card,value)} onCancel={()=>setEditing(null)}/>}
   </article>);
-  return <>{children(tiles, cards.length, controls)}</>;
+  return <>{children(tiles, visible.length, controls)}</>;
 }
