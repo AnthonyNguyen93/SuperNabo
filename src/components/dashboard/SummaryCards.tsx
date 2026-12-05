@@ -1,13 +1,13 @@
 'use client';
 
-import { freeCash } from '@/lib/utils/financeFlows';
+import { householdMoney } from '@/lib/utils/financeFlows';
 import { FlowScopeToggle } from './FlowScopeToggle';
 import { dueCountdownLabel } from '@/lib/utils/calendar';
 
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND, calculateCreditCardCycle } from '@/lib/utils/formatters';
-import { TrendingUp, TrendingDown, Wallet, ArrowRight, Sparkles, CreditCard, AlertTriangle } from 'lucide-react';
+import { TrendingUp, TrendingDown, Wallet, ArrowRight, CreditCard, AlertTriangle } from 'lucide-react';
 import { WalletType } from '@/types';
 import { NavTab } from '../navigation/BottomNav';
 import { CashflowTrendChart } from './CashflowTrendChart';
@@ -21,13 +21,9 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
   const { wallets, getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
-  // Số tiền khả dụng = CHỈ TÍNH tiền ở tài khoản ngân hàng (CHECKING) + tiền mặt (CASH)
-  // LOẠI TRỪ HOÀN TOÀN: Tiết kiệm (SAVINGS) và Thẻ tín dụng (CREDIT)
-  const availableWallets = wallets.filter(
-    (w) => !w.isArchived && (w.type === WalletType.CHECKING || w.type === WalletType.CASH)
-  );
-  const { cash: totalAvailableCash, cardDebt: totalCreditDebt, reserved, free } = freeCash(wallets);
-  const creditCards = wallets.filter(wallet => !wallet.isArchived && wallet.type === WalletType.CREDIT);
+  const { total, forCards, otherReserved, spendable } = householdMoney(wallets);
+  const creditCards = wallets.filter(wallet => !wallet.isArchived && wallet.type === WalletType.CREDIT && (wallet.currency || 'VND') === 'VND');
+  const totalCreditDebt = creditCards.reduce((sum, wallet) => sum + Math.max(0, -wallet.balance), 0);
 
   const creditCycles = creditCards
     .map((c) => calculateCreditCardCycle(c, undefined, wallets))
@@ -45,7 +41,6 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
 
   return (
     <div className="space-y-3.5">
-      {/* 1. 3D Hero Card: Số Tiền Khả Dụng (Ngân Hàng + Tiền Mặt 2 Vợ Chồng) */}
       <div
         role="button"
         tabIndex={0}
@@ -58,22 +53,14 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
               <Wallet className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-emerald-100 block">
-                  Số Tiền Khả Dụng
-                </span>
-                <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
-              </div>
+              <span className="block text-xs font-extrabold text-emerald-100 sm:text-sm">Tiền đang có</span>
               <span className="text-[11px] text-emerald-200/90 font-medium">
-                Tiền mặt và tài khoản ngân hàng
+                Tiền mặt, tài khoản và tiết kiệm (VND)
               </span>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <div className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-black bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 shadow-sm">
-              {availableWallets.length} ví khả dụng
-            </div>
             <div className="hidden h-7 w-7 rounded-lg bg-white/15 sm:flex text-white hover:bg-white/25 items-center justify-center shrink-0 border border-white/25">
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
@@ -83,23 +70,24 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         <div className="mt-3.5 relative z-10">
           <div className="flex items-baseline justify-between flex-wrap gap-2">
             <span className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">
-              {formatVND(totalAvailableCash)}
+              {formatVND(total)}
             </span>
           </div>
           <dl className="mt-2 border-t border-white/20 pt-2">
-            <dt className="text-sm font-bold" title="Tiền ngân hàng và tiền mặt trừ dư nợ thẻ và tiền cầm hộ trả thẻ">
-              Tiền Rảnh Thực Tế (Được phép tiêu)
-            </dt>
-            <dd className="text-xl font-black text-amber-200">{formatVND(free)}</dd>
+            <dt className="text-sm font-bold">Tiền được phép tiêu</dt>
+            <dd className="text-xl font-black text-amber-200">{formatVND(spendable)}</dd>
           </dl>
-          <p className="text-xs text-emerald-100">Tiền khả dụng trừ nợ thẻ và tiền cầm hộ trả thẻ{reserved > 0 ? ` (${formatVND(reserved)})` : ''}.</p>
+          {(forCards > 0 || otherReserved > 0) && <dl className="mt-1 space-y-1 text-xs text-emerald-100">
+            {forCards > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Tiền để riêng trả thẻ</dt><dd>{formatVND(forCards)}</dd></div>}
+            {otherReserved > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Các khoản giữ riêng khác</dt><dd>{formatVND(otherReserved)}</dd></div>}
+          </dl>}
 
           {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}
           {totalCreditDebt > 0 && (
             <div className="mt-2.5 pt-2.5 border-t border-emerald-400/25 flex items-center justify-between flex-wrap gap-2 text-xs">
               <div className="flex items-center gap-1.5 text-rose-300 font-bold">
                 <CreditCard className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>Nợ thẻ tín dụng: <strong className="text-rose-200 font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
+                <span>Tổng dư nợ thẻ <strong className="text-rose-200 font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
               </div>
               {urgentCard && (
                 <div className="text-[11px] text-amber-200 font-medium bg-black/25 px-2.5 py-0.5 rounded-full border border-amber-300/25 flex items-center gap-1">

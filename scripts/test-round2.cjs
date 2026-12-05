@@ -144,8 +144,22 @@ const rule = (rewardUnit, capAmount, capPeriod = 'STATEMENT_CYCLE') => ({
   const independent = { ...visa, creditDetails: undefined };
   assert.equal(getBestCreditCardForToday([full, independent], clock, purchases).bestCard.id, independent.id);
 
-  const { freeCash, transactionFlow } = load('src/lib/utils/financeFlows.ts');
+  const { freeCash, householdMoney, transactionFlow } = load('src/lib/utils/financeFlows.ts');
   assert.equal(freeCash(wallets).free, -8_500_000);
+  const daily = wallet('daily', 'CHECKING', 4_000_000);
+  const reserve = wallet('lai-ngay', 'SAVINGS', 55_000_000, { reserveForCardPayments: true, cardPaymentReserve: 2_000_000 });
+  const debt = wallet('card-due', 'CREDIT', -20_000_000);
+  const opening = [daily, reserve, debt];
+  const beforePayment = householdMoney(opening);
+  assert.deepEqual({ ...beforePayment }, { total: 59_000_000, forCards: 55_000_000, otherReserved: 0, spendable: 4_000_000 });
+  const sentForPayment = recalculateWalletBalances(opening, [tx('reserve-top-up', daily.id, 'TRANSFER', 1_000_000, '2026-12-05', { toWalletId: reserve.id })]);
+  assert.deepEqual({ ...householdMoney(sentForPayment) }, { total: 59_000_000, forCards: 56_000_000, otherReserved: 0, spendable: 3_000_000 });
+  const afterPayment = recalculateWalletBalances(opening, [tx('card-payment', reserve.id, 'TRANSFER', 20_000_000, '2026-12-05', { toWalletId: debt.id })]);
+  assert.equal(afterPayment.find(entry => entry.id === debt.id).balance, 0);
+  assert.deepEqual({ ...householdMoney(afterPayment) }, { total: 39_000_000, forCards: 35_000_000, otherReserved: 0, spendable: 4_000_000 });
+  const legacyMoney = householdMoney([...wallets, wallet('retired', 'SAVINGS', 9_000_000, { isArchived: true }), wallet('usd', 'CHECKING', 100, { currency: 'USD' })]);
+  assert.deepEqual({ ...legacyMoney }, { total: 24_500_000, forCards: 0, otherReserved: 5_000_000, spendable: 19_500_000 });
+  assert.equal(householdMoney([{ ...daily, reserveForCardPayments: true }, reserve]).spendable, 0);
   assert.equal(transactionFlow(tx('legacy', home.id, 'EXPENSE', 123, '2026-12-04')), 'FAMILY');
   const legacyTransfer = tx('saving-transfer', home.id, 'TRANSFER', 500_000, '2026-12-04', { toWalletId: savings.id });
   assert.equal(transactionFlow(legacyTransfer), 'INTERNAL');
