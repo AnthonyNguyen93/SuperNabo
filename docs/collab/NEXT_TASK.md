@@ -35,3 +35,8 @@ SCOPE: Hoàn tất toàn bộ 5/5 Phase của docs/collab/MASTER_SPEC.md trên P
 3. Cấu hình lịch trên **cron-job.org** gọi `POST https://supernabo.vercel.app/api/sync/gmail` mỗi 2–5 phút kèm header `Authorization: Bearer <CRON_SECRET>`.
 4. Kiểm tra thực tế **Web Push** và **iOS Back-Tap Shortcut** (`POST /api/ingest/quick`) trên iPhone Safari PWA theo [docs/GMAIL_IMAP_SETUP.md](../GMAIL_IMAP_SETUP.md).
 5. Lưu ý: API kiểm tra Vercel Preview trên commit `e5d928a` trả HTTP `403` từ token tích hợp GitHub, nên vui lòng xác nhận trạng thái deploy trực tiếp trên dashboard Vercel khi merge PR #8.
+
+## Xác minh bổ sung sau kiểm thử Preview đợt 1–3
+
+- Commit `e88f952` trên PR #8 xử lý các mã P0-1 đến P2-2. Xem bảng kiểm tra từng mã trong [CODEX_REPORT.md](CODEX_REPORT.md).
+- Dữ liệu thử Chromium và HTTP tách khỏi dữ liệu gia đình. Chủ repo nghiệm thu Safari PWA trên hai iPhone và quyết định merge PR #8.

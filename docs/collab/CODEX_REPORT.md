@@ -1,6 +1,31 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Sửa lỗi từ kiểm thử thực tế đợt 1–3, ngày 05/12/2026
+
+Commit mã và kiểm thử `e88f952` trên PR #8.
+
+| Mã | Thay đổi và kiểm chứng |
+| --- | --- |
+| P0-1 | `smartMultiParser.ts`, `SmartPasteModal.tsx`: tách bằng dấu phẩy, chấm phẩy và xuống dòng, giữ dấu phẩy trong số tiền. Kiểm tra nhập một lần đủ 6 giao dịch, báo đoạn chưa nhận diện. |
+| P0-2 | `page.tsx`, `RecentTransactions.tsx`, `WalletDetailModal.tsx`, `TransactionFormModal.tsx`, `MonthlyReportView.tsx`: dùng chung hộp xác nhận xóa trong app. Kiểm tra hủy, xóa từ Tổng quan, chi tiết ví và hộp sửa, số dư hoàn lại. |
+| P0-3 | `SmartPasteModal.tsx`, `bankTriage.ts`: khoản Shopee 27.990.000 ₫ vào Hộp Chờ Xác Nhận nếu đạt ngưỡng. Số dư cập nhật ngay, báo cáo gia đình chờ phân loại. Kiểm tra ba nút xác nhận và hai ngưỡng khác nhau. |
+| P0-4 | `PhoneTradeForm.tsx`, `PhoneTrades.tsx`, `phoneLedger.ts`, `RecentTransactions.tsx`: mặc định cho chọn thẻ mua và ví nhận. Kiểm tra thẻ ghi nợ 20 triệu, ví nhận 21 triệu, khoản lãi 1 triệu gắn cùng ví để lên báo cáo, Shopee Xu tách riêng. Tiền bán đã bao gồm lãi nên số dư chỉ tăng một lần. |
+| P0-5 | `SettingsView.tsx`, `useNotebookCloud.ts`, `useFinanceStore.ts`: xuất và nhập ví, giao dịch, danh mục, thành viên và Sổ máy. Kiểm tra vòng xuất–nhập đầy đủ, khôi phục trong giao diện, giữ hỗ trợ bản JSON chỉ có dữ liệu tài chính. |
+| P1-1 | `bankParser.ts`: kiểm tra `thưởng 2/9` giữ ngày hiện tại, `lương tháng 12` giữ tháng ghi chú, `tiền điện 08/10` dùng ngày nhập. |
+| P1-2 | `WalletList.tsx`, `WalletDetailModal.tsx`, `CreditCardWidget.tsx`: chỉ hiện hạn trả khi có dư nợ. Kiểm tra thẻ VPBank đúng ngày đến hạn với dư nợ 0. |
+| P1-3 | `transactionWarnings.ts`, `TransactionFormModal.tsx`, `WalletList.tsx`: xác nhận chuyển vào thẻ hết nợ hoặc vượt dư nợ. Kiểm tra chuyển 500.000 ₫ và hiện số dư có tương ứng. |
+| P1-4 | `transactionWarnings.ts`, ba form giao dịch, `page.tsx`: cảnh báo ví âm trước và sau lưu. Kiểm tra số dư âm của tài khoản MB và hoàn số dư sau khi xóa. |
+| P1-5 | `reportMetrics.ts`, `MonthlyReportView.tsx`: tính tiến độ theo các danh mục có hạn mức. Kiểm tra 3,1 triệu trên 3 triệu ra 103% và nhãn “Mới phát sinh” khi thu không đủ để tỷ lệ có ý nghĩa. |
+| P1-6 | `page.tsx`: Preview ghi rõ cơ chế mở trực tiếp với dữ liệu riêng. Kiểm thử HTTP bản production với PIN thử xác minh từ chối phiên thiếu/hết hạn, đăng nhập và khóa lại. PIN xác minh bằng băm scrypt trên máy chủ. Cookie phiên ký HMAC có hiệu lực 30 ngày với HttpOnly, Secure và SameSite=Lax. |
+| P2-1 | `previewCardProfiles.ts`, `useNotebookCloud.ts`, `CardDraftPreview.tsx`: bổ sung 3 hồ sơ minh họa. Các bộ Round 2 và Round 4 kiểm tra kích hoạt hồ sơ, hạn mức chung 100 triệu, cashback VND/Xu, chọn thẻ theo kỳ và dữ liệu hồ sơ cũ. Điều khoản mẫu cần được thay bằng thông tin thẻ thật khi thiết lập. |
+| P2-2 | Chromium 390×844 và 1280×844 trên bản build sandbox với dữ liệu mô phỏng. Kiểm tra nhóm thao tác trong bảng và chiều rộng trang. |
+
+### Xác minh
+
+- `bash .github/codex/verify.sh` PASS, gồm 15 bộ kiểm thử offline, 5 ca parser, hai bản `npm run build`, TypeScript và hai bộ kiểm thử HTTP.
+- Chạy thử trên dữ liệu mô phỏng. Không cần biến môi trường mới cho đợt sửa này. Cần nghiệm thu riêng trên Safari PWA của hai iPhone trước khi đưa dữ liệu thật vào dùng.
+
 ## Hai hộp Gmail cho Nam và Hà
 
 - Gmail 1 dùng `GMAIL_USER` và `GMAIL_APP_PASSWORD`. Gmail 2 dùng `GMAIL_USER_2` và `GMAIL_APP_PASSWORD_2`. Một lịch cron quét các hộp đã cấu hình. Cài đặt hiển thị số thứ tự hộp thư, trạng thái cấu hình, kết nối và kết quả quét.
