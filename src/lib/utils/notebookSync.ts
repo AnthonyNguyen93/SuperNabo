@@ -20,7 +20,7 @@ export function validateResource(kind: ResourceKind,value: unknown): ResourceDat
   fields(book,['version','quotes','trades']);
   if (book.quotes.length > 1000 || book.trades.length > 1000) throw Error('Too many records');
   book.quotes.forEach(q => fields(q,['id','product','buyer','date','price','brand','version','condition','activated']));
-  book.trades.forEach(p => fields(p,['id','brand','model','version','condition','activated','purchased','cost','fees','card','status','sold','sale','cashback','notes','shopeeXu','purchaseTag','purchaseWalletId','saleWalletId','linkedTransactionId','saleTransactionId','profitTransactionId']));
+  book.trades.forEach(p => fields(p,['id','brand','model','version','condition','activated','purchased','cost','fees','card','status','sold','sale','cashback','cashbackReceivedAt','notes','shopeeXu','purchaseTag','purchaseWalletId','saleWalletId','linkedTransactionId','saleTransactionId','profitTransactionId']));
   return book;
 }
 export const profileIdentity = (card: CardDraft) => JSON.stringify([card.bankId,card.last4,card.holder]);

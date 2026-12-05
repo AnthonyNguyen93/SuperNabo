@@ -32,3 +32,24 @@ export function freeCash(wallets: Wallet[]) {
   });
   return { cash, cardDebt, reserved, free: cash - cardDebt - reserved };
 }
+
+export function householdMoney(wallets: Wallet[]) {
+  let total = 0;
+  let forCards = 0;
+  let otherReserved = 0;
+
+  for (const wallet of wallets) {
+    if (wallet.isArchived || wallet.type === WalletType.CREDIT || (wallet.currency || 'VND') !== 'VND') continue;
+    total += wallet.balance;
+    const positiveBalance = Math.max(0, wallet.balance);
+    if (wallet.reserveForCardPayments) {
+      forCards += positiveBalance;
+    } else if (wallet.type === WalletType.SAVINGS) {
+      otherReserved += positiveBalance;
+    } else {
+      otherReserved += Math.min(positiveBalance, Math.max(0, Number(wallet.cardPaymentReserve) || 0));
+    }
+  }
+
+  return { total, forCards, otherReserved, spendable: total - forCards - otherReserved };
+}

@@ -60,7 +60,7 @@ export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) 
               <p className="text-xs text-slate-500 dark:text-slate-300">{wallet?.name} · {tx.date}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={buttonClass} onClick={() => open(tx, 'FAMILY')}>🏠 Chi gia đình</button>
-                <button type="button" className={buttonClass} onClick={() => confirm(tx, { flow: 'RESALE' })}>📱 Vốn Sổ máy</button>
+                <button type="button" className={buttonClass} onClick={() => confirm(tx, { flow: 'RESALE' })}>📱 Mua / pass máy</button>
                 <button type="button" className={buttonClass} onClick={() => open(tx, 'INTERNAL')}>🔄 Nội bộ / Trả thẻ</button>
               </div>
             </li>

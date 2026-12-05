@@ -1,6 +1,20 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Tiền đang có và tiền được phép tiêu
+
+- **Tiền đang có** cộng số dư VND của ví tiền mặt, tài khoản và quỹ tiết kiệm còn dùng. Chọn **Dành toàn bộ số dư để trả thẻ** khi tạo hoặc sửa MB Lãi Ngày. Số dư ví được tính vào tổng và hiện riêng ở dòng **Tiền để riêng trả thẻ**.
+- **Tiền được phép tiêu** lấy tổng trừ các khoản giữ riêng, gồm ví dành trả thẻ, quỹ tiết kiệm và tiền cầm hộ. Dòng tổng dư nợ thẻ hiển thị riêng. Cách tính dùng số dư hiện tại của ví và trừ mỗi khoản để riêng một lần.
+- Ví cũ chưa đánh dấu vẫn dùng loại ví và số tiền cầm hộ đã nhập. Thay đổi chỉ thêm một tùy chọn cho ví và số tổng hợp. Giao dịch, sao kê, thiết lập Gmail và báo cáo Máy mua bán dùng dữ liệu hiện có.
+- `bash .github/codex/verify.sh` đạt. Kiểm thử xác nhận chuyển vào ví giữ riêng, trả thẻ từ ví đó và tương thích ví cũ. Chromium 390×844 và 1280×844 xác nhận nút cập nhật ví và các số 59 triệu, 55 triệu, 4 triệu với dữ liệu mô phỏng.
+
+## Máy mua bán và ghi nhận pass
+
+- Khoản mua một iPhone đã nhận diện từ thư ngân hàng hiện trong **Máy mua bán** bằng giao dịch gốc. Thử với `Shopee ip18prm 256` giá 39,4 triệu. Khoản chỉ ghi tên sàn tiếp tục qua Hộp Chờ để bổ sung thông tin.
+- Nút **Ghi nhận pass** cập nhật tiền thực thu và ngày pass. Bộ tổng hợp tháng đếm số mua, số pass, tiền đã thu, lời hoặc lỗ bán máy, hoàn thẻ và lãi ròng. Hoàn thẻ nhập theo máy và ngày nhận, Shopee Xu tách riêng.
+- Giao diện đã bỏ bảng giá thợ thu. Báo giá cũ vẫn có trong dữ liệu và bản sao lưu. Bản ghi máy, giao dịch, số dư và thiết lập Gmail đang dùng giữ nguyên cấu trúc tương thích.
+- `bash .github/codex/verify.sh` đạt toàn bộ. Chromium 390×844 và 1280×844 kiểm tra máy đến từ Gmail, pass cùng giá, không ghi trùng khoản mua, bổ sung tiền hoàn thẻ và hiển thị trên màn hình hẹp. Không cần biến môi trường mới.
+
 ## Mở SuperNaBo không nhập PIN
 
 - Vercel Production có thể bật `APP_ACCESS_MODE=open` để mở sổ từ URL thông thường. Địa chỉ này cho phép người truy cập xem và sửa sổ đã cấu hình. Các thiết bị tiếp tục dùng cùng `APP_FAMILY_CODE` và cùng Redis/KV. Chế độ mở không cần tạo PIN hay khóa phiên.

@@ -30,6 +30,13 @@ function balanceInput(value: number | string) {
   return String(value).trim().startsWith('-') ? '-' + digits : digits;
 }
 
+function CardPaymentReserveToggle({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+    <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />
+    Dành toàn bộ số dư để trả thẻ
+  </label>;
+}
+
 interface WalletListProps {
   additionalCards?: React.ReactNode;
   additionalCreditCount?: number;
@@ -60,6 +67,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [type, setType] = useState<WalletType>(WalletType.CHECKING);
   const [owner, setOwner] = useState<string>(defaultOwner);
   const [initialBalance, setInitialBalance] = useState('');
+  const [reserveAll, setReserveAll] = useState(false);
   const [creditLimit, setCreditLimit] = useState('50000000');
   const [statementDay, setStatementDay] = useState('10');
   const [dueDay, setDueDay] = useState('25');
@@ -73,6 +81,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [editOwner, setEditOwner] = useState<string>(defaultOwner);
   const [editBalance, setEditBalance] = useState('');
   const [editReserve, setEditReserve] = useState('');
+  const [editReserveAll, setEditReserveAll] = useState(false);
   const [editCreditLimit, setEditCreditLimit] = useState('');
   const [editStatementDay, setEditStatementDay] = useState('');
   const [editDueDay, setEditDueDay] = useState('');
@@ -108,6 +117,7 @@ export const WalletList: React.FC<WalletListProps> = ({
       owner,
       initialBalance: finalBal,
       balance: finalBal,
+      reserveForCardPayments: type !== WalletType.CREDIT && reserveAll,
       currency: 'VND',
       color,
       bankId:
@@ -139,6 +149,7 @@ export const WalletList: React.FC<WalletListProps> = ({
 
     setName('');
     setInitialBalance('');
+    setReserveAll(false);
     setAccountNumber('');
     setCardHolder('');
     setIsAddModalOpen(false);
@@ -149,6 +160,7 @@ export const WalletList: React.FC<WalletListProps> = ({
     setEditName(wallet.name);
     setEditOwner(wallet.owner || defaultOwner);
     setEditReserve(wallet.cardPaymentReserve ? String(wallet.cardPaymentReserve) : '');
+    setEditReserveAll(wallet.reserveForCardPayments === true);
     setEditBalance(balanceInput(wallet.type === WalletType.CREDIT ? Math.abs(wallet.balance) : wallet.balance));
     setEditCreditLimit(formatNumberInputWithDots(wallet.creditLimit));
     setEditStatementDay(wallet.statementDay?.toString() || '');
@@ -179,6 +191,7 @@ export const WalletList: React.FC<WalletListProps> = ({
     updateWallet(editingWallet.id, {
       name: editName.trim(),
       owner: editOwner,
+      reserveForCardPayments: editingWallet.type !== WalletType.CREDIT && editReserveAll,
       cardPaymentReserve: [WalletType.CASH, WalletType.CHECKING].includes(editingWallet.type)
         ? parseNumberInput(editReserve) : undefined,
       ...(balanceChanged ? { balance: finalBal } : {}),
@@ -480,7 +493,8 @@ export const WalletList: React.FC<WalletListProps> = ({
                   {isCash && (
                     <p className="text-xs opacity-85 font-semibold">Tiền mặt chi tiêu hàng ngày</p>
                   )}
-                  {isSavings && (
+                  {!isCredit && wallet.reserveForCardPayments && <p className="text-xs font-semibold">Dành trả thẻ</p>}
+                  {isSavings && !wallet.reserveForCardPayments && (
                     <p className="text-xs opacity-85 font-semibold">Tích lũy tài sản gia đình</p>
                   )}
                 </div>
@@ -762,6 +776,8 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               )}
 
+              {type !== WalletType.CREDIT && <CardPaymentReserveToggle checked={reserveAll} onChange={setReserveAll} />}
+
               {/* Màu sắc chỉ áp dụng cho ví không thuộc ngân hàng */}
               {(type === WalletType.CASH || type === WalletType.SAVINGS) && <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
@@ -977,7 +993,8 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               )}
 
-              {[WalletType.CASH, WalletType.CHECKING].includes(editingWallet.type) &&
+              {editingWallet.type !== WalletType.CREDIT && <CardPaymentReserveToggle checked={editReserveAll} onChange={setEditReserveAll} />}
+              {!editReserveAll && [WalletType.CASH, WalletType.CHECKING].includes(editingWallet.type) &&
                 <label className="block space-y-1 text-xs font-semibold">
                   Tiền cầm hộ trả thẻ (VNĐ)
                   <input type="number" min="0" step="1" value={editReserve} onChange={event => setEditReserve(event.target.value)}

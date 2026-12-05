@@ -79,6 +79,8 @@ export interface Wallet {
   
   // Portion already included in a cash/bank balance and earmarked for someone else's card.
   cardPaymentReserve?: number;
+  // When enabled, the entire positive balance is held for the household's card payments.
+  reserveForCardPayments?: boolean;
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
