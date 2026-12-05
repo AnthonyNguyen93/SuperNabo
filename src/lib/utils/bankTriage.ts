@@ -1,6 +1,7 @@
 import { TransactionType, WalletType, type Category, type Transaction, type Wallet } from '@/types';
 import type { PhoneTrade } from './phoneNotebook';
 import { containsPhrase } from '@/lib/utils/autoCategorize';
+import { marketplacePhone } from '@/lib/utils/phonePurchases';
 
 export const defaultManualTriageThreshold = 3_000_000;
 export function needsManualBankTriage(tx: Pick<Transaction, 'type' | 'amount' | 'note'>, threshold: number) {
@@ -30,7 +31,7 @@ export function planBankTriage(tx: Transaction, choice: TriageChoice,
     confirmed.categoryId = choice.categoryId;
   } else if (choice.flow === 'RESALE') {
     const allowed = tx.type === TransactionType.EXPENSE ? [WalletType.CHECKING, WalletType.CREDIT] : [WalletType.CHECKING, WalletType.CASH];
-    if (!allowed.includes(wallet.type) || wallet.isArchived || (wallet.currency || 'VND') !== 'VND') throw Error('Ví này chưa hỗ trợ liên kết Sổ máy.');
+    if (!allowed.includes(wallet.type) || wallet.isArchived || (wallet.currency || 'VND') !== 'VND') throw Error('Ví này chưa hỗ trợ giao dịch mua bán máy.');
     confirmed.categoryId = undefined;
   } else {
     const counter = wallets.find(row => row.id === choice.counterWalletId && !row.isArchived);
@@ -54,6 +55,8 @@ export function prefillPhoneTrade(tx: Transaction, wallet: Wallet, existing?: Ph
   if (tx.type === TransactionType.INCOME) {
     return { ...existing, status: 'sold', sold: tx.date, sale: tx.amount, saleWalletId: wallet.id, saleTransactionId: tx.id };
   }
-  return { ...existing, purchased: tx.date, cost: tx.amount, card: wallet.name,
+  const phone = existing ?? marketplacePhone(tx.note || '');
+  return { ...phone, id: existing?.id || (tx.source === 'PARSER_EMAIL' ? `gmail-purchase:${tx.id}` : undefined),
+    purchased: tx.date.slice(0, 10), cost: tx.amount, card: wallet.name,
     purchaseWalletId: wallet.id, linkedTransactionId: tx.id };
 }

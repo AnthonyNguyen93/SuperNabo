@@ -336,7 +336,7 @@ function OpenTransactionForm({
         </Field>}
         {!isTransfer && <Field label="Dòng tiền">
           <select className={field} value={flow} onChange={event => setFlow(event.target.value as typeof flow)}>
-            <option value="FAMILY">Gia đình</option><option value="RESALE">Sổ máy</option>
+            <option value="FAMILY">Gia đình</option><option value="RESALE">Mua bán máy</option>
             <option value="INTERNAL">Nội bộ</option>
           </select>
         </Field>}

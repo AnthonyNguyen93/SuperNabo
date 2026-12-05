@@ -42,7 +42,7 @@ const panelExports = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/settings/NotebookSyncPanel.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports:panelExports,require:requireUI,process});
 sync.status='synced';sync.message='Đã đồng bộ.';
 const notebookHTML = renderToStaticMarkup(React.createElement(panelExports.NotebookSyncPanel,{sync}));
-assert.match(notebookHTML,/Sổ máy tự đồng bộ/);
+assert.match(notebookHTML,/Máy mua bán tự đồng bộ/);
 assert.doesNotMatch(notebookHTML,/Mật khẩu|Mở đồng bộ|Đăng xuất|type="password"/);
 sync.status='pending';
 assert.match(renderToStaticMarkup(React.createElement(panelExports.NotebookSyncPanel,{sync})),/Thử kết nối lại/);

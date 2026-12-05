@@ -7,6 +7,7 @@ export interface PhoneTrade {
   activated: string; purchased: string; cost: number; fees: number; card: string;
   status: 'arriving' | 'holding' | 'sold'; sold: string; sale: number;
   cashback: number; notes: string;
+  cashbackReceivedAt?: string;
   shopeeXu?: number;
   purchaseTag?: 'shopee' | 'tiktok' | 'dining' | 'supermarket' | 'online' | 'all';
   purchaseWalletId?: string;
@@ -38,6 +39,7 @@ export function validTrade(value: unknown): value is PhoneTrade {
     && !!p.id && !!p.model.trim() && validDate(p.purchased)
     && (p.activated === '' || validDate(p.activated))
     && [p.cost,p.fees,p.sale,p.cashback].every(money) && p.cost > 0
+    && (p.cashbackReceivedAt === undefined || (validDate(p.cashbackReceivedAt) && p.cashbackReceivedAt >= p.purchased))
     && (p.shopeeXu === undefined || money(p.shopeeXu))
     && (p.purchaseTag === undefined || ['shopee','tiktok','dining','supermarket','online','all'].includes(p.purchaseTag))
     && [p.purchaseWalletId,p.saleWalletId,p.linkedTransactionId,p.saleTransactionId,p.profitTransactionId]
@@ -62,17 +64,24 @@ export function summarizeTrades(trades: PhoneTrade[], month: string) {
   const within = (date: string) => !month || date.startsWith(month);
   const purchased = trades.filter(p => within(p.purchased));
   const sold = trades.filter(p => p.status === 'sold' && within(p.sold));
-  const sum = (rows: PhoneTrade[], field: 'cost' | 'fees' | 'sale') => rows.reduce((n,p) => n + p[field],0);
+  const sum = (rows: PhoneTrade[], field: 'cost' | 'fees' | 'sale' | 'cashback') => rows.reduce((n,p) => n + p[field],0);
+  let gains = 0, losses = 0;
   const ranked = new Map<string,{model:string;count:number;profit:number}>();
   sold.forEach(p => {
+    const net = phoneNetProfit(p);
+    const margin = net - p.cashback;
+    gains += Math.max(0, margin);
+    losses += Math.max(0, -margin);
     const key = p.model.trim().toLocaleLowerCase('vi');
     const row = ranked.get(key) || {model:p.model.trim(),count:0,profit:0};
-    row.count++; row.profit += phoneNetProfit(p); ranked.set(key,row);
+    row.count++; row.profit += net; ranked.set(key,row);
   });
   return {
     purchases:sum(purchased,'cost'), fees:sum(purchased,'fees'), sales:sum(sold,'sale'),
-    profit:sold.reduce((n,p) => n + p.sale - p.cost - p.fees,0),
-    netProfit:sold.reduce((n,p) => n + phoneNetProfit(p),0),
+    purchasedCount:purchased.length, soldCount:sold.length, gains, losses,
+    cashback:sum(trades.filter(p => within(p.cashbackReceivedAt || p.sold || p.purchased)),'cashback'),
+    profit:gains-losses,
+    netProfit:gains-losses+sum(sold,'cashback'),
     shopeeXu:trades.reduce((n,p) => n + (p.shopeeXu || 0),0),
     inventory:trades.filter(p => p.status !== 'sold').reduce((n,p) => n + p.cost + p.fees,0),
     ranking:Array.from(ranked.values()).sort((a,b) => b.count - a.count || b.profit - a.profit),

@@ -339,6 +339,52 @@ async function checkImportStart(pin, cron) {
   console.log('PASS: Gmail launch cutoff for both inboxes, exact boundary, invalid dates fail closed, older MIME unread, no duplicate balance changes');
 }
 
+async function checkMarketplacePurchase(cron) {
+  const { marketplacePhone, emailPhonePurchase } = data('lib/utils/phonePurchases');
+  const { phoneNetProfit } = data('lib/utils/phoneNotebook');
+  assert.deepEqual({ ...marketplacePhone('Shopee mua 1 cái ip18prm 256') }, { model: 'iPhone 18 Pro Max', version: '256 GB' });
+  assert.equal(marketplacePhone('Shopee mua 2 cái iPhone 18 Pro Max'), undefined);
+  assert.equal(marketplacePhone('Shopee mua ốp iPhone 18 Pro Max'), undefined);
+  assert.equal(marketplacePhone('Shopee hoàn tiền iPhone 18'), undefined);
+  assert.equal(marketplacePhone('iPhone 18 Pro Max chuyển tiền nội bộ'), undefined);
+  assert.equal(marketplacePhone('Lazada iPhone 18 Pro Max 256.000đ').version, '');
+
+  const key = 'familyfin_' + family;
+  const before = await ledger();
+  saved.set(key, JSON.stringify({ ...before, bankAutomation: undefined }));
+  delete env.GMAIL_IMPORT_FROM;
+  mailRows.clear();
+  secondaryMailRows.clear();
+  gmailInternalIds.clear();
+  receivedDates.clear();
+  const named = fixtures[2].slice();
+  named[7] = named[7].map(line => line.replace('3.000.000', '39.400.000').replace('SHOPEE', 'SHOPEE mua 1 cái ip18prm 256'));
+  mime(60, named, 'alerts@vpbank.com.vn', '<phone-purchase@vpbank.com.vn>');
+  mime(61, fixtures[2], 'alerts@vpbank.com.vn', '<unknown-marketplace@vpbank.com.vn>');
+  const run = () => gmailApi.POST(request(gmailPath, 'POST', cron));
+  const result = await (await run()).json();
+  assert.equal(result.added, 2);
+  const after = await ledger();
+  const bought = after.transactions.find(tx => tx.note?.includes('ip18prm'));
+  assert.ok(bought);
+  assert.equal(bought.triageStatus, 'CONFIRMED');
+  assert.equal(inFinancialReport(bought, false), false);
+  assert.ok(after.transactions.filter(tx => tx.note === 'SHOPEE').some(tx => tx.triageStatus === 'PENDING_TRIAGE'));
+  assert.equal(balance(after, wallets[2].id), balance(before, wallets[2].id) - 42_400_000);
+  const phone = emailPhonePurchase(bought, after.wallets.find(wallet => wallet.id === bought.walletId));
+  assert.equal(phone.model, 'iPhone 18 Pro Max');
+  assert.equal(phone.version, '256 GB');
+  assert.equal(phone.cost, 39_400_000);
+  const pass = planPhoneLedger({ ...phone, status:'sold', sold:phone.purchased, sale:39_400_000 }, after.wallets, after.transactions, now);
+  assert.equal(pass.writes.length, 1);
+  assert.equal(pass.writes[0].id, bought.id, 'pass updates the existing purchase instead of adding another debit');
+  assert.equal(phoneNetProfit(pass.phone), 0);
+  saved.set(key, JSON.stringify({ ...after, bankAutomation: { ...after.bankAutomation, cooldownUntil:0 } }));
+  assert.equal((await (await run()).json()).added, 0);
+  assert.equal(balance(await ledger(), wallets[2].id), balance(after, wallets[2].id));
+  console.log('PASS: named Gmail marketplace purchase, pending unlabelled mail, exact-cost pass and idempotent balance');
+}
+
 async function main() {
   for (const [index, [bankCode, last4, direction, amount, merchantOrNote, reportedBalance, subject, lines]] of fixtures.entries()) {
     for (const representation of [{ plainText: [...lines, fixtureDate].join('\n') }, { html: toHtml(lines) }]) {
@@ -594,6 +640,7 @@ async function main() {
   console.log('PASS 5/5: Four setup sections and backward compatibility for balances, history, metadata and tombstones');
   await checkTwoMailboxes(pin, cron);
   await checkImportStart(pin, cron);
+  await checkMarketplacePurchase(cron);
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

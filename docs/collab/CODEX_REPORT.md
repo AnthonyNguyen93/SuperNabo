@@ -1,6 +1,13 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Máy mua bán và ghi nhận pass
+
+- Khoản mua một iPhone đã nhận diện từ thư ngân hàng hiện trong **Máy mua bán** bằng giao dịch gốc. Thử với `Shopee ip18prm 256` giá 39,4 triệu. Khoản chỉ ghi tên sàn tiếp tục qua Hộp Chờ để bổ sung thông tin.
+- Nút **Ghi nhận pass** cập nhật tiền thực thu và ngày pass. Bộ tổng hợp tháng đếm số mua, số pass, tiền đã thu, lời hoặc lỗ bán máy, hoàn thẻ và lãi ròng. Hoàn thẻ nhập theo máy và ngày nhận, Shopee Xu tách riêng.
+- Giao diện đã bỏ bảng giá thợ thu. Báo giá cũ vẫn có trong dữ liệu và bản sao lưu. Bản ghi máy, giao dịch, số dư và thiết lập Gmail đang dùng giữ nguyên cấu trúc tương thích.
+- `bash .github/codex/verify.sh` đạt toàn bộ. Chromium 390×844 và 1280×844 kiểm tra máy đến từ Gmail, pass cùng giá, không ghi trùng khoản mua, bổ sung tiền hoàn thẻ và hiển thị trên màn hình hẹp. Không cần biến môi trường mới.
+
 ## Mở SuperNaBo không nhập PIN
 
 - Vercel Production có thể bật `APP_ACCESS_MODE=open` để mở sổ từ URL thông thường. Địa chỉ này cho phép người truy cập xem và sửa sổ đã cấu hình. Các thiết bị tiếp tục dùng cùng `APP_FAMILY_CODE` và cùng Redis/KV. Chế độ mở không cần tạo PIN hay khóa phiên.

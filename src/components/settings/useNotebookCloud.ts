@@ -131,14 +131,14 @@ export function useNotebookCloud(kind:ResourceKind) {
   }
   function stageRestore(next:ResourceData) {
     const previous = working.current;
-    if (!ready || !previous || status==='conflict') throw Error('Sổ máy chưa sẵn sàng để khôi phục.');
+    if (!ready || !previous || status==='conflict') throw Error('Máy mua bán chưa sẵn sàng để khôi phục.');
     const data = validateResource(kind,next);
     localStorage.setItem(previous.key+':backup:'+Date.now(),JSON.stringify(previous.cache));
     storeCopy({...previous.cache,data});
     return {
       rollback: () => storeCopy(previous.cache),
       commit: () => {
-        setStatus('pending');setMessage('Đã khôi phục Sổ máy trên thiết bị, đang chờ đồng bộ.');
+        setStatus('pending');setMessage('Đã khôi phục Máy mua bán trên thiết bị, đang chờ đồng bộ.');
         void synchronize();
       },
     };

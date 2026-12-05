@@ -182,7 +182,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
 
   const handleExport = () => {
     if (!notebookSync.loaded || notebookSync.status === 'loading') {
-      setNotice('Chưa đọc được Sổ máy. Hãy tải lại trước khi xuất bản sao lưu đầy đủ.');
+      setNotice('Chưa đọc được Máy mua bán. Hãy tải lại trước khi xuất bản sao lưu đầy đủ.');
       return;
     }
     const jsonStr = exportDataJSON(notebookSync.data as Notebook);

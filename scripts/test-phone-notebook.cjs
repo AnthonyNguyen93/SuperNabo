@@ -21,6 +21,18 @@ assert.equal(stats.inventory, 20100000); // Unsold capital is not income.
 assert.equal(stats.ranking[0].count, 1);
 assert.equal(stats.ranking[0].model, 'iPhone 16');
 assert.equal(summarizeTrades([phone], '').profit, 0);
+const loss = {...sold,id:'3',sale:19_000_000,cashback:100_000,cashbackReceivedAt:'2026-11-01'};
+assert.equal(validTrade(loss),true);
+assert.equal(validTrade({...loss,cashbackReceivedAt:'2026-09-29'}),false);
+const october = summarizeTrades([phone, {...sold,id:'2'},loss],'2026-10');
+assert.equal(october.purchasedCount,0);
+assert.equal(october.soldCount,2);
+assert.equal(october.gains,900_000);
+assert.equal(october.losses,1_100_000);
+assert.equal(october.netProfit,100_000);
+assert.equal(october.sales,40_000_000);
+assert.equal(october.cashback,200_000);
+assert.equal(summarizeTrades([loss],'2026-11').cashback,100_000);
 assert.equal(validQuote({id:'q',product:'iPhone',buyer:'Thợ',date:'2026-10-07',price:21000000}), true);
 assert.equal(validQuote({id:'q',product:'iPhone',buyer:'Thợ',date:'2026-13-01',price:21000000}), false);
 assert.throws(()=>readNotebook('{broken'));

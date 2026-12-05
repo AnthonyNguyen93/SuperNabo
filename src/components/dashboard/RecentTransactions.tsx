@@ -108,7 +108,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
         transaction.date?.slice(0, 7) === `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`) &&
         <button type="button" className="min-h-10 rounded-xl border border-indigo-400 px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300"
           onClick={() => { setIncludeResale(true); setFilterMember('ALL'); setFilterType('ALL'); setSearchQuery(''); setSelectedDay(null); setViewMode('LIST'); }}>
-          Xem giao dịch Sổ máy
+          Xem giao dịch mua bán máy
         </button>}
 
       {/* 2. Bộ Lọc Thành Viên */}

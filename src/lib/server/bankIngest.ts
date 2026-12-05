@@ -4,6 +4,7 @@ import { mergeFullState } from '@/lib/sync/merger';
 import { containsPhrase, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { formatVND } from '@/lib/utils/formatters';
+import { isVndPurchaseWallet, marketplacePhone } from '@/lib/utils/phonePurchases';
 import { Member, TransactionType, WalletType, type Transaction, type Wallet } from '@/types';
 import { CloudDbManager, type FamilyData } from './cloudDb';
 import { PushNotificationManager } from './pushManager';
@@ -215,13 +216,15 @@ export async function ingestBankAlert(familyCode: string, options: {
     const wallet = matchAlertWallet(alert, current.wallets);
     if (!wallet) return record('unmatched');
     const type = alert.direction === 'DEBIT' ? TransactionType.EXPENSE : TransactionType.INCOME;
-    const category = familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold);
-    const status = category ? 'success' : 'pending';
+    const phonePurchase = source === 'PARSER_EMAIL' && type === TransactionType.EXPENSE && alert.currency === 'VND' &&
+      isVndPurchaseWallet(wallet) && marketplacePhone(alert.merchantOrNote);
+    const category = phonePurchase ? undefined : familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold);
+    const status = phonePurchase || category ? 'success' : 'pending';
     const tx: Transaction = {
       id, externalId: receipt.externalId, type, source, amount: alert.amount, walletId: wallet.id,
       date: vietnamDate(new Date(alert.occurredAt)), note: alert.merchantOrNote, member: wallet.owner || Member.FAMILY,
       categoryId: category?.id, isAutoCategorized: Boolean(category),
-      flowType: category ? 'FAMILY' : undefined, triageStatus: category ? 'CONFIRMED' : 'PENDING_TRIAGE',
+      flowType: phonePurchase ? 'RESALE' : category ? 'FAMILY' : undefined, triageStatus: status === 'success' ? 'CONFIRMED' : 'PENDING_TRIAGE',
       createdAt: now, updatedAt: now,
     };
     const merged = mergeFullState(current, { transactions: [tx] });

@@ -27,6 +27,12 @@ Mặc định app tìm thư trong Inbox từ các miền `mbbank.com.vn`, `bidv.
 
 Mỗi Gmail theo dõi tiến độ riêng. Khi chưa đặt `GMAIL_IMPORT_FROM`, hộp mới có thể quét lại khoảng ba ngày trong lần đầu. Các lần tiếp theo quét chồng thêm một ngày để phát hiện thư mới. App mở Inbox ở chế độ chỉ đọc, cập nhật sổ ngay khi xác định chính xác ví và gán giao dịch cho chủ ví đã chọn trong **Ví & Thẻ**. Khi có hai Gmail, đối chiếu một email tiền ra mới từ mỗi người trước khi bật lịch tự động.
 
+## Máy mua bán
+
+Khi nội dung thư ngân hàng ghi rõ khoản mua một iPhone trên Shopee, TikTok Shop, Lazada hoặc Tiki, app dùng khoản ghi nợ đó để hiện máy trong **Máy mua bán**. Ví dụ `Shopee ip18prm 256` hiện là `iPhone 18 Pro Max 256 GB`. Với khoản trên sàn thiếu tên máy, dùng **Hộp Chờ Xác Nhận → Mua / pass máy** để nhập tên hoặc gắn giao dịch vào máy đã có.
+
+Chọn **Ghi nhận pass**, nhập tiền thực thu rồi lưu. Để gắn tiền thu vào Ví & Thẻ, mở **Sửa thông tin** và chọn giao dịch nhận tiền có sẵn hoặc ví nhận. Nhập hoàn thẻ và ngày nhận trong **Hoàn thẻ, chi phí và ghi chú**. Tiền hoàn theo ngày nhận, khoản cũ thiếu ngày dùng ngày bán hoặc ngày mua. Lãi ròng của máy đã pass tính cả hoàn thẻ đã ghi. Shopee Xu theo dõi riêng.
+
 ## 3. Tạo lịch cron-job.org và bật Web Push
 
 1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng đường dẫn `/api/sync/gmail` trên tên miền Production, ví dụ `https://na-bo-final-v2.vercel.app/api/sync/gmail`, và một lịch mỗi 2–5 phút để quét cả hai hộp thư.

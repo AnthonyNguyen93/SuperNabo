@@ -3,7 +3,7 @@ import React from 'react';
 import {useNotebookCloud} from './useNotebookCloud';
 export function NotebookSyncPanel({sync}: {sync:ReturnType<typeof useNotebookCloud>}) {
   return <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3 text-sm">
-    <span className="font-medium">Sổ máy tự đồng bộ</span>
+    <span className="font-medium">Máy mua bán tự đồng bộ</span>
     <p role="status" className={`text-xs ${sync.status==='synced'?'text-emerald-700 dark:text-emerald-400':'text-slate-600 dark:text-slate-300'}`}>{sync.message||'Đang đọc bản lưu…'}</p>
     {sync.sandbox&&<p className="text-xs text-amber-700">Preview cách ly dữ liệu thật. Dữ liệu thử có thể mất khi server khởi động lại.</p>}
     {sync.status==='pending'&&<button type="button" onClick={sync.retry} className="text-xs underline min-h-10">Thử kết nối lại</button>}
