@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export NEXT_TELEMETRY_DISABLED=1
+# Ignore any deployment credentials inherited from a shell or .env file.
+export VERCEL='' VERCEL_ENV='' GMAIL_USER='' GMAIL_APP_PASSWORD='' GMAIL_BANK_SENDERS=''
+export UPSTASH_REDIS_REST_URL='' UPSTASH_REDIS_REST_TOKEN='' KV_REST_API_URL='' KV_REST_API_TOKEN=''
+export STORAGE_KV_REST_API_URL='' STORAGE_KV_REST_API_TOKEN='' STORAGE_REST_API_URL='' STORAGE_REST_API_TOKEN='' STORAGE_URL='' STORAGE_TOKEN=''
+export VAPID_PUBLIC_KEY='' VAPID_PRIVATE_KEY='' VAPID_SUBJECT='' CRON_SECRET='' WEBHOOK_API_KEY=''
 
 npm ci --ignore-scripts --no-audit --no-fund
 shopt -s nullglob
@@ -50,6 +55,7 @@ npx --no-install tsc --noEmit
 test_pin_hash=$(printf '%s' 246813 | node scripts/hash-app-pin.cjs)
 DATA_SANDBOX=false APP_PASSCODE_HASH="$test_pin_hash" APP_SESSION_SECRET=actions-isolated-validation-key-only-01 \
   APP_FAMILY_CODE=ROUND1-AUTH-TEST WEBHOOK_API_KEY=round-one-local-test-webhook-key-only \
+  CRON_SECRET=standalone-local-gmail-cron-test-key-only \
   ./node_modules/.bin/next start --hostname 127.0.0.1 --port "$verify_port" >"$scratch/server.log" 2>&1 &
 server=$!
 wait_for_server 401

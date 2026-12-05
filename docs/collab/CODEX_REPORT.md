@@ -1,6 +1,16 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Kiểm toán trước khi phát hành PR #8
+
+- Đối chiếu `2e2e1ae` với `main`. API phiên trả định danh trình duyệt đã băm. API Ví & Thẻ, Sổ máy, Hồ sơ thẻ và Web Push xác định phạm vi trên máy chủ. Bản sao lưu và cache cũ vẫn mở được cùng phạm vi. Giữ nguyên các khóa Redis hiện có.
+- Khôi phục số dư gốc cho bản ghi cũ trước khi hợp nhất, giữ giao dịch và số dư hiển thị. Đồng bộ áp dụng dữ liệu trả về sau khi lưu, giữ dấu hiệu còn bản ghi chờ khi mất mạng và gửi lại sau khi kết nối hồi phục. Thiết bị mới đọc ví từ máy chủ.
+- Form mobile dùng cỡ chữ 16px và trình duyệt vẫn cho phép phóng to. Thanh điều hướng dùng vùng an toàn phía dưới. Next.js đã cập nhật lên 15.5.29.
+- PASS `.github/codex/verify.sh` trong Cloud, gồm hai bản build, TypeScript, 15 tập kiểm thử offline, 5 ca parser và các bài HTTP trên loopback. Ca Redis giả lập giữ nguyên số dư 7 ví, 22 giao dịch tháng 10 và 3 hồ sơ thẻ. `npm audit --omit=dev` báo 0 lỗ hổng.
+- PASS Chromium 390×844 và 1280×844 trên build sandbox cho các màn chính, hai giao diện sáng/tối của dialog ví, Hộp Chờ Xác Nhận, Khớp số dư, Sổ máy và Smart Paste. Kiểm tra trực tiếp cỡ chữ của input, select và textarea ở 390px.
+- PASS Chromium 390×844 ở chế độ có PIN với sổ thử. Kiểm tra PIN gõ trong lúc đợi kiểm tra phiên, cookie Secure, mở lại app, đọc báo giá chưa đồng bộ từ cache phiên bản cũ, yêu cầu API dùng phiên mà không gửi mã gia đình, và khóa ứng dụng.
+- Production chưa xác nhận. `supernabo.vercel.app` trả HTTP 404 `DEPLOYMENT_NOT_FOUND`. Cần xác nhận domain trên Vercel, Redis hiện có, Gmail thật, lịch cron và Web Push/Back Tap trên hai iPhone sau khi chủ repo merge. Thao tác kiểm toán dùng dữ liệu thử nghiệm.
+
 SCOPE
 
 Hoàn thành Phase 4. Gmail IMAP đọc thư qua TLS ở chế độ chỉ đọc và lọc người gửi ngân hàng. MB, BIDV, VPBank và HSBC dùng chung cấu trúc kết quả, đối chiếu đúng ví và lưu số dư ngân hàng báo về. Đồng bộ Gmail và Quick Ingest lưu giao dịch cùng khóa chống trùng và nhật ký để đối soát. Giao dịch chờ cập nhật số dư ngay và tham gia báo cáo theo phân loại sau khi xác nhận. Tổng quan có ba thao tác xác nhận Chi gia đình, Vốn Sổ máy và Nội bộ / Trả thẻ. Header, Cài đặt Gmail, Web Push và Khớp số dư dùng luồng mới. Tài liệu hướng dẫn triển khai bằng tiếng Việt.

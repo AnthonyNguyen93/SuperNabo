@@ -15,7 +15,9 @@ async function authorized(request: NextRequest, action: (family: string) => Prom
   const family = familyScope();
   if (!family) return NextResponse.json({ success: false }, { status: 403 });
   try {
-    return await action(family);
+    const response = await action(family);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   } catch {
     return NextResponse.json({ success: false, status: 'error' }, { status: 503 });
   }

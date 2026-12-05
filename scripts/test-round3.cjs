@@ -152,7 +152,7 @@ async function checkSyncResults() {
   storage.set('familyfin-storage-v7', JSON.stringify({ state: { ...data, familySyncCode: 'ROUND3-FIXTURE' }, version: 0 }));
   modules.delete(path.resolve('src/store/useFinanceStore.ts'));
   const { useFinanceStore: live } = load('src/store/useFinanceStore.ts');
-  const { fetchFromCloud } = live.getState();
+  const { fetchFromCloud, pushToCloud } = live.getState();
 
   fetchSync = async url => {
     assert.equal(url, '/api/v1/sync');
@@ -165,6 +165,22 @@ async function checkSyncResults() {
   assert.equal(await fetchFromCloud(true), true);
   assert.equal(live.getState().syncStatus, 'synced');
   assert.equal(live.getState().wallets[0].balance, legacy.balance);
+
+  fetchSync = async (_url, options) => {
+    assert.equal(options.method, 'POST');
+    assert.equal(Object.hasOwn(JSON.parse(options.body), 'familyCode'), false);
+    throw Error('No connection');
+  };
+  assert.equal(await pushToCloud(), false);
+  assert.equal(JSON.parse(storage.get('familyfin-storage-v7')).state.pendingCloudWrite, true);
+  const fromOtherDevice = tx('other-device', 'INCOME', 200_000, 'WIFE');
+  fetchSync = async (_url, options) => {
+    const payload = options.method === 'POST' ? { ...data, transactions: [...data.transactions, fromOtherDevice] } : data;
+    return { ok: true, json: async () => ({ success: true, data: { ...payload, lastUpdated: now } }) };
+  };
+  assert.equal(await fetchFromCloud(), true);
+  assert.equal(live.getState().pendingCloudWrite, false);
+  assert.ok(live.getState().transactions.some(row => row.id === 'other-device'), 'merge rows from the write acknowledgement');
 }
 
 checkSyncResults().then(() => {

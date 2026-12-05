@@ -10,7 +10,7 @@ import { Category, Member, MemberProfile, MonthlyFinancialSummary, Transaction, 
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS, DEMO_SAMPLE_TRANSACTIONS } from '@/lib/constants/seedData';
 import { migrateCategories, keywordVersion } from '@/lib/utils/categoryDefaults';
 import { parseISO, getYear, getMonth } from 'date-fns';
-import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, sortWallets } from '@/lib/sync/merger';
+import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, sortWallets, type SyncPayload } from '@/lib/sync/merger';
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
@@ -50,6 +50,7 @@ interface FinanceState {
   deletedWalletIds: Record<string, string>;
   deletedMemberIds: Record<string, string>;
   familySyncCode: string;
+  pendingCloudWrite: boolean;
   selectedYear: number;
   selectedMonth: number; // 1 - 12
   isDarkMode: boolean;
@@ -157,6 +158,25 @@ export const useFinanceStore = create<FinanceState>()(
         } catch (e) {}
       };
 
+      function applyServerData(remote: SyncPayload) {
+        const current = get();
+        const merged = mergeFullState(current, remote);
+        const lastServerUpdate = [current.lastServerUpdate, remote.lastUpdated].filter(Boolean).sort().at(-1) || null;
+        set({
+          wallets: merged.wallets,
+          transactions: merged.transactions,
+          categories: merged.categories,
+          members: merged.members?.length ? merged.members : current.members,
+          deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
+          deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
+          deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
+          lastServerUpdate,
+          lastSyncedAt: new Date().toISOString(),
+          syncStatus: isPushingLock ? 'syncing' : 'synced',
+        });
+        broadcastChange();
+      }
+
       function replaceFinanceData(data: DataSnapshot['data'], title: string) {
         const current = get();
         const timestamp = Date.now();
@@ -198,7 +218,7 @@ export const useFinanceStore = create<FinanceState>()(
       }
 
       return {
-        wallets: DEFAULT_CLEAN_WALLETS,
+        wallets: dataSandbox ? DEFAULT_CLEAN_WALLETS : [],
         transactions: [],
         categories: migrateCategories(DEFAULT_CATEGORIES),
         members: DEFAULT_MEMBERS,
@@ -207,6 +227,7 @@ export const useFinanceStore = create<FinanceState>()(
         deletedWalletIds: {},
         deletedMemberIds: {},
         familySyncCode: '',
+        pendingCloudWrite: false,
         selectedYear: new Date().getFullYear(),
         selectedMonth: new Date().getMonth() + 1,
         isDarkMode: false,
@@ -242,7 +263,6 @@ export const useFinanceStore = create<FinanceState>()(
         // Kéo dữ liệu từ Cloud về (Auto-Pull với Smart Conflict-Free Merge)
         fetchFromCloud: async (force: boolean = false) => {
           if (dataSandbox || !get().familySyncCode) return false;
-          const state = get();
           try {
             const res = await fetch(
               `/api/v1/sync`,
@@ -274,29 +294,15 @@ export const useFinanceStore = create<FinanceState>()(
 
               // Nếu server không có cập nhật mới và không phải force pull, chỉ cập nhật trạng thái
               if (!force && serverLastUpdated && serverLastUpdated === current.lastServerUpdate) {
+                if (current.pendingCloudWrite && !isPushingLock) return await get().pushToCloud();
                 if (current.syncStatus !== 'synced') {
-                  set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+                  set({ syncStatus: isPushingLock ? 'syncing' : 'synced', lastSyncedAt: new Date().toISOString() });
                 }
                 return true;
               }
 
-              // Hợp nhất thông minh state local và server
-              const merged = mergeFullState(current, serverData);
-
-              set({
-                wallets: merged.wallets,
-                transactions: merged.transactions,
-                categories: merged.categories,
-                members: merged.members && merged.members.length > 0 ? merged.members : current.members,
-                deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
-                deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
-                deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
-                lastServerUpdate: serverLastUpdated || new Date().toISOString(),
-                lastSyncedAt: new Date().toISOString(),
-                syncStatus: 'synced',
-              });
-
-              broadcastChange();
+              applyServerData(serverData);
+              if (get().pendingCloudWrite && !isPushingLock) return await get().pushToCloud();
               return true;
             }
 
@@ -311,6 +317,7 @@ export const useFinanceStore = create<FinanceState>()(
         // Đẩy dữ liệu lên Cloud (Auto-Push với Smart Merge & Queue Lock)
         pushToCloud: async () => {
           if (dataSandbox || !get().familySyncCode) return false;
+          set({ pendingCloudWrite: true });
           if (isPushingLock) {
             pendingPush = true;
             return true;
@@ -326,7 +333,6 @@ export const useFinanceStore = create<FinanceState>()(
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                familyCode: state.familySyncCode,
                 wallets: state.wallets,
                 transactions: state.transactions,
                 categories: state.categories,
@@ -340,15 +346,13 @@ export const useFinanceStore = create<FinanceState>()(
 
             if (res.ok) {
               const json = await res.json();
-              const serverData = json.data;
-
+              if (!json.success || !json.data) throw Error('Unconfirmed cloud write');
+              applyServerData(json.data);
               set({
                 isSyncing: false,
                 syncStatus: 'synced',
-                lastSyncedAt: new Date().toISOString(),
-                lastServerUpdate: serverData?.lastUpdated || new Date().toISOString(),
+                pendingCloudWrite: pendingPush,
               });
-              broadcastChange();
             } else {
               if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:session-expired'));
               set({ isSyncing: false, syncStatus: 'offline' });
@@ -822,7 +826,7 @@ export const useFinanceStore = create<FinanceState>()(
           const state = get();
           return JSON.stringify(
             {
-              familySyncCode: state.familySyncCode,
+              familyId: state.familySyncCode,
               wallets: state.wallets,
               transactions: state.transactions,
               categories: state.categories,
@@ -857,7 +861,7 @@ export const useFinanceStore = create<FinanceState>()(
               (data.categories !== undefined && !validRows(data.categories)) ||
               (data.members !== undefined && !validRows(data.members)) ||
               ![data.deletedTxIds, data.deletedWalletIds, data.deletedMemberIds].every(validTombstones) ||
-              (data.familySyncCode && data.familySyncCode !== get().familySyncCode)) return false;
+              ((data.familyId || data.familySyncCode) && (data.familyId || data.familySyncCode) !== get().familySyncCode)) return false;
             replaceFinanceData({
               wallets: data.wallets, transactions: data.transactions,
               categories: data.categories ?? get().categories, members: data.members ?? get().members,
@@ -999,6 +1003,7 @@ export const useFinanceStore = create<FinanceState>()(
         deletedMemberIds: state.deletedMemberIds,
         snapshots: state.snapshots,
         familySyncCode: state.familySyncCode,
+        pendingCloudWrite: state.pendingCloudWrite,
         isDarkMode: state.isDarkMode,
       }),
     }

@@ -3,6 +3,7 @@ import { appConfig, isSameSiteWrite, issueSession, SESSION_COOKIE, SESSION_SECON
 import { permitPasscodeAttempt, verifyPasscode } from '@/lib/server/passcode';
 import { boundedJson } from '@/lib/server/notebookHttp';
 import { previewMode } from '@/lib/server/notebookAuth';
+import { familyStorageId, PREVIEW_FAMILY_ID } from '@/lib/utils/familyStorage';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,15 +13,15 @@ function reply(body: object, status = 200) {
 }
 
 export async function GET(request: NextRequest) {
-  if (previewMode()) return reply({ familyCode: 'PREVIEW-NOTEBOOK' });
+  if (previewMode()) return reply({ familyId: PREVIEW_FAMILY_ID });
   const config = appConfig();
   if (!config) return reply({ error: 'Máy chủ chưa cấu hình khóa PIN.' }, 503);
   if (!await validSession(request.cookies.get(SESSION_COOKIE)?.value)) return reply({}, 401);
-  return reply({ familyCode: config.family });
+  return reply({ familyId: await familyStorageId(config.family) });
 }
 
 export async function POST(request: NextRequest) {
-  if (!isSameSiteWrite(request)) return reply({}, 403);
+  if (previewMode() || !isSameSiteWrite(request)) return reply({}, 403);
   const config = appConfig();
   if (!config) return reply({ error: 'Máy chủ chưa cấu hình khóa PIN.' }, 503);
   let pin: unknown;
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
   try {
     if (!await permitPasscodeAttempt()) return reply({ error: 'Quá nhiều lần thử. Hãy đợi 15 phút.' }, 429);
     if (!await verifyPasscode(pin, config.hash)) return reply({ error: 'Mã PIN không đúng.' }, 401);
-    const response = reply({ familyCode: config.family });
+    const response = reply({ familyId: await familyStorageId(config.family) });
     response.cookies.set(SESSION_COOKIE, await issueSession(), {
       httpOnly: true, sameSite: 'lax', secure: true, path: '/', maxAge: SESSION_SECONDS,
     });

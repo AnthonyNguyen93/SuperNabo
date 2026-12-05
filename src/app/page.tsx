@@ -72,8 +72,8 @@ function FinanceHome() {
     let active = true;
     void fetchFromCloud(true).then(() => {
       if (!active) return;
-      const { familySyncCode, members } = useFinanceStore.getState();
-      void autoSyncSubscriptionIfNeeded(familySyncCode, members);
+      const { members } = useFinanceStore.getState();
+      void autoSyncSubscriptionIfNeeded(members);
     });
 
     // Chu kỳ đồng bộ nền khi ứng dụng đang mở (10 giây/lần)

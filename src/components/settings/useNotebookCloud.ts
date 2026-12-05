@@ -4,18 +4,19 @@ import {useFinanceStore} from '@/store/useFinanceStore';
 import {cardProfileKey} from '@/lib/utils/cardIntake';
 import {mergeLegacyQuotes,readNotebook} from '@/lib/utils/phoneNotebook';
 import {ResourceCache,ResourceData,ResourceKind,emptyResource,reconcileSnapshot,readSnapshot,sameData,validateResource} from '@/lib/utils/notebookSync';
+import {matchesStoredFamily, PREVIEW_FAMILY_ID} from '@/lib/utils/familyStorage';
 const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 export type SyncStatus = 'loading'|'syncing'|'synced'|'pending'|'conflict'|'locked';
 interface WorkingCopy {key:string;raw:string|null;cache:ResourceCache}
 export function useNotebookCloud(kind:ResourceKind) {
   const actualFamily = useFinanceStore(s=>s.familySyncCode);
-  const family = sandbox ? 'PREVIEW-NOTEBOOK' : actualFamily;
+  const family = sandbox ? PREVIEW_FAMILY_ID : actualFamily;
   const [data,setData] = useState<ResourceData>(()=>emptyResource(kind));
   const [ready,setReady] = useState(false), [status,setStatus] = useState<SyncStatus>('loading');
   const [message,setMessage] = useState('');
   const working = useRef<WorkingCopy|null>(null), busy = useRef<number|null>(null), epoch = useRef(0);
   const paused = useRef(false);
-  const endpoint = `/api/notebook/${kind}?family=${encodeURIComponent(family)}`;
+  const endpoint = `/api/notebook/${kind}${sandbox ? '?family=' + PREVIEW_FAMILY_ID : ''}`;
   const storeCopy = useCallback((cache:ResourceCache) => {
     const current = working.current;
     if (!current) throw Error('Not ready');
@@ -60,12 +61,26 @@ export function useNotebookCloud(kind:ResourceKind) {
   const pause = useCallback((value:boolean)=>{paused.current=value;if (!value) void synchronize();},[synchronize]);
   useEffect(()=>{
     epoch.current++;const generation = epoch.current;working.current=null;setReady(false);setStatus('loading');setMessage('');setData(emptyResource(kind));
-    const key = `${sandbox?'nabo-preview':'nabo'}-cloud-${kind}-v1:${encodeURIComponent(family)}`;
+    const prefix = `${sandbox?'nabo-preview':'nabo'}-cloud-${kind}-v1:`;
+    const key = prefix + encodeURIComponent(family);
     async function initialize() {
       try {
-        const raw = localStorage.getItem(key);let cache:ResourceCache;
-        if (raw !== null) {
-          const value = JSON.parse(raw);
+        const raw = localStorage.getItem(key);
+        let saved = raw;
+        if (saved === null && !sandbox) {
+          // Copy the old scoped cache, including its revision and unsynced edits.
+          for (const legacyKey of Object.keys(localStorage)) {
+            if (!legacyKey.startsWith(prefix) || legacyKey === key) continue;
+            const scope = legacyKey.slice(prefix.length);
+            if (/^[\w-]{1,100}$/.test(scope) && await matchesStoredFamily(scope, family)) {
+              saved = localStorage.getItem(legacyKey);
+              break;
+            }
+          }
+        }
+        let cache:ResourceCache;
+        if (saved !== null) {
+          const value = JSON.parse(saved);
           if (value.version!==1) throw Error();
           cache = {version:1,base:readSnapshot(kind,value.base),data:validateResource(kind,value.data)};
         } else {
@@ -73,7 +88,8 @@ export function useNotebookCloud(kind:ResourceKind) {
           // Legacy data has no family scope. Assign its owner once; never copy it to another family.
           const ownerKey = `${sandbox?'nabo-preview':'nabo'}-notes-legacy-owner:${kind}`;
           const owner = localStorage.getItem(ownerKey);
-          if (!owner || owner === family) {
+          if (!owner || await matchesStoredFamily(owner, family)) {
+            if (generation !== epoch.current) return;
             localStorage.setItem(ownerKey,family);
             if (kind==='notebook') local = mergeLegacyQuotes(readNotebook(localStorage.getItem(sandbox?'nabo-preview-phone-notebook-v1':'nabo-phone-notebook-v1')),localStorage.getItem(sandbox?'nabo-preview-prices-v1':'nabo-prices-v1'));
             else {

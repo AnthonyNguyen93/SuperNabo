@@ -73,13 +73,7 @@ export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistra
   }
 }
 
-export async function subscribeUserToPush({
-  familyCode,
-  memberName,
-}: {
-  familyCode: string;
-  memberName: string;
-}): Promise<{ success: boolean; message: string }> {
+export async function subscribeUserToPush(memberName: string): Promise<{ success: boolean; message: string }> {
   if (!isPushSupported()) {
     if (isIosDevice() && !isStandaloneMode()) {
       return {
@@ -147,7 +141,6 @@ export async function subscribeUserToPush({
       body: JSON.stringify({
         action: 'subscribe',
         subscription: subscription.toJSON(),
-        familyCode,
         memberName,
         deviceName,
       }),
@@ -174,7 +167,7 @@ export async function subscribeUserToPush({
   }
 }
 
-export async function unsubscribeUserFromPush(familyCode: string): Promise<{ success: boolean; message: string }> {
+export async function unsubscribeUserFromPush(): Promise<{ success: boolean; message: string }> {
   try {
     const subscription = await getExistingSubscription();
     if (subscription) {
@@ -184,7 +177,6 @@ export async function unsubscribeUserFromPush(familyCode: string): Promise<{ suc
         body: JSON.stringify({
           action: 'unsubscribe',
           subscription: subscription.toJSON(),
-          familyCode,
         }),
       });
       const data = await res.json();
@@ -245,7 +237,7 @@ export async function sendTestNotification(): Promise<{ success: boolean; messag
 /**
  * Tự động đồng bộ lại subscription lên Cloud khi mở app nếu người dùng đã cấp quyền
  */
-export async function autoSyncSubscriptionIfNeeded(familyCode: string, members: MemberProfile[] = [], selectedId?: string) {
+export async function autoSyncSubscriptionIfNeeded(members: MemberProfile[], selectedId?: string) {
   if (typeof window === 'undefined' || !isPushSupported()) return;
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -266,7 +258,6 @@ export async function autoSyncSubscriptionIfNeeded(familyCode: string, members: 
       body: JSON.stringify({
         action: 'subscribe',
         subscription: sub.toJSON(),
-        familyCode,
         memberName: member?.name || 'Thành viên',
         deviceName: isIosDevice() ? 'iPhone' : 'Web Device',
       }),

@@ -2,6 +2,7 @@
 
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
+import { matchesStoredFamily } from '@/lib/utils/familyStorage';
 
 export function PasscodeGate({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -20,19 +21,22 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
         } : {}),
       });
       const data = await response.json();
-      if (response.ok && typeof data.familyCode === 'string') {
+      if (response.ok && typeof data.familyId === 'string') {
         const current = useFinanceStore.getState().familySyncCode;
-        if (process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true' && current && current !== data.familyCode) {
+        if (process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true' && current && !await matchesStoredFamily(current, data.familyId)) {
           setError('Mã gia đình trên thiết bị khác cấu hình máy chủ. Hãy kiểm tra APP_FAMILY_CODE để mở đúng dữ liệu.');
           return;
         }
-        useFinanceStore.setState({ familySyncCode: data.familyCode });
+        useFinanceStore.setState({ familySyncCode: data.familyId });
         setReady(true);
       } else if (passcode !== undefined || response.status !== 401) {
         setError(data.error || 'Không thể mở khóa.');
       }
     } catch { setError('Không kết nối được máy chủ để mở khóa.'); }
-    finally { setPending(false); setPin(''); }
+    finally {
+      setPending(false);
+      if (passcode !== undefined) setPin('');
+    }
   }
 
   useEffect(() => { void check(); }, []);

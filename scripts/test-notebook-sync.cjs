@@ -10,7 +10,7 @@ function load(file) {
   if (cache[file]) return cache[file];
   const exports = {};
   const requireLocal = name => name.startsWith('@/') ? load('src/'+name.slice(2)+'.ts') : name.startsWith('.') ? load(path.resolve(path.dirname(file),name+'.ts')) : require(name);
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,require:requireLocal,Buffer,process,URL,console,AbortSignal,fetch:(...args)=>fakeFetch(...args)});
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,require:requireLocal,Buffer,process,URL,TextEncoder,console,AbortSignal,fetch:(...args)=>fakeFetch(...args)});
   return cache[file] = exports;
 }
 const sync = load('src/lib/utils/notebookSync.ts');
@@ -60,9 +60,14 @@ async function persistenceTests() {
     assert.equal(http.resourceFamily(requestFor('OTHER')),null,'preview cannot access a real family');
     assert.equal(http.resourceFamily(requestFor('PREVIEW-NOTEBOOK')),'PREVIEW-NOTEBOOK');
     process.env.VERCEL_ENV='production';
-    delete process.env.NOTEBOOK_ACCESS_CONFIG;
-    assert.equal(http.resourceFamily(requestFor('TEST-FAMILY')),'TEST-FAMILY','notebook and profiles do not require password configuration');
-    for (const invalid of [null,'','../family','family with spaces','a'.repeat(101)]) assert.equal(http.resourceFamily(requestFor(invalid)),null);
+    delete process.env.APP_PASSCODE_HASH;
+    assert.equal(http.resourceFamily(requestFor(null)),null,'production must use server-side family configuration');
+    process.env.APP_PASSCODE_HASH='a'.repeat(32)+':'+ 'b'.repeat(64);
+    process.env.APP_SESSION_SECRET='notebook-test-session-secret-not-for-deployment';
+    process.env.APP_FAMILY_CODE='TEST-FAMILY';
+    assert.equal(http.resourceFamily(requestFor(null)),'TEST-FAMILY');
+    assert.equal(http.resourceFamily(requestFor('TEST-FAMILY')),'TEST-FAMILY','support previously loaded clients');
+    for (const invalid of ['','OTHER','../family','family with spaces','a'.repeat(101)]) assert.equal(http.resourceFamily(requestFor(invalid)),null);
 
     process.env.UPSTASH_REDIS_REST_URL='https://example.invalid';process.env.UPSTASH_REDIS_REST_TOKEN='test-only';
     fakeFetch = async () => ({ok:false});

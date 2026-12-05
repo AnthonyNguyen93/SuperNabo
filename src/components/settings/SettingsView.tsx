@@ -2,6 +2,7 @@
 
 import type { Transaction } from '@/types';
 import { GmailSettings } from './GmailSettings';
+import { matchesStoredFamily } from '@/lib/utils/familyStorage';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
@@ -24,7 +25,6 @@ import {
   Download,
   Upload,
   RotateCcw,
-  Copy,
   Check,
   Trash2,
   Edit3,
@@ -73,9 +73,6 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
     deleteMember,
   } = useFinanceStore();
 
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [showCode, setShowCode] = useState(false);
-
   // Form thêm danh mục
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
@@ -93,16 +90,6 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
   const [editMemberName, setEditMemberName] = useState('');
   const [editMemberAvatar, setEditMemberAvatar] = useState('');
   const [editMemberColor, setEditMemberColor] = useState('');
-
-  async function handleCopyCode() {
-    try {
-      await navigator.clipboard.writeText(familySyncCode);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
-    } catch {
-      setShowCode(true);
-    }
-  }
 
   const [confirmation, setConfirmation] = useState<{ action: string; run: (code: string) => boolean } | null>(null);
   const [notice, setNotice] = useState('');
@@ -157,14 +144,11 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
     setPushMessage(null);
     try {
       if (isPushSubscribed) {
-        const res = await unsubscribeUserFromPush(familySyncCode);
+        const res = await unsubscribeUserFromPush();
         if (res.success) setIsPushSubscribed(false);
         setPushMessage(res.message);
       } else {
-        const res = await subscribeUserToPush({
-          familyCode: familySyncCode,
-          memberName: deviceMember?.name || 'Thành viên',
-        });
+        const res = await subscribeUserToPush(deviceMember?.name || 'Thành viên');
         setPushMessage(res.message);
         if (res.success) {
           setIsPushSubscribed(true);
@@ -207,10 +191,20 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
     if (!file) return;
     e.target.value = '';
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      if (content) {
-        confirmReplacement('Nhập bản sao lưu', code => importDataJSON(content, code));
+    reader.onload = async (event) => {
+      try {
+        const content = event.target?.result;
+        if (typeof content !== 'string' || !content) throw Error();
+        const data = JSON.parse(content);
+        const legacy = data?.familySyncCode;
+        if (legacy && (typeof legacy !== 'string' || !await matchesStoredFamily(legacy, familySyncCode))) throw Error();
+        if (legacy) {
+          data.familyId ??= familySyncCode;
+          delete data.familySyncCode;
+        }
+        confirmReplacement('Nhập bản sao lưu', code => importDataJSON(JSON.stringify(data), code));
+      } catch {
+        setNotice('Bản sao lưu không hợp lệ hoặc thuộc phạm vi dữ liệu khác.');
       }
     };
     reader.onerror = () => setNotice('Không đọc được tệp sao lưu.');
@@ -284,18 +278,6 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
           } catch { return 'Chưa hoàn tất thao tác. Hãy kiểm tra dung lượng lưu trữ và thử lại.'; }
         }}/>}
 
-      <section className="flat-card flex flex-wrap items-center gap-2 rounded-2xl bg-white p-4 dark:bg-slate-900">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold">Mã đồng bộ gia đình</h3>
-          <p className="break-all font-mono text-sm">{showCode ? familySyncCode : '••••••'}</p>
-        </div>
-        <button type="button" onClick={() => setShowCode(value => !value)} className="min-h-10 rounded-xl bg-slate-100 px-3 text-sm font-semibold dark:bg-slate-800">
-          {showCode ? 'Ẩn mã' : 'Hiện mã'}
-        </button>
-        <button type="button" onClick={handleCopyCode} className="min-h-10 rounded-xl bg-slate-100 px-3 text-sm font-semibold dark:bg-slate-800">
-          {copiedCode ? 'Đã sao chép' : 'Sao chép'}
-        </button>
-      </section>
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
@@ -358,7 +340,7 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
                     onClick={() => {
                       setDeviceMemberId(m.id);
                       localStorage.setItem(DEVICE_MEMBER_KEY, m.id);
-                      if (isPushSubscribed) void autoSyncSubscriptionIfNeeded(familySyncCode, members, m.id);
+                      if (isPushSubscribed) void autoSyncSubscriptionIfNeeded(members, m.id);
                     }}
                     aria-pressed={isSelected}
                     className={`min-h-[44px] min-w-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all cursor-pointer ${

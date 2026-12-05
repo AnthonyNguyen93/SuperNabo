@@ -106,6 +106,8 @@ function load(filename) {
 const data = mod => load('src/' + mod + '.ts');
 const { parseBankAlert, matchAlertWallet } = load('src/lib/email-parsers/index.ts');
 const { CloudDbManager, financeDataForClient } = data('lib/server/cloudDb');
+const { familyStorageId, matchesStoredFamily } = data('lib/utils/familyStorage');
+const { getResource, resourceKey } = data('lib/server/notebookCloud');
 const { DEFAULT_CATEGORIES, DEFAULT_MEMBERS } = data('lib/constants/seedData');
 const { normalizeMessageId, gmailReceipt, acquireGmailSync, finishGmailSync, automationSettings } = data('lib/server/bankIngest');
 const { issueSession, SESSION_COOKIE } = data('lib/server/session');
@@ -193,6 +195,47 @@ async function main() {
   assert.equal(parseBankAlert({ subject: 'HSBC Credit Card Alert',
     plainText: 'Card: XXXX9009\nAmount: 80,000 VND\nTransaction type: Purchase\nMerchant: Café' })?.direction, 'DEBIT');
   console.log('PASS 1/5: Four bank parsers, plain text and HTML, full fields and unique wallet matching');
+
+  const legacyFamily = 'ISOLATED-RELEASE-MIGRATION';
+  const legacyBalances = Array.from({ length: 7 }, (_, index) => ({
+    ...wallets[index % wallets.length], id: 'migration-wallet-' + index, balance: (index - 2) * 2_400_000,
+  }));
+  const legacyTransactions = Array.from({ length: 22 }, (_, index) => ({
+    id: 'migration-row-' + index, walletId: legacyBalances[index % legacyBalances.length].id,
+    type: index % 2 === 0 ? 'EXPENSE' : 'INCOME', amount: (index + 1) * 15_000,
+    date: '2026-10-' + String(index + 1).padStart(2, '0'), source: 'MANUAL',
+    note: 'Fixture ' + index, createdAt: now, updatedAt: now,
+  }));
+  const legacyEncoded = JSON.stringify({
+    wallets: legacyBalances, transactions: legacyTransactions, categories: DEFAULT_CATEGORIES,
+    members: DEFAULT_MEMBERS, familyCode: legacyFamily, legacyExtension: { untouched: true },
+  });
+  const storageKey = 'familyfin_' + legacyFamily;
+  saved.set(storageKey, legacyEncoded);
+  const before = await CloudDbManager.getFamilyData(legacyFamily);
+  assert.equal(saved.get(storageKey), legacyEncoded, 'loading the old ledger must be read-only');
+  assert.equal(financeDataForClient(before).familyCode, undefined);
+  const upgraded = await CloudDbManager.saveFamilyData(legacyFamily, {
+    wallets: before.wallets, transactions: before.transactions, categories: before.categories, members: before.members,
+  });
+  assert.deepEqual(Array.from(upgraded.wallets, wallet => [wallet.id, wallet.balance]).sort(),
+    legacyBalances.map(wallet => [wallet.id, wallet.balance]));
+  assert.deepEqual(Array.from(upgraded.transactions).reverse().map(row => ({ ...row })), legacyTransactions);
+  assert.equal(upgraded.legacyExtension.untouched, true);
+  const profiles = ['4481', '5276', '8210'].map((last4, index) => ({
+    name: 'Fixture card ' + index, bankId: 'MB', last4, holder: 'Fixture',
+    limit: 50_000_000, limitNote: 'Riêng', statementDay: 20, dueDay: 5, cashback: 'Theo thẻ',
+    autopay: 'Thủ công', annualFee: 'Hằng năm',
+  }));
+  const oldProfiles = JSON.stringify({ revision: 4, data: profiles });
+  saved.set(resourceKey(legacyFamily, 'profiles'), oldProfiles);
+  assert.equal(JSON.stringify(await getResource(legacyFamily, 'profiles')), oldProfiles);
+  const publicId = await familyStorageId(legacyFamily);
+  assert.notEqual(publicId, legacyFamily);
+  assert.equal(await matchesStoredFamily(legacyFamily, publicId), true);
+  assert.equal(await matchesStoredFamily('DIFFERENT-LEGACY-HOUSEHOLD', publicId), false);
+  assert.equal(saved.get(resourceKey(legacyFamily, 'profiles')), oldProfiles);
+  console.log('PASS: isolated Redis upgrade preserves seven wallets, 22 October transactions and three legacy card profiles');
 
   // Simulate pre-Round 4 data that has balances but lacks initialBalance and all new fields.
   const historical = { id: 'legacy-entry', type: 'EXPENSE', amount: 50_000, walletId: wallets[0].id,

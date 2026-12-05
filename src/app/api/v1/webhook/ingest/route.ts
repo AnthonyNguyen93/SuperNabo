@@ -5,7 +5,6 @@ import { BankParserEngine } from '@/lib/parser/bankParser';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS } from '@/lib/constants/seedData';
 import { Member, Transaction, TransactionType } from '@/types';
 import { CloudDbManager } from '@/lib/server/cloudDb';
-import { recalculateWalletBalances } from '@/lib/sync/merger';
 
 export const runtime = 'nodejs';
 
@@ -127,16 +126,8 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
 
-    const newTransactionsList = [newTransaction, ...existingTransactions];
-    const updatedWallets = recalculateWalletBalances(
-      currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS,
-      newTransactionsList
-    );
-
     const updatedData = await CloudDbManager.saveFamilyData(familyCode, {
-      wallets: updatedWallets,
-      transactions: newTransactionsList,
-      categories: currentFamilyData.categories,
+      transactions: [newTransaction],
       updatedBy: 'AUTOMATION_WEBHOOK',
     });
 

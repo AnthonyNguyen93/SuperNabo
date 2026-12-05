@@ -3,7 +3,7 @@ import path from 'path';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS } from '@/lib/constants/seedData';
 import { migrateCategories } from '@/lib/utils/categoryDefaults';
 import type { BankAutomation } from '@/lib/server/bankIngest';
-import { mergeFullState, SyncPayload } from '@/lib/sync/merger';
+import { mergeFullState, migrateWalletBalances, SyncPayload } from '@/lib/sync/merger';
 
 const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
 const DATA_DIR = isVercel ? path.join('/tmp', 'familyfin') : path.join(process.cwd(), 'data');
@@ -82,7 +82,15 @@ function decode(raw: unknown): FamilyData {
   if (typeof raw !== 'string') throw Error('Dữ liệu tài chính chưa hợp lệ.');
   const data = JSON.parse(raw);
   if (!Array.isArray(data?.wallets) || !Array.isArray(data.transactions)) throw Error('Dữ liệu tài chính chưa hợp lệ.');
-  return { ...data, categories: migrateCategories(data.categories || []) };
+  return prepareLegacyData(data);
+}
+
+function prepareLegacyData(data: FamilyData): FamilyData {
+  return {
+    ...data,
+    wallets: migrateWalletBalances(data.wallets, data.transactions),
+    categories: migrateCategories(data.categories || []),
+  };
 }
 
 function combine(current: FamilyData, incoming: Partial<SyncPayload>): FamilyData {
@@ -100,7 +108,7 @@ export class CloudDbManager {
     if (connection) return decode(await redis(connection, ['GET', `familyfin_${familyCode}`]));
     const data = readLocalFile();
     const existing = Object.hasOwn(data, familyCode) ? data[familyCode] : null;
-    return existing ? { ...existing, categories: migrateCategories(existing.categories || []) } : getDefaultFamilyData();
+    return existing ? prepareLegacyData(existing) : getDefaultFamilyData();
   }
 
   static async saveFamilyData(familyCode: string, incoming: Partial<SyncPayload>): Promise<FamilyData> {
@@ -128,7 +136,7 @@ export class CloudDbManager {
         }
         try {
           const all = readLocalFile();
-          const current = Object.hasOwn(all, familyCode) ? all[familyCode] : getDefaultFamilyData();
+          const current = Object.hasOwn(all, familyCode) ? prepareLegacyData(all[familyCode]) : getDefaultFamilyData();
           const { data, result } = update(current);
           if (data) writeLocalFile({ ...all, [familyCode]: data });
           return result;
@@ -155,6 +163,9 @@ export class CloudDbManager {
   }
 }
 
-export function financeDataForClient({ bankAutomation: _automation, ...data }: FamilyData): SyncPayload {
-  return data;
+export function financeDataForClient(data: FamilyData): SyncPayload {
+  const { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds,
+    deletedMemberIds, lastUpdated, updatedBy } = data;
+  return { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds,
+    deletedMemberIds, lastUpdated, updatedBy };
 }
