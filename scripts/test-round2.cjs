@@ -188,6 +188,8 @@ const rule = (rewardUnit, capAmount, capPeriod = 'STATEMENT_CYCLE') => ({
   assert.equal(posted.writes[0].amount, 1_100_000);
   assert.equal(posted.writes[0].flowType, 'FAMILY');
   assert.equal(posted.writes[0].phoneTradeRole, 'profit');
+  assert.equal(posted.writes[0].walletId, home.id);
+  assert.throws(() => planPhoneLedger({ ...phone, saleWalletId: undefined, profitTransactionId: phoneEntryId(phone, 'profit') }, wallets, [], now), /ví trước khi chốt lãi/);
   const allRows = [...plan.writes, ...posted.writes, legacyTransfer,
     tx('income', home.id, 'INCOME', 1000, '2026-12-04'),
     tx('expense', home.id, 'EXPENSE', 200, '2026-12-04')];

@@ -62,10 +62,12 @@ export function planPhoneLedger(phone: PhoneTrade, wallets: Wallet[], transactio
     if (id !== phone.profitTransactionId || phoneNetProfit(phone) <= 0) throw Error('Chỉ chốt lãi dương cho máy đã bán.');
     const existing = transactions.find(tx => tx.id === id);
     if (existing && (existing.phoneTradeId !== phone.id || existing.phoneTradeRole !== 'profit')) throw Error('Mã chốt lãi đã được sử dụng.');
+    if (!existing && !plan.saleTransactionId) throw Error('Ghi nhận tiền bán vào một ví trước khi chốt lãi.');
     const amount = phoneNetProfit(phone);
-    if (!existing || existing.amount !== amount || existing.date !== phone.sold) {
+    const walletId = plan.saleWalletId || existing?.walletId;
+    if (!existing || existing.amount !== amount || existing.date !== phone.sold || existing.walletId !== walletId) {
       writes.push({
-        id, type: TransactionType.INCOME, flowType: 'FAMILY', amount, date: phone.sold,
+        id, type: TransactionType.INCOME, flowType: 'FAMILY', amount, date: phone.sold, walletId,
         categoryId: 'cat-bonus', member: Member.FAMILY, phoneTradeId: phone.id, phoneTradeRole: 'profit',
         note: `Lãi Sổ máy · ${phone.model}`, source: 'MANUAL', createdAt: existing?.createdAt || now, updatedAt: now,
       });

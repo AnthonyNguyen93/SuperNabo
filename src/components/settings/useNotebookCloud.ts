@@ -5,6 +5,7 @@ import {cardProfileKey} from '@/lib/utils/cardIntake';
 import {mergeLegacyQuotes,readNotebook} from '@/lib/utils/phoneNotebook';
 import {ResourceCache,ResourceData,ResourceKind,emptyResource,reconcileSnapshot,readSnapshot,sameData,validateResource} from '@/lib/utils/notebookSync';
 import {matchesStoredFamily, PREVIEW_FAMILY_ID} from '@/lib/utils/familyStorage';
+import {previewCardProfiles} from '@/lib/constants/previewCardProfiles';
 const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 export type SyncStatus = 'loading'|'syncing'|'synced'|'pending'|'conflict'|'locked';
 interface WorkingCopy {key:string;raw:string|null;cache:ResourceCache}
@@ -96,12 +97,13 @@ export function useNotebookCloud(kind:ResourceKind) {
               const old = localStorage.getItem(cardProfileKey(sandbox));
               if (old!==null) local = validateResource(kind,JSON.parse(old));
               else if (sandbox) {
+                local = previewCardProfiles;
                 // This optional fixture isn't a saved copy. An absent/unreachable or invalid
                 // file must not lock an otherwise healthy preview's cloud profile list.
                 try {
                   const response = await fetch('/preview-card-intake.json',{cache:'no-store'});
                   if (response.ok) local = validateResource(kind,await response.json());
-                } catch { /* Keep the empty cache and load sandbox API data. */ }
+                } catch { /* Keep the illustrative profiles and load sandbox API data. */ }
               }
             }
           }
@@ -127,6 +129,20 @@ export function useNotebookCloud(kind:ResourceKind) {
       setStatus('pending');setMessage('Đã lưu trên thiết bị, đang chờ đồng bộ.');void synchronize();return true;
     } catch {setMessage('Chưa lưu được. Có thể tab khác vừa thay đổi bản lưu; xuất JSON bản này và tải lại.');return false;}
   }
+  function stageRestore(next:ResourceData) {
+    const previous = working.current;
+    if (!ready || !previous || status==='conflict') throw Error('Sổ máy chưa sẵn sàng để khôi phục.');
+    const data = validateResource(kind,next);
+    localStorage.setItem(previous.key+':backup:'+Date.now(),JSON.stringify(previous.cache));
+    storeCopy({...previous.cache,data});
+    return {
+      rollback: () => storeCopy(previous.cache),
+      commit: () => {
+        setStatus('pending');setMessage('Đã khôi phục Sổ máy trên thiết bị, đang chờ đồng bộ.');
+        void synchronize();
+      },
+    };
+  }
   async function takeCloud() {
     const generation = epoch.current;
     if (!window.confirm('Đã xuất JSON bản thiết bị chưa? Lấy bản cloud sẽ thay bản đang xem; bản thiết bị được giữ thêm trong sao lưu cục bộ.')) return;
@@ -141,6 +157,6 @@ export function useNotebookCloud(kind:ResourceKind) {
       storeCopy({version:1,base:remote,data:remote.data});setStatus('synced');setMessage('Đã lấy bản cloud; bản trước được giữ trong sao lưu thiết bị.');
     } catch {setMessage('Chưa lấy được cloud; không thay đổi bản thiết bị.');}
   }
-  return {data,persist,pause,loaded:ready,ready:ready&&status!=='conflict',status,message,retry:synchronize,takeCloud,sandbox,family};
+  return {data,persist,stageRestore,pause,loaded:ready,ready:ready&&status!=='conflict',status,message,retry:synchronize,takeCloud,sandbox,family};
 }
 

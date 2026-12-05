@@ -14,15 +14,14 @@ interface Props {
   initial?: Partial<PhoneTrade>;
   wallets: Wallet[];
   transactions: Transaction[];
-  linksEnabled: boolean;
   onSave: (phone: PhoneTrade) => boolean;
   onCancel: () => void;
 }
 
-export function PhoneTradeForm({ initial, wallets, transactions, linksEnabled, onSave, onCancel }: Props) {
+export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCancel }: Props) {
   const [id] = useState(() => initial?.id || crypto.randomUUID());
   const [status, setStatus] = useState<PhoneTrade['status']>(initial?.status || 'arriving');
-  const [purchaseLink, setPurchaseLink] = useState(Boolean(initial?.linkedTransactionId || initial?.purchaseWalletId));
+  const [purchaseLink, setPurchaseLink] = useState(!initial || Boolean(initial?.linkedTransactionId || initial?.purchaseWalletId));
   const [saleLink, setSaleLink] = useState(Boolean(initial?.saleTransactionId || initial?.saleWalletId));
   const [buyWallet, setBuyWallet] = useState(initial?.purchaseWalletId || '');
   const [sellWallet, setSellWallet] = useState(initial?.saleWalletId || '');
@@ -86,18 +85,22 @@ export function PhoneTradeForm({ initial, wallets, transactions, linksEnabled, o
     <NotebookField name="fees" label="Chi phí thêm đã trả (đ)" type="number" value={initial?.fees || 0}/>
     {!purchaseLink && <NotebookField name="card" label="Ghi chú nguồn mua" value={initial?.card}/>}
     <label className="min-w-0 text-xs">Trạng thái<select aria-label="Trạng thái máy" className={fieldClass} value={status} disabled={saleRequired}
-      onChange={event => setStatus(event.target.value as PhoneTrade['status'])}>
+      onChange={event => {
+        const next = event.target.value as PhoneTrade['status'];
+        if (next === 'sold' && status !== 'sold') setSaleLink(true);
+        setStatus(next);
+      }}>
       <option value="arriving">Đang về</option><option value="holding">Đang giữ</option><option value="sold">Đã bán / đã thu tiền</option>
     </select></label>
-    {(linksEnabled || purchaseLink) && <LinkFields side="purchase" enabled={purchaseLink} onToggle={setPurchaseLink}
+    <LinkFields side="purchase" enabled={purchaseLink} onToggle={setPurchaseLink}
       locked={Boolean(initial?.linkedTransactionId)} wallets={purchaseWallets} transactions={transactions} phoneId={id}
-      walletId={buyWallet} transactionId={buyTx} onWallet={setBuyWallet} onTransaction={value => selectTransaction(value, 'purchase')}/>}
+      walletId={buyWallet} transactionId={buyTx} onWallet={setBuyWallet} onTransaction={value => selectTransaction(value, 'purchase')}/>
     {status === 'sold' && <>
       <label className="min-w-0 text-xs">Ngày bán / nhận tiền *<input className={fieldClass} type="date" value={sellDate} onChange={event => setSellDate(event.target.value)} required/></label>
       <label className="min-w-0 text-xs">Giá bán thực thu (đ) *<input className={fieldClass} type="number" min="1" max={1e12} value={sale} onChange={event => setSale(event.target.value)} required/></label>
-      {(linksEnabled || saleLink) && <LinkFields side="sale" enabled={saleLink} onToggle={setSaleLink}
+      <LinkFields side="sale" enabled={saleLink} onToggle={setSaleLink}
         locked={Boolean(initial?.saleTransactionId)} wallets={saleWallets} transactions={transactions} phoneId={id}
-        walletId={sellWallet} transactionId={sellTx} onWallet={setSellWallet} onTransaction={value => selectTransaction(value, 'sale')}/>}
+        walletId={sellWallet} transactionId={sellTx} onWallet={setSellWallet} onTransaction={value => selectTransaction(value, 'sale')}/>
     </>}
     <NotebookField name="cashback" label="Cashback tiền mặt đã nhận (đ)" type="number" value={initial?.cashback || 0}/>
     <NotebookField name="shopeeXu" label="Shopee Xu nhận được" type="number" value={initial?.shopeeXu || 0}/>
@@ -128,6 +131,7 @@ function LinkFields({ side, enabled, onToggle, locked, wallets, transactions, ph
       <input type="checkbox" disabled={locked} checked={enabled} onChange={event => onToggle(event.target.checked)}/>
       {buy ? 'Ghi nhận tiền mua vào ví hoặc thẻ' : 'Ghi nhận tiền bán vào tài khoản'}
     </label>
+    {!enabled && <p className="text-xs text-slate-600 dark:text-slate-300">Chỉ lưu trong Sổ máy.</p>}
     {enabled && <>
       <label className="block min-w-0 text-xs">{buy ? 'Nguồn tiền mua' : 'Tài khoản nhận tiền'}
         <select aria-label={buy ? 'Nguồn tiền mua' : 'Tài khoản nhận tiền'} className={fieldClass} value={walletId} onChange={event => onWallet(event.target.value)} disabled={Boolean(transactionId)}>

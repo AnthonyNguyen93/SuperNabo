@@ -8,9 +8,9 @@ import {formatVND} from '@/lib/utils/formatters';
 import {PhoneTradeForm} from './PhoneTradeForm';
 import {actionClass,fieldClass} from './NotebookFields';
 const statuses = {arriving:'Đang về',holding:'Đang giữ',sold:'Đã bán'};
-export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,linksEnabled,focusTrade,bankTransaction,disabled,onEditingChange}: {
+export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,focusTrade,bankTransaction,disabled,onEditingChange}: {
   trades:PhoneTrade[];wallets:Wallet[];transactions:Transaction[];onSave:(p:PhoneTrade)=>boolean;
-  onRecognize:(p:PhoneTrade)=>void;linksEnabled:boolean;focusTrade?:string;bankTransaction?:Transaction;disabled:boolean;onEditingChange?:(editing:boolean)=>void;
+  onRecognize:(p:PhoneTrade)=>void;focusTrade?:string;bankTransaction?:Transaction;disabled:boolean;onEditingChange?:(editing:boolean)=>void;
 }) {
   const [editing,setEditing] = useState<Partial<PhoneTrade>|'new'|null>(null);
   const [focused,setFocused] = useState<string>();
@@ -51,13 +51,15 @@ export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,link
         </select>
       </label>
     )}
-    {editing&&<PhoneTradeForm key={editing==='new'?'new':editing.id || editing.linkedTransactionId || editing.saleTransactionId} initial={editing==='new'?undefined:editing} wallets={wallets} transactions={transactions} linksEnabled={linksEnabled} onSave={onSave} onCancel={()=>setEditing(null)}/>}
+    {editing&&<PhoneTradeForm key={editing==='new'?'new':editing.id || editing.linkedTransactionId || editing.saleTransactionId} initial={editing==='new'?undefined:editing} wallets={wallets} transactions={transactions} onSave={onSave} onCancel={()=>setEditing(null)}/>}
     <div className="grid sm:grid-cols-3 gap-3"><label className="text-xs space-y-1"><span>Tìm máy</span><input value={search} onChange={e=>setSearch(e.target.value)} className={fieldClass} placeholder="Tên dòng máy"/></label><label className="text-xs space-y-1"><span>Tháng mua / bán</span><input type="month" value={month} onChange={e=>setMonth(e.target.value)} className={fieldClass}/></label><label className="text-xs space-y-1"><span>Trạng thái</span><select value={status} onChange={e=>setStatus(e.target.value)} className={fieldClass}><option value="">Tất cả</option>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label></div>
     {month&&<button onClick={()=>setMonth('')} className="text-xs underline">Xem tất cả tháng</button>}
     {!filtered.length?<p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{trades.length?'Không có máy phù hợp bộ lọc.':'Chưa ghi nhận máy. Thêm máy mua đầu tiên để theo dõi vốn và lãi.'}</p>:
       <div className="grid lg:grid-cols-2 gap-3">{filtered.map(p=>{
         const profit = phoneNetProfit(p);
         const profitPosted = transactions.some(tx => tx.id === p.profitTransactionId && tx.phoneTradeId === p.id);
+        const saleWallet = wallets.find(wallet => wallet.id === p.saleWalletId && !wallet.isArchived);
+        const salePosted = transactions.some(tx => tx.id === p.saleTransactionId && tx.phoneTradeId === p.id && tx.walletId === saleWallet?.id);
         return <article key={p.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
           <div className="flex items-start justify-between gap-2"><div><h4 className="font-bold">{p.model} <span className="font-normal text-sm">{p.version}</span></h4><p className="text-xs text-slate-500">{[p.brand,p.condition].filter(Boolean).join(' · ')}</p></div><span className="rounded-lg border px-2 py-1 text-xs whitespace-nowrap">{statuses[p.status]}</span></div>
           <p className="text-xs text-slate-500">Kích hoạt: {p.activated||'Chưa rõ'} · Mua: {p.purchased}<br/>Nguồn mua: {p.card||'Chưa chọn'}</p>
@@ -68,8 +70,13 @@ export function PhoneTrades({trades,wallets,transactions,onSave,onRecognize,link
             {p.linkedTransactionId && (transactions.some(tx => tx.id === p.linkedTransactionId && tx.phoneTradeId === p.id) ? 'Mua đã liên kết. ' : 'Mua đang chờ liên kết. ')}
             {p.saleTransactionId && (transactions.some(tx => tx.id === p.saleTransactionId && tx.phoneTradeId === p.id) ? 'Bán đã liên kết.' : 'Bán đang chờ liên kết.')}
           </p>}
-          {p.status === 'sold' && profit > 0 && <button type="button" disabled={disabled || profitPosted}
-            onClick={() => onRecognize(p)} className={actionClass}>{profitPosted ? 'Đã chốt lãi' : 'Chốt lãi vào Thu nhập gia đình'}</button>}
+          {p.status === 'sold' && profit > 0 && <>
+            <button type="button" disabled={disabled || profitPosted || !salePosted}
+              onClick={() => onRecognize(p)} className={actionClass}>{profitPosted ? 'Đã chốt lãi' : 'Chốt lãi vào Thu nhập gia đình'}</button>
+            <p className="text-xs text-slate-600 dark:text-slate-300">{salePosted
+              ? `Tiền bán đã về ${saleWallet?.name}. Chốt lãi ghi phần lợi nhuận vào báo cáo, cùng ví nhận tiền bán.`
+              : profitPosted ? 'Khoản lãi cũ chưa có ví nhận tiền bán để đối chiếu.' : 'Liên kết tiền bán với ví nhận trước khi chốt lãi.'}</p>
+          </>}
           {p.notes&&<p className="text-xs break-words border-t pt-2">{p.notes}</p>}
           <button disabled={disabled} onClick={()=>setEditing(p)} className="text-sm font-semibold border rounded-xl px-3 py-2">{p.status==='sold'?'Sửa thông tin':'Cập nhật / ghi nhận bán'}</button>
         </article>;

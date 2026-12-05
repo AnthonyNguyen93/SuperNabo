@@ -40,6 +40,7 @@ interface WalletDetailModalProps {
   onOpenAddModalForWallet?: (walletId: string, type: TransactionType) => void;
   onPayCreditCard?: (cardId: string) => void;
   onEditTransaction?: (tx: Transaction) => void;
+  onDeleteTransaction: (id: string) => void;
 }
 
 export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
@@ -49,8 +50,9 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   onOpenAddModalForWallet,
   onPayCreditCard,
   onEditTransaction,
+  onDeleteTransaction,
 }) => {
-  const { wallets, transactions, categories, members, deleteTransaction, selectedMonth, selectedYear } = useFinanceStore();
+  const { wallets, transactions, categories, members, selectedMonth, selectedYear } = useFinanceStore();
   const [filterPeriod, setFilterPeriod] = useState<'MONTH' | 'ALL'>('MONTH');
 
   if (!isOpen || !wallet) return null;
@@ -91,6 +93,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   let totalReceived = 0;
 
   walletTransactions.forEach((tx) => {
+    if (tx.phoneTradeRole === 'profit') return;
     if (tx.walletId === activeWallet.id) {
       if (tx.type === TransactionType.EXPENSE || tx.type === TransactionType.TRANSFER) {
         totalSpent += tx.amount;
@@ -177,8 +180,9 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                   : 'Số dư khả dụng:'}
               </span>
               <span className="text-2xl sm:text-3xl font-semibold tracking-tight mt-0.5 block">
-                {isCredit && cycle ? formatVND(cycle.currentDebt) : formatVND(activeWallet.balance)}
+                {formatVND(isCredit ? Math.max(0, -activeWallet.balance) : activeWallet.balance)}
               </span>
+              {isCredit && activeWallet.balance > 0 && <p className="text-sm font-semibold">Số dư có {formatVND(activeWallet.balance)}</p>}
             </div>
 
             {isCredit && cycle && (
@@ -199,10 +203,10 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                 <span className="font-bold text-amber-300">Còn {cycle.daysUntilStatement} ngày</span>
               </div>
               <div className="flex justify-between">
-                <span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
+                {cycle.currentDebt > 0 ? <><span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
                 <span className={`font-bold ${cycle.isUrgent ? 'text-rose-300 animate-pulse' : 'text-emerald-300'}`}>
                   {dueCountdownLabel(cycle.daysUntilDue)}
-                </span>
+                </span></> : <span>Không có dư nợ cần trả</span>}
               </div>
             </div>
           )}
@@ -375,9 +379,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                     <button disabled={Boolean(tx.phoneTradeRole)}
                       type="button"
                       onClick={() => {
-                        if (confirm('Bạn có chắc muốn xoá giao dịch này?')) {
-                          deleteTransaction(tx.id);
-                        }
+                        onDeleteTransaction(tx.id);
                       }}
                       className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                       title="Xoá giao dịch"

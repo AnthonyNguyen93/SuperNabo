@@ -16,9 +16,11 @@ export interface SyncPayload {
 /**
  * Tính toán số dư chuẩn xác cho từng ví dựa trên initialBalance + tất cả giao dịch thực tế
  */
+export type BalanceMovement = Pick<Transaction, 'walletId' | 'toWalletId' | 'amount' | 'type' | 'member' | 'categoryId' | 'note' | 'phoneTradeRole'>;
+
 export function recalculateWalletBalances(
   wallets: Wallet[] = [],
-  transactions: Transaction[] = []
+  transactions: ReadonlyArray<BalanceMovement> = []
 ): Wallet[] {
   // Tính tổng dòng tiền cho từng ví từ danh sách giao dịch
   const deltas: Record<string, number> = Object.create(null);

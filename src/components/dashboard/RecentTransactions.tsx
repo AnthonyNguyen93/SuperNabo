@@ -13,18 +13,19 @@ import { getDaysInMonth, startOfMonth, getDay } from 'date-fns';
 interface RecentTransactionsProps {
   onOpenAddModal: () => void;
   onEditTransaction?: (tx: Transaction) => void;
+  onDeleteTransaction: (id: string) => void;
 }
 
-export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAddModal, onEditTransaction }) => {
+export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAddModal, onEditTransaction, onDeleteTransaction }) => {
   const {
     transactions,
     categories,
     wallets,
     members,
-    deleteTransaction,
     selectedMonth,
     selectedYear,
     includeResale,
+    setIncludeResale,
   } = useFinanceStore();
 
   const [filterType, setFilterType] = useState<'ALL' | TransactionType>('ALL');
@@ -102,6 +103,13 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           </button>
         </div>
       </div>
+
+      {!includeResale && transactions.some(transaction => transaction.flowType === 'RESALE' &&
+        transaction.date?.slice(0, 7) === `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`) &&
+        <button type="button" className="min-h-10 rounded-xl border border-indigo-400 px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300"
+          onClick={() => { setIncludeResale(true); setFilterMember('ALL'); setFilterType('ALL'); setSearchQuery(''); setSelectedDay(null); setViewMode('LIST'); }}>
+          Xem giao dịch Sổ máy
+        </button>}
 
       {/* 2. Bộ Lọc Thành Viên */}
       <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
@@ -411,9 +419,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                     <button disabled={Boolean(tx.phoneTradeRole)}
                       type="button"
                       onClick={() => {
-                        if (confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) {
-                          deleteTransaction(tx.id);
-                        }
+                        onDeleteTransaction(tx.id);
                       }}
                       className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer transition-colors"
                       title="Xóa giao dịch"

@@ -4,7 +4,7 @@ import { calendarDay, vietnamDate } from '@/lib/utils/calendar';
 import { containsPhrase, fallbackCategory, internalPurpose, matchCategory } from '@/lib/utils/autoCategorize';
 import { defaultWallet, matchWallet, sourceWallets, transferPair } from './walletMatching';
 
-const datePattern = /(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{4})?)(?![\d/])/;
+const datePattern = /(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{4})?)(?![\d/])/g;
 const moneyPattern = new RegExp(String.raw`(^|[^\p{L}\d.,])([+-]?\d+\s*(?:tr|triệu|trieu|củ|cu|m)\s*\d+(?:\s*k)?|[+-]?\d{1,3}(?:[.,]\d{3})+(?:\s*(?:vnd|vnđ|đ|₫))?|[+-]?\d+(?:[.,]\d+)?\s*(?:triệu|trieu|tr|củ|cu|m|nghìn|nghin|ngàn|ngan|ng|lít|lit|k|vnd|vnđ|đ|₫))(?![\p{L}\d.,])`, 'iu');
 const bareMoneyPattern = /(^|[^\w.,])([+-]?\d{4,})(?![\w.,])/;
 const cardOrAccount = /(?:\b(?:tk|the)\b|thẻ|\bmb(?:bank)?\b|\bbidv\b|\bvp\s?bank\b)\s*(?:(?:mb(?:bank)?|bidv|vp\s?bank|jcb|visa|mastercard|platinum|signature|priority|s\s+rewards)\s+)*\**(\d{4,})(?![A-ZÀ-ỹ\d.,])/i;
@@ -64,19 +64,25 @@ export class BankParserEngine {
 
   public static parse(
     rawText: string, wallets: Wallet[] = [], categories: Category[] = [], now = new Date(),
-    defaultMember: string = Member.FAMILY, members: MemberProfile[] = [],
+    defaultMember: string = Member.FAMILY, members: MemberProfile[] = [], explicitDatesOnly = false,
   ): ParsedBankResult {
     const text = rawText.trim();
     const today = vietnamDate(now);
     let date = today;
-    const dateMatch = text.match(datePattern);
+    const dateMatch = Array.from(text.matchAll(datePattern)).find(match => {
+      if (!explicitDatesOnly || /^\d{4}-|\/\d{4}$/.test(match[1])) return true;
+      const before = text.slice(0, match.index).trim();
+      if (!before || /(?:^|\s)(?:ngày|ngay|date)\s*[:=-]?$/i.test(before)) return true;
+      return /^\d{2}\/\d{2}$/.test(match[1]) &&
+        !['thưởng', 'dịp', 'lễ', 'sinh nhật', 'kỷ niệm'].some(word => containsPhrase(before, word));
+    });
     if (dateMatch) {
       const [day, month, year = today.slice(0, 4)] = dateMatch[1].split('/');
       const candidate = month ? `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` : day;
       try { calendarDay(candidate); date = candidate; } catch { /* Keep today for malformed dates. */ }
     }
 
-    const withoutDate = dateMatch ? text.replace(dateMatch[0], ' ') : text;
+    const withoutDate = dateMatch ? text.slice(0, dateMatch.index) + ' ' + text.slice(dateMatch.index! + dateMatch[0].length) : text;
     const sms = withoutDate.match(/(?:GD|giao dịch)\s*:\s*([+-])\s*([\d.,]+)\s*(?:vnd|vnđ|đ|₫)/i);
     const account = text.match(cardOrAccount);
     const accountIsBareAmount = account && !/(?:\btk\b|\bthe\b|thẻ)/i.test(account[0]) &&

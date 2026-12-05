@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { PasscodeGate } from '@/components/navigation/PasscodeGate';
+import { WalletDialog } from '@/components/wallets/WalletDialog';
+import { formatVND } from '@/lib/utils/formatters';
 import { Header } from '@/components/navigation/Header';
 import { BottomNav, NavTab } from '@/components/navigation/BottomNav';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
@@ -15,7 +17,7 @@ import { SettingsView } from '@/components/settings/SettingsView';
 import { TransactionFormModal } from '@/components/transactions/TransactionFormModal';
 import { SmartPasteModal } from '@/components/transactions/SmartPasteModal';
 import { WithdrawCashModal } from '@/components/transactions/WithdrawCashModal';
-import { Transaction, TransactionType, Wallet } from '@/types';
+import { Transaction, TransactionType, Wallet, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { setupGlobalTapSounds, unlockAudioEngine } from '@/lib/utils/soundAndHaptics';
 import { registerPushServiceWorker, autoSyncSubscriptionIfNeeded } from '@/lib/utils/pushClient';
@@ -40,6 +42,7 @@ function FinanceHome() {
 
   // Edit transaction state
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [deletingId, setDeletingId] = useState<string>();
 
   // Wallet detail popup state
   const [selectedWalletForDetail, setSelectedWalletForDetail] = useState<Wallet | null>(null);
@@ -50,7 +53,9 @@ function FinanceHome() {
   const [addModalSourceWalletId, setAddModalSourceWalletId] = useState<string | undefined>();
   const [addModalTargetWalletId, setAddModalTargetWalletId] = useState<string | undefined>();
 
-  const { wallets, fetchFromCloud } = useFinanceStore();
+  const { wallets, transactions, deleteTransaction, fetchFromCloud } = useFinanceStore();
+  const deleting = transactions.find(transaction => transaction.id === deletingId && !transaction.phoneTradeRole);
+  const negativeWallets = wallets.filter(wallet => !wallet.isArchived && wallet.type !== WalletType.CREDIT && wallet.balance < 0);
 
   useEffect(() => {
     setMounted(true);
@@ -174,7 +179,10 @@ function FinanceHome() {
 
       {/* Main Content Area (Responsive max-w-4xl centered) */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 pb-safe-nav">
-        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu riêng. Cloud/API đã tắt. Không ghi vào dữ liệu thật.</p>}
+        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu thử riêng, mở trực tiếp để kiểm tra. Bản dùng thật yêu cầu phiên PIN hợp lệ.</p>}
+        {negativeWallets.length > 0 && <div role="status" className="mb-4 break-words rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          <span className="font-semibold">Ví đang âm</span> · {negativeWallets.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
+        </div>}
         {activeTab === 'dashboard' && (
           <div className="space-y-6 animate-fade-in">
             <BankTriageInbox onNotebook={tx => openNotebook(undefined, tx)} />
@@ -187,6 +195,7 @@ function FinanceHome() {
             <RecentTransactions
               onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
               onEditTransaction={handleOpenEditModal}
+              onDeleteTransaction={setDeletingId}
             />
           </div>
         )}
@@ -210,7 +219,7 @@ function FinanceHome() {
 
         {activeTab === 'reports' && (
           <div className="animate-fade-in">
-            <MonthlyReportView onEditTransaction={handleOpenEditModal} />
+            <MonthlyReportView onEditTransaction={handleOpenEditModal} onDeleteTransaction={setDeletingId} />
           </div>
         )}
 
@@ -239,6 +248,7 @@ function FinanceHome() {
         initialSourceWalletId={addModalSourceWalletId}
         initialTargetWalletId={addModalTargetWalletId}
         editingTransaction={editingTransaction}
+        onDeleteTransaction={setDeletingId}
       />
 
       <SmartPasteModal
@@ -264,7 +274,25 @@ function FinanceHome() {
         }}
         onPayCreditCard={handlePayCreditCard}
         onEditTransaction={handleOpenEditModal}
+        onDeleteTransaction={setDeletingId}
       />
+      {deleting && <WalletDialog title="Xóa giao dịch" onClose={() => setDeletingId(undefined)}>
+        <div className="mt-4 space-y-4">
+          <p className="break-words">{deleting.note || 'Giao dịch'} · {formatVND(deleting.amount)}</p>
+          <p className="text-sm">Số dư và báo cáo sẽ được cập nhật sau khi xóa.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="min-h-11 rounded-xl border px-4" onClick={() => setDeletingId(undefined)}>Hủy</button>
+            <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 font-semibold text-white" onClick={() => {
+              deleteTransaction(deleting.id);
+              setDeletingId(undefined);
+              if (editingTransaction?.id === deleting.id) {
+                setEditingTransaction(null);
+                setIsAddModalOpen(false);
+              }
+            }}>Xóa giao dịch này</button>
+          </div>
+        </div>
+      </WalletDialog>}
     </div>
   );
 }

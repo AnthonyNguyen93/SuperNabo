@@ -12,6 +12,7 @@ import { defaultWallet, sourceWallets, transferPair } from '@/lib/parser/walletM
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression } from '@/lib/utils/calculator';
+import { transactionWarnings } from '@/lib/utils/transactionWarnings';
 import { Calculator, Check, X } from 'lucide-react';
 
 interface TransactionFormModalProps {
@@ -21,6 +22,7 @@ interface TransactionFormModalProps {
   initialSourceWalletId?: string;
   initialTargetWalletId?: string;
   editingTransaction?: Transaction | null;
+  onDeleteTransaction?: (id: string) => void;
 }
 
 interface CalculatorKeypadProps {
@@ -96,7 +98,7 @@ export function TransactionFormModal(props: TransactionFormModalProps) {
 
 function OpenTransactionForm({
   onClose, initialType = TransactionType.EXPENSE,
-  initialSourceWalletId, initialTargetWalletId, editingTransaction,
+  initialSourceWalletId, initialTargetWalletId, editingTransaction, onDeleteTransaction,
 }: TransactionFormModalProps) {
   const { wallets, transactions, categories, members, addTransaction, updateTransaction } = useFinanceStore();
   const startingType = editingTransaction?.type ?? initialType;
@@ -120,6 +122,7 @@ function OpenTransactionForm({
   const [note, setNote] = useState(editingTransaction?.note || '');
   const [date, setDate] = useState(editingTransaction?.date?.slice(0, 10) || vietnamDate());
   const [error, setError] = useState('');
+  const [approvedCredit, setApprovedCredit] = useState('');
   const calc = useRef<HTMLDivElement>(null);
   const sources = sourceWallets(wallets, type);
   const nonCredit = sources.filter(wallet => wallet.type !== WalletType.CREDIT);
@@ -132,6 +135,9 @@ function OpenTransactionForm({
   const target = isTransfer ? wallets.find(wallet => wallet.id === toWalletId) : undefined;
   const debt = target?.type === WalletType.CREDIT ? Math.max(0, -target.balance) : 0;
   const calculated = evaluateExpression(amountExpr);
+  const warnings = transactionWarnings(wallets, [{ type, amount: Math.round(calculated), walletId,
+    toWalletId: isTransfer ? toWalletId : undefined }], editingTransaction || undefined);
+  const creditConfirmation = warnings.cardCredits.length ? `${walletId}:${toWalletId}:${calculated}:${warnings.cardCredits[0].balance}` : '';
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -177,6 +183,7 @@ function OpenTransactionForm({
       return setError('Chọn ví đích khác ví nguồn.');
     }
     if (!date) return setError('Chọn ngày giao dịch.');
+    if (creditConfirmation && approvedCredit !== creditConfirmation) return setError('Hãy xác nhận số tiền ghi có vào thẻ.');
     const transaction = {
       type, amount, walletId,
       flowType: isTransfer ? 'INTERNAL' as const : flow,
@@ -346,9 +353,19 @@ function OpenTransactionForm({
             Khoản này giống giao dịch nội bộ. Chuyển sang Chuyển / Trả để giữ báo cáo chi tiêu chính xác.
           </button>}
         <Field label="Ngày giao dịch"><input required type="date" className={field} value={date} onChange={event => setDate(event.target.value)}/></Field>
+        {warnings.negative.map(wallet => <p key={wallet.id} role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+          {wallet.name} sẽ âm {formatVND(Math.abs(wallet.balance))} sau khi lưu.
+        </p>)}
+        {creditConfirmation && <label className="flex items-start gap-2 rounded-xl bg-amber-100 p-3 text-sm font-semibold text-amber-950">
+          <input type="checkbox" checked={approvedCredit === creditConfirmation} onChange={event => setApprovedCredit(event.target.checked ? creditConfirmation : '')}/>
+          <span>{debt > 0 ? 'Khoản trả vượt dư nợ.' : 'Thẻ này đang không có dư nợ.'} Tôi xác nhận số dư có sau khi chuyển là {formatVND(warnings.cardCredits[0].balance)}.</span>
+        </label>}
         {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
       </div>
-      <footer className="shrink-0 border-t border-slate-200 p-3 pb-[max(12px,env(safe-area-inset-bottom))] dark:border-slate-700">
+      <footer className="shrink-0 space-y-2 border-t border-slate-200 p-3 pb-[max(12px,env(safe-area-inset-bottom))] dark:border-slate-700">
+        {editingTransaction && !editingTransaction.phoneTradeRole && onDeleteTransaction &&
+          <button type="button" className="min-h-10 px-2 text-sm font-semibold text-rose-700 dark:text-rose-300"
+            onClick={() => onDeleteTransaction(editingTransaction.id)}>Xóa giao dịch này</button>}
         <button type="submit" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 font-bold text-white">
           <Check size={18}/> {editingTransaction ? 'Lưu thay đổi' : 'Ghi nhận giao dịch'}
         </button>

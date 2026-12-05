@@ -1,5 +1,12 @@
 import { TransactionType, WalletType, type Category, type Transaction, type Wallet } from '@/types';
 import type { PhoneTrade } from './phoneNotebook';
+import { containsPhrase } from '@/lib/utils/autoCategorize';
+
+export const defaultManualTriageThreshold = 3_000_000;
+export function needsManualBankTriage(tx: Pick<Transaction, 'type' | 'amount' | 'note'>, threshold: number) {
+  return tx.type === TransactionType.EXPENSE && tx.amount >= threshold &&
+    ['shopee', 'tiktok shop', 'tiktok', 'lazada', 'tiki'].some(shop => containsPhrase(tx.note || '', shop));
+}
 
 export type TriageChoice = { flow: 'FAMILY'; categoryId: string } | { flow: 'RESALE' } |
   { flow: 'INTERNAL'; counterWalletId: string; matchingTransactionId?: string };

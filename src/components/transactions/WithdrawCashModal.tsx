@@ -156,6 +156,10 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
           </div>
 
           {/* 2. Nhập số tiền rút */}
+          {selectedSourceWallet && selectedSourceWallet.balance - Number(amount.replace(/[^\d]/g, '')) < 0 &&
+            <p role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+              {selectedSourceWallet.name} sẽ âm {formatVND(Number(amount.replace(/[^\d]/g, '')) - selectedSourceWallet.balance)} sau khi rút.
+            </p>}
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
               2. Số tiền rút (VNĐ):

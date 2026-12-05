@@ -17,7 +17,7 @@ function requireUI(name) {
   throw Error('Unexpected import: '+name);
 }
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/settings/ProductPrices.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports:exportsObject,require:requireUI,process});
-const html = renderToStaticMarkup(React.createElement(exportsObject.ProductPrices));
+const html = renderToStaticMarkup(React.createElement(exportsObject.ProductPrices, {sync}));
 assert.match(html,/aria-expanded="false"/,'Notebook starts collapsed');
 const controls = html.match(/aria-controls="([^"]+)"/);
 assert.ok(controls,'Toggle identifies its content');

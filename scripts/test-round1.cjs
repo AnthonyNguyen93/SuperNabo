@@ -70,7 +70,19 @@ function load(file) {
   assert.equal(reward.categoryId, 'cat-bonus');
   assert.equal(reward.amount, 700000);
   assert.equal(reward.member, 'HUSBAND');
-  assert.equal(reward.date, '2026-09-02');
+  assert.equal(reward.date, '2026-12-04');
+  assert.match(reward.note, /2\/9/);
+  assert.equal(parse('lương tháng 12 10tr MB')[0].date, '2026-12-04');
+  assert.equal(parse('tiền điện 08/10 500k')[0].date, '2026-10-08');
+  assert.equal(parse('thưởng ngày 2/9 700k MB')[0].date, '2026-09-02');
+  assert.equal(parse('thưởng 2/9 ngày 2026-11-28 700k MB')[0].date, '2026-11-28');
+  const lines = ['đổ xăng 70k', 'mua thuốc 120k', 'tiền điện 850k', 'mua áo 100k', 'gửi xe 5k', 'thưởng 2/9 700k MB'];
+  for (const separator of [', ', '; ', '\n']) {
+    assert.deepEqual(Array.from(parse(lines.join(separator)), item => item.amount), [70_000, 120_000, 850_000, 100_000, 5_000, 700_000]);
+  }
+  assert.deepEqual(Array.from(parse('mua bánh 20k, uống cafe 30k'), item => item.amount), [20_000, 30_000]);
+  assert.deepEqual(Array.from(parse('áo 1,5tr, thuốc 120,000'), item => item.amount), [1_500_000, 120_000]);
+  assert.deepEqual(Array.from(SmartMultiParser.parseBatch('mua bánh 20k, ghi chú thiếu số tiền', DEFAULT_CLEAN_WALLETS, categories, 'FAMILY', now).rejected), ['ghi chú thiếu số tiền']);
   assert.equal(unmarked.categoryId, 'cat-housing');
   assert.equal(unmarked.date, '2026-12-04');
   assert.notEqual(unmarked.walletId, 'w-saving');
@@ -145,6 +157,55 @@ function load(file) {
   assert.equal(store.getState().transactions[0].id, tx.id);
   assert.equal(store.getState().wallets[0].balance, 600);
   assert.ok(store.getState().snapshots[0].data.transactions.some(row => row.id.startsWith('tx-demo-')));
+
+  const book = { version: 1, quotes: [], trades: [{
+    id: 'backup-iphone', brand: 'Apple', model: 'iPhone 16', version: '128GB', condition: 'Mẫu',
+    activated: '', purchased: '2026-10-02', cost: 20_000_000, fees: 0, card: 'Tài khoản',
+    status: 'sold', sold: '2026-10-03', sale: 21_000_000, cashback: 0,
+    shopeeXu: 50_000, notes: 'Mẫu', purchaseWalletId: wallet.id, saleWalletId: wallet.id,
+  }] };
+  const combined = store.getState().exportDataJSON(book);
+  assert.deepEqual(JSON.parse(combined).notebook, book);
+  assert.equal(store.getState().importDataJSON(combined, 'XAC NHAN'), false);
+  let restoredBook;
+  let finalized = false;
+  assert.equal(store.getState().importDataJSON(combined, 'XAC NHAN', notebook => {
+    restoredBook = notebook;
+    return { commit: () => { finalized = true; }, rollback: () => assert.fail('A valid import must commit.') };
+  }), true);
+  assert.equal(finalized, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(restoredBook)), book);
+  for (const [key, id] of [['wallets', wallet.id], ['transactions', tx.id], ['categories', category.id], ['members', member.id]]) {
+    assert.ok(store.getState()[key].some(row => row.id === id));
+  }
+
+  const { transactionWarnings } = load('src/lib/utils/transactionWarnings.ts');
+  const { needsManualBankTriage } = load('src/lib/utils/bankTriage.ts');
+  const { budgetTotals, budgetRate, pocketSavingsLabel } = load('src/lib/utils/reportMetrics.ts');
+  const bank = { ...wallet, type: 'CHECKING', balance: 0, initialBalance: 0 };
+  const zeroCredit = { ...bank, id: 'zero-credit', type: 'CREDIT' };
+  const overpayment = { type: 'TRANSFER', walletId: bank.id, toWalletId: zeroCredit.id, amount: 500_000 };
+  const warnings = transactionWarnings([bank, zeroCredit], [overpayment]);
+  assert.equal(warnings.negative[0].balance, -500_000);
+  assert.equal(warnings.cardCredits[0].balance, 500_000);
+  assert.equal(load('src/lib/sync/merger.ts').recalculateWalletBalances([bank,zeroCredit], [overpayment])[1].balance, 500_000);
+  const beforeDelete = store.getState().wallets[0].balance;
+  const spending = store.getState().addTransaction({ type:'EXPENSE', walletId:wallet.id, amount:42, date:'2026-10-03', source:'MANUAL' });
+  assert.equal(store.getState().wallets[0].balance, beforeDelete - 42);
+  store.getState().deleteTransaction(spending.id);
+  assert.equal(store.getState().transactions.some(row => row.id === spending.id), false);
+  assert.equal(store.getState().wallets[0].balance, beforeDelete);
+  const purchase = parse('mua iphone 16 shopee 27.990.000 MB')[0];
+  assert.equal(needsManualBankTriage(purchase, 3_000_000), true);
+  assert.equal(needsManualBankTriage(purchase, 30_000_000), false);
+  assert.equal(load('src/lib/utils/financeFlows.ts').inFinancialReport({ ...purchase, triageStatus:'PENDING_TRIAGE' }, false), false);
+  const spendingBudget = budgetTotals([{amount:3_100_000,budget:3_000_000},{amount:30_200_000,budget:0}]);
+  assert.equal(spendingBudget.spent, 3_100_000);
+  assert.equal(budgetRate(spendingBudget.spent, spendingBudget.limit).toFixed(0), '103');
+  assert.equal(pocketSavingsLabel(100_000, -2_085_000), 'Mới phát sinh');
+  assert.equal(pocketSavingsLabel(0, -2_085_000), 'Mới phát sinh');
+  const { previewCardProfiles } = load('src/lib/constants/previewCardProfiles.ts');
+  assert.equal(load('src/lib/utils/cardIntake.ts').readCardDrafts(previewCardProfiles).length, 3);
 
   const salt = Buffer.alloc(16, 3);
   env.APP_PASSCODE_HASH = salt.toString('hex') + ':' + scryptSync('246813', salt, 32).toString('hex');

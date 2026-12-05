@@ -14,6 +14,7 @@ function requireUI(name) {
   if (name === '@/lib/utils/cardActivation') return {profileWallet:()=>undefined,cardProfileId:c=>c.last4};
   if (name === '@/lib/utils/cardIntake') return {};
   if (name === '@/lib/constants/bankBranding') return {getBankBranding:()=>({})};
+  if (name === '@/lib/constants/previewCardProfiles') return {previewCardProfiles:[]};
   if (name === '@/lib/utils/formatters') return {formatVND:value=>String(value)};
   if (name === '@/lib/utils/notebookSync') return {profileIdentity:c=>c.last4};
   if (name === './BankLogo') return {BankLogo:()=>null};

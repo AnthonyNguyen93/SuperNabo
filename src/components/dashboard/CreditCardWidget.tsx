@@ -155,8 +155,8 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               {/* Footer hạn thanh toán */}
               <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                 <span>Khả dụng: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{formatVND(cycle.availableLimit)}</strong></span>
-                <span className={cycle.isUrgent ? 'text-rose-500 font-bold' : ''}>
-                  Hạn trả: Ngày {cycle.dueDay} ({dueCountdownLabel(cycle.daysUntilDue)})
+                <span className={cycle.currentDebt > 0 && cycle.isUrgent ? 'text-rose-500 font-bold' : ''}>
+                  {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có dư nợ cần trả'}
                 </span>
               </div>
             </div>

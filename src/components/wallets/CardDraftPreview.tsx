@@ -9,6 +9,7 @@ import {BankLogo} from './BankLogo';
 import {CardProfileEditor} from './CardProfileEditor';
 import {useNotebookCloud} from '@/components/settings/useNotebookCloud';
 import {profileIdentity} from '@/lib/utils/notebookSync';
+import {previewCardProfiles} from '@/lib/constants/previewCardProfiles';
 import {CreditCard, Edit2} from 'lucide-react';
 export function CardDraftPreview({children}: {children: (cards: React.ReactNode, count: number, controls: React.ReactNode) => React.ReactNode}) {
   const sync = useNotebookCloud('profiles');
@@ -23,6 +24,8 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
   useEffect(()=>{sync.pause(!!editing);return()=>sync.pause(false);},[editing,sync.pause]);
   const [notice,setNotice] = useState('');
   const [intake,setIntake] = useState('');
+  const offerDemo = sync.sandbox && previewCardProfiles.some(sample =>
+    !cards.some(card => profileIdentity(card) === profileIdentity(sample)));
   function save(original:CardDraft,updated:CardDraft) {
     if (!ready) return;
     try {
@@ -45,6 +48,10 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const controls = <div className="mt-4 space-y-3">
+    {offerDemo && <button type="button" disabled={!ready} className="rounded-xl border px-3 py-2 text-sm"
+      onClick={() => {
+        if (sync.persist(mergeCardDrafts(cards,previewCardProfiles))) setNotice('Đã nạp hồ sơ thẻ minh họa vào preview.');
+      }}>Nạp 3 hồ sơ thẻ minh họa</button>}
     {sync.status==='loading'&&<p role="status" className="text-xs text-slate-500">Đang tải hồ sơ thẻ…</p>}
     {(sync.status==='pending'||sync.status==='locked'||sync.status==='conflict')&&<p role="status" className="text-xs text-amber-700">{sync.message}</p>}
     {sync.status==='conflict'&&<button type="button" onClick={sync.takeCloud} className="border rounded-xl px-3 py-2 text-sm">Đã xuất JSON — lấy bản cloud</button>}

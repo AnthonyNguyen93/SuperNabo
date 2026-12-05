@@ -12,6 +12,8 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { X, Zap, Check, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, Sparkles, Plus, CornerDownLeft } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
+import { defaultManualTriageThreshold, needsManualBankTriage } from '@/lib/utils/bankTriage';
+import { transactionWarnings } from '@/lib/utils/transactionWarnings';
 
 interface SmartPasteModalProps {
   isOpen: boolean;
@@ -36,11 +38,15 @@ const SAMPLE_TEXTS = [
     text: 'MB: TK 99998888 GD: +32,000,000VND ND: Cong ty tra luong',
   },
 ];
+const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 
 export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClose }) => {
   const { wallets, categories, members, addTransaction } = useFinanceStore();
   const [rawText, setRawText] = useState<string>('');
   const [items, setItems] = useState<ParsedItem[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [threshold, setThreshold] = useState<number | undefined>(sandbox ? defaultManualTriageThreshold : undefined);
+  const [approvedCredit, setApprovedCredit] = useState('');
 
   const defaultMember = members.find((m) => m.isDefault)?.id || members[0]?.id || 'FAMILY';
   const prevIsOpenRef = React.useRef(false);
@@ -49,17 +55,43 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
     if (isOpen && !prevIsOpenRef.current) {
       setRawText('');
       setItems([]);
+      setRejected([]);
+      setApprovedCredit('');
     }
     prevIsOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || sandbox) return;
+    const controller = new AbortController();
+    let active = true;
+    setThreshold(undefined);
+    const timeout = window.setTimeout(() => controller.abort(), 4000);
+    void fetch('/api/sync/gmail', { cache: 'no-store', signal: controller.signal }).then(async response => {
+      if (!response.ok) return;
+      const result = await response.json();
+      if (active && Number.isSafeInteger(result.triageThreshold) && result.triageThreshold > 0) {
+        setThreshold(result.triageThreshold);
+      }
+    }).catch(() => {}).finally(() => {
+      window.clearTimeout(timeout);
+      if (active) setThreshold(current => current ?? defaultManualTriageThreshold);
+    });
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
   }, [isOpen]);
 
   // Reparse only after input changes so background sync cannot discard review edits.
   const parseText = (text: string) => {
     setRawText(text);
-    setItems(SmartMultiParser.parseAll(text, wallets, categories, defaultMember, undefined, members));
+    const batch = SmartMultiParser.parseBatch(text, wallets, categories, defaultMember, undefined, members);
+    setItems(batch.items);
+    setRejected(batch.rejected);
   };
 
   if (!isOpen) return null;
+  const warnings = transactionWarnings(wallets, items);
+  const creditConfirmation = warnings.cardCredits.map(wallet => `${wallet.id}:${wallet.balance}`).join('|');
+  const pendingCount = threshold === undefined ? 0 : items.filter(item => needsManualBankTriage(item, threshold)).length;
 
   const handleUpdateItem = (id: string, updates: Partial<ParsedItem>) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
@@ -71,6 +103,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   };
 
   const handleSaveAllTransactions = () => {
+    if (threshold === undefined || rejected.length || (creditConfirmation && approvedCredit !== creditConfirmation)) return;
     if (items.length === 0) {
       alert('Chưa có giao dịch nào được nhận diện');
       return;
@@ -99,6 +132,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         member: it.member || defaultMember,
         date: it.date,
         note: it.note.trim() || undefined,
+        ...(needsManualBankTriage(it, threshold) ? { triageStatus: 'PENDING_TRIAGE' as const } : {}),
         source: 'PARSER_MULTI',
         rawMessage: it.rawText,
         isAutoCategorized: it.type !== TransactionType.TRANSFER && matchCategory(it.rawText, it.type, categories, it.member)?.id === it.categoryId,
@@ -198,10 +232,11 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
 
           {/* Ô nhập liệu đa dòng */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Nhập nội dung (Mỗi giao dịch 1 dòng hoặc cách nhau bởi dấu chấm phẩy):
+            <label htmlFor="smart-paste-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Nhập nội dung, cách nhau bằng dấu phẩy, dấu chấm phẩy hoặc xuống dòng
             </label>
             <textarea
+              id="smart-paste-input"
               rows={3}
               value={rawText}
               onChange={(e) => parseText(e.target.value)}
@@ -209,6 +244,18 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
               className="w-full p-3 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 resize-none font-sans"
             />
           </div>
+          {rejected.length > 0 && <div role="alert" className="break-words text-sm text-rose-700 dark:text-rose-300">
+            Sửa các đoạn chưa nhận diện trước khi ghi nhận.
+            <ul className="list-inside list-disc">{rejected.map((text, index) => <li key={index}>{text}</li>)}</ul>
+          </div>}
+          {pendingCount > 0 && <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{pendingCount} giao dịch sẽ vào Hộp Chờ Xác Nhận.</p>}
+          {warnings.negative.map(wallet => <p key={wallet.id} role="status" className="text-sm text-amber-800 dark:text-amber-300">
+            {wallet.name} sẽ âm {formatVND(Math.abs(wallet.balance))} sau khi lưu.
+          </p>)}
+          {creditConfirmation && <label className="flex gap-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+            <input type="checkbox" checked={approvedCredit === creditConfirmation} onChange={event => setApprovedCredit(event.target.checked ? creditConfirmation : '')}/>
+            Tôi xác nhận số dư có sau khi chuyển · {warnings.cardCredits.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
+          </label>}
 
           {/* Danh sách các Thẻ Giao Dịch Đã Bóc Tách (Preview Cards) */}
           {items.length > 0 && (
@@ -392,7 +439,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         <div className="shrink-0 p-3 sm:p-4 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 z-30 pb-[max(14px,env(safe-area-inset-bottom))] w-full">
           <button
             type="button"
-            disabled={items.length === 0}
+            disabled={threshold === undefined || items.length === 0 || rejected.length > 0 || Boolean(creditConfirmation && approvedCredit !== creditConfirmation)}
             onClick={handleSaveAllTransactions}
             className={`w-full min-h-[48px] py-3 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center space-x-2 transition-all shadow-lg cursor-pointer active:scale-98 ${
               items.length > 0
@@ -402,7 +449,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
           >
             <Check className="w-5 h-5 stroke-[3]" />
             <span>
-              {items.length > 0
+              {items.length > 0 && threshold === undefined ? 'Đang tải ngưỡng xác nhận…' : items.length > 0
                 ? `⚡ Ghi Nhận Tất Cả (${items.length} Giao Dịch • ${formatVND(totalAmount)})`
                 : 'Vui Lòng Nhập Nội Dung Giao Dịch'}
             </span>

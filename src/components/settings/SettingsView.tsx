@@ -9,6 +9,8 @@ import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ProductPrices } from './ProductPrices';
+import { useNotebookCloud } from './useNotebookCloud';
+import type { Notebook } from '@/lib/utils/phoneNotebook';
 import { categoryDisplayName, DEVICE_MEMBER_KEY, resolveDeviceMember } from '@/lib/utils/memberPresentation';
 import { MemberProfile } from '@/types';
 import {
@@ -72,6 +74,9 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
     updateMember,
     deleteMember,
   } = useFinanceStore();
+  const notebookSync = useNotebookCloud('notebook');
+  const stageNotebook = useRef(notebookSync.stageRestore);
+  stageNotebook.current = notebookSync.stageRestore;
 
   // Form thêm danh mục
   const [newCatName, setNewCatName] = useState('');
@@ -176,7 +181,11 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
   };
 
   const handleExport = () => {
-    const jsonStr = exportDataJSON();
+    if (!notebookSync.loaded || notebookSync.status === 'loading') {
+      setNotice('Chưa đọc được Sổ máy. Hãy tải lại trước khi xuất bản sao lưu đầy đủ.');
+      return;
+    }
+    const jsonStr = exportDataJSON(notebookSync.data as Notebook);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -202,7 +211,7 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
           data.familyId ??= familySyncCode;
           delete data.familySyncCode;
         }
-        confirmReplacement('Nhập bản sao lưu', code => importDataJSON(JSON.stringify(data), code));
+        confirmReplacement('Nhập bản sao lưu', code => importDataJSON(JSON.stringify(data), code, book => stageNotebook.current(book)));
       } catch {
         setNotice('Bản sao lưu không hợp lệ hoặc thuộc phạm vi dữ liệu khác.');
       }
@@ -265,7 +274,7 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
 
   return (
     <div className="space-y-4">
-      <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade} bankTransaction={bankTransaction}/>
+      <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade} bankTransaction={bankTransaction} sync={notebookSync}/>
       <GmailSettings />
       {process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true' && <button type="button" onClick={lockApp}
         className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}

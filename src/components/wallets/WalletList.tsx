@@ -502,6 +502,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     <div className="text-2xl sm:text-3xl font-semibold tracking-tight mt-0.5">
                       {isCredit ? formatVND(Math.max(0, -wallet.balance)) : formatVND(wallet.balance)}
                     </div>
+                    {isCredit && wallet.balance > 0 && <p className="mt-1 text-sm font-semibold">Số dư có {formatVND(wallet.balance)}</p>}
                   </div>
 
                   {isCredit ? (
@@ -540,7 +541,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                       )
                     </span>
                     <span className={`font-semibold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
-                      Hạn trả: Ngày {cycle.dueDay} ({dueCountdownLabel(cycle.daysUntilDue)})
+                      {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có dư nợ cần trả'}
                     </span>
                   </div>
                 )}

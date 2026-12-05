@@ -3,6 +3,7 @@
 import { CompactVndTick } from '@/components/ui/CompactVndTick';
 
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
+import { budgetRate, budgetTotals, pocketSavingsLabel } from '@/lib/utils/reportMetrics';
 
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -57,15 +58,15 @@ const COLORS = [
 
 interface MonthlyReportViewProps {
   onEditTransaction?: (tx: Transaction) => void;
+  onDeleteTransaction: (id: string) => void;
 }
 
-export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTransaction }) => {
+export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTransaction, onDeleteTransaction }) => {
   const {
     transactions,
     categories,
     members,
     updateCategory,
-    deleteTransaction,
     selectedMonth,
     selectedYear,
     getMonthlySummary,
@@ -146,13 +147,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
   });
 
   // 3. Tổng ngân sách tháng và tính toán cảnh báo
-  const totalMonthlyBudget = categories
-    .filter((c) => c.type === 'EXPENSE')
-    .reduce((sum, c) => sum + (c.monthlyBudget || 0), 0);
-
-  const totalSpent = summary.totalExpense;
-  const budgetUtilizationRate =
-    totalMonthlyBudget > 0 ? (totalSpent / totalMonthlyBudget) * 100 : 0;
+  const { spent: totalSpent, limit: totalMonthlyBudget, count: budgetedCount } = budgetTotals(categoryExpenseList);
+  const budgetUtilizationRate = budgetRate(totalSpent, totalMonthlyBudget);
 
   const handleOpenBudgetModal = (cat: Category) => {
     setEditingBudgetCat(cat);
@@ -213,10 +209,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
             Tỷ Lệ Tích Lũy Túi
           </span>
           <div className="text-base sm:text-lg font-bold text-amber-500 mt-1">
-            {summary.totalIncome > 0
-              ? (((summary.cashFlowNet ?? 0) / summary.totalIncome) * 100).toFixed(1)
-              : '0.0'}
-            %
+            {pocketSavingsLabel(summary.totalIncome, summary.cashFlowNet ?? 0)}
           </div>
           <span className="text-[10px] text-slate-400 block mt-0.5">
             Dựa trên dòng tiền túi
@@ -415,7 +408,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium" title={totalMonthlyBudget > 0 ? `${formatVND(totalSpent)} / ${formatVND(totalMonthlyBudget)}` : undefined}>
                 {totalMonthlyBudget > 0
-                  ? `${formatCompactVND(totalSpent)} / ${formatCompactVND(totalMonthlyBudget)} (${budgetUtilizationRate.toFixed(0)}%) • Chạm để ${isBudgetExpanded ? 'thu gọn' : 'mở rộng'}`
+                  ? `${budgetedCount} danh mục đã đặt hạn mức · ${formatCompactVND(totalSpent)} / ${formatCompactVND(totalMonthlyBudget)}`
                   : `Chưa đặt hạn mức • Chạm để ${isBudgetExpanded ? 'thu gọn' : 'cài đặt'}`}
               </p>
             </div>
@@ -434,7 +427,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div className="flex justify-between items-center text-xs sm:text-sm mb-1.5">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">
-                    Tiến độ chi tiêu tổng ngân sách:
+                    Chi trong các danh mục có hạn mức
                   </span>
                   <span
                     className={`font-bold ${
@@ -469,7 +462,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                 const catObj = categories.find((c) => c.id === item.id);
                 const budget = item.budget || 0;
                 const hasBudget = budget > 0;
-                const rate = hasBudget ? (item.amount / budget) * 100 : 0;
+                const rate = budgetRate(item.amount, budget);
                 const isOverspent = hasBudget && item.amount > budget;
 
                 return (
@@ -650,11 +643,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
                       <button disabled={Boolean(tx.phoneTradeRole)}
                         type="button"
-                        onClick={() => {
-                          if (confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) {
-                            deleteTransaction(tx.id);
-                          }
-                        }}
+                        onClick={() => onDeleteTransaction(tx.id)}
                         className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                         title="Xóa giao dịch"
                       >

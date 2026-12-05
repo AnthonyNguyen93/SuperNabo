@@ -2,7 +2,8 @@ import { planBankTriage, type TriageChoice } from '@/lib/utils/bankTriage';
 import { activateCardProfile } from '@/lib/utils/cardActivation';
 import type { CardDraft } from '@/lib/utils/cardIntake';
 import { planPhoneLedger } from '@/lib/utils/phoneLedger';
-import type { PhoneTrade } from '@/lib/utils/phoneNotebook';
+import type { Notebook, PhoneTrade } from '@/lib/utils/phoneNotebook';
+import { validateResource } from '@/lib/utils/notebookSync';
 import { freeCash, inFinancialReport, savingsContribution } from '@/lib/utils/financeFlows';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -23,6 +24,7 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
 
 let isPushingLock = false;
 let pendingPush = false;
+type StagedNotebookRestore = { rollback: () => void; commit: () => void };
 
 export interface DataSnapshot {
   id: string;
@@ -101,8 +103,8 @@ interface FinanceState {
   deleteSnapshot: (snapshotId: string) => void;
   clearAllDataToZero: (confirmation: string) => boolean;
   loadSampleDemoData: (confirmation: string) => boolean;
-  importDataJSON: (jsonString: string, confirmation: string) => boolean;
-  exportDataJSON: () => string;
+  importDataJSON: (jsonString: string, confirmation: string, stageNotebook?: (notebook: Notebook) => StagedNotebookRestore) => boolean;
+  exportDataJSON: (notebook?: Notebook) => string;
 
   // Selectors / Getters
   getMonthlySummary: (year?: number, month?: number) => MonthlyFinancialSummary;
@@ -177,7 +179,7 @@ export const useFinanceStore = create<FinanceState>()(
         broadcastChange();
       }
 
-      function replaceFinanceData(data: DataSnapshot['data'], title: string) {
+      function replaceFinanceData(data: DataSnapshot['data'], title: string, stage?: () => StagedNotebookRestore) {
         const current = get();
         const timestamp = Date.now();
         const now = new Date(timestamp).toISOString();
@@ -212,7 +214,21 @@ export const useFinanceStore = create<FinanceState>()(
         };
         // Persist the recovery point before mutating any finance record.
         get().createSnapshot(title);
-        set(prepared);
+        if (stage) {
+          const restore = stage();
+          try {
+            set(prepared);
+          } catch (error) {
+            try {
+              set({ wallets: current.wallets, transactions: current.transactions, categories: current.categories, members: current.members,
+                deletedTxIds: current.deletedTxIds, deletedWalletIds: current.deletedWalletIds, deletedMemberIds: current.deletedMemberIds });
+            } finally { restore.rollback(); }
+            throw error;
+          }
+          restore.commit();
+        } else {
+          set(prepared);
+        }
         broadcastChange();
         get().pushToCloud();
       }
@@ -822,7 +838,7 @@ export const useFinanceStore = create<FinanceState>()(
           return true;
         },
 
-        exportDataJSON: () => {
+        exportDataJSON: (notebook) => {
           const state = get();
           return JSON.stringify(
             {
@@ -835,14 +851,15 @@ export const useFinanceStore = create<FinanceState>()(
               deletedWalletIds: state.deletedWalletIds,
               deletedMemberIds: state.deletedMemberIds,
               exportedAt: new Date().toISOString(),
-              version: '1.4.0',
+              ...(notebook ? { notebook: validateResource('notebook', notebook) } : {}),
+              version: notebook ? '1.5.0' : '1.4.0',
             },
             null,
             2
           );
         },
 
-        importDataJSON: (jsonString, confirmation) => {
+        importDataJSON: (jsonString, confirmation, stageNotebook) => {
           if (confirmation !== 'XAC NHAN') return false;
           try {
             const data = JSON.parse(jsonString);
@@ -862,11 +879,13 @@ export const useFinanceStore = create<FinanceState>()(
               (data.members !== undefined && !validRows(data.members)) ||
               ![data.deletedTxIds, data.deletedWalletIds, data.deletedMemberIds].every(validTombstones) ||
               ((data.familyId || data.familySyncCode) && (data.familyId || data.familySyncCode) !== get().familySyncCode)) return false;
+            const notebook = data.notebook === undefined ? undefined : validateResource('notebook', data.notebook) as Notebook;
+            if (notebook && !stageNotebook) return false;
             replaceFinanceData({
               wallets: data.wallets, transactions: data.transactions,
               categories: data.categories ?? get().categories, members: data.members ?? get().members,
               deletedTxIds: data.deletedTxIds ?? {}, deletedWalletIds: data.deletedWalletIds, deletedMemberIds: data.deletedMemberIds,
-            }, 'Trước khi nhập bản sao lưu');
+            }, 'Trước khi nhập bản sao lưu', notebook && stageNotebook ? () => stageNotebook(notebook) : undefined);
             return true;
           } catch {
             return false;
