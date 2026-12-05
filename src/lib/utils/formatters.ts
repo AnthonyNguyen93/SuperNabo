@@ -1,3 +1,4 @@
+import { findMember, memberDisplayName } from '@/lib/utils/memberPresentation';
 import { creditCapacity, creditProgress } from '@/lib/utils/creditInsights';
 import type { Transaction } from '@/types';
 import { CreditCardStatementInfo, Member, MemberProfile, Wallet, WalletType } from '@/types';
@@ -115,33 +116,20 @@ export function getMemberLabel(
   memberId?: string | Member,
   members?: MemberProfile[]
 ): { name: string; tag: string; avatar: string; color: string; badgeColor: string } {
-  if (members && members.length > 0) {
-    const found = members.find((m) => m.id === memberId);
-    if (found) {
-      return {
-        name: found.name,
-        tag: found.name,
-        avatar: found.avatar || '👤',
-        color: found.color || '#3b82f6',
-        badgeColor: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
-      };
-    }
+  const found = findMember(members || [], memberId);
+  if (found) {
+    return {
+      name: found.name, tag: found.name, avatar: found.avatar || '👤', color: found.color || '#3b82f6',
+      badgeColor: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
+    };
   }
 
-  // Fallback for default enum/legacy IDs
-  switch (memberId) {
-    case Member.HUSBAND:
-    case 'HUSBAND':
-      return { name: 'Chồng', tag: 'Anh', avatar: '👨', color: '#3b82f6', badgeColor: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
-    case Member.WIFE:
-    case 'WIFE':
-      return { name: 'Vợ Yêu', tag: 'Vợ Yêu', avatar: '👩', color: '#ec4899', badgeColor: 'bg-pink-500/15 text-pink-400 border-pink-500/30' };
-    case Member.FAMILY:
-    case 'FAMILY':
-      return { name: 'Cả nhà', tag: 'Chung', avatar: '👨‍👩‍👧', color: '#10b981', badgeColor: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
-    default:
-      return { name: memberId || 'Chung', tag: memberId || 'Chung', avatar: '👤', color: '#64748b', badgeColor: 'bg-slate-500/15 text-slate-400 border-slate-500/30' };
-  }
+  const name = memberDisplayName([], memberId || Member.FAMILY);
+  const common = !memberId || memberId === Member.FAMILY;
+  return {
+    name, tag: name, avatar: common ? '👨‍👩‍👧' : '👤', color: common ? '#10b981' : '#64748b',
+    badgeColor: common ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+  };
 }
 
 /**

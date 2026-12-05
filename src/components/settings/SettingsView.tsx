@@ -5,8 +5,10 @@ import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ProductPrices } from './ProductPrices';
+import { categoryDisplayName, DEVICE_MEMBER_KEY, resolveDeviceMember } from '@/lib/utils/memberPresentation';
 import { MemberProfile } from '@/types';
 import {
+  autoSyncSubscriptionIfNeeded,
   isPushSupported,
   isIosDevice,
   isStandaloneMode,
@@ -122,7 +124,8 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
   const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>('default');
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
-  const [activeMemberId, setActiveMemberId] = useState<string>('HUSBAND');
+  const [deviceMemberId, setDeviceMemberId] = useState<string|null>(null);
+  const deviceMember = resolveDeviceMember(members, deviceMemberId);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [isIosStandalone, setIsIosStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
@@ -130,10 +133,7 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
   useEffect(() => {
     setIsIos(isIosDevice());
     setIsIosStandalone(isStandaloneMode());
-    const savedMember = typeof window !== 'undefined' ? localStorage.getItem('familyfin_device_member') : null;
-    if (savedMember) {
-      setActiveMemberId(savedMember);
-    }
+    setDeviceMemberId(localStorage.getItem(DEVICE_MEMBER_KEY));
 
     async function checkSub() {
       if (!isPushSupported()) {
@@ -158,11 +158,9 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
         if (res.success) setIsPushSubscribed(false);
         setPushMessage(res.message);
       } else {
-        const curMember = members.find((m) => m.id === activeMemberId);
-        const curMemberName = curMember ? curMember.name : (activeMemberId === 'WIFE' ? 'Nguyễn Nhật Hà' : 'Nguyễn Thành Nam');
         const res = await subscribeUserToPush({
           familyCode: familySyncCode,
-          memberName: curMemberName,
+          memberName: deviceMember?.name || 'Thành viên',
         });
         setPushMessage(res.message);
         if (res.success) {
@@ -311,7 +309,7 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Đổ chuông & báo rung khi vợ/chồng tạo giao dịch mới hoặc sửa số tiền
+                Nhận tin khi thành viên trong gia đình thêm giao dịch hoặc sửa số tiền
               </p>
             </div>
           </div>
@@ -344,33 +342,35 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
           {/* Chọn thành viên sở hữu thiết bị này */}
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              iPhone này do ai sử dụng?
+              Thiết bị này do ai sử dụng?
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {members.filter((m) => m.id !== 'FAMILY').map((m) => {
-                const isSelected = activeMemberId === m.id;
+              {members.map((m) => {
+                const isSelected = deviceMember?.id === m.id;
                 return (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => {
-                      setActiveMemberId(m.id);
-                      localStorage.setItem('familyfin_device_member', m.id);
+                      setDeviceMemberId(m.id);
+                      localStorage.setItem(DEVICE_MEMBER_KEY, m.id);
+                      if (isPushSubscribed) void autoSyncSubscriptionIfNeeded(familySyncCode, members, m.id);
                     }}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 border transition-all cursor-pointer ${
+                    aria-pressed={isSelected}
+                    className={`min-h-[44px] min-w-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-500/30 ring-2 ring-indigo-500/20'
                         : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span>{m.avatar || '👤'}</span>
-                    <span className="truncate">{m.name}</span>
+                    <span className="min-w-0 break-words text-left">{m.name}</span>
                   </button>
                 );
               })}
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
-              (Khi {members.find((m) => m.id === activeMemberId)?.name || 'bạn'} tạo giao dịch, hệ thống sẽ gửi thông báo sang máy của người thân và không tự báo máy của bạn)
+              Giao dịch được gửi đến các thiết bị trong gia đình đã bật thông báo.
             </p>
           </div>
 
@@ -603,7 +603,7 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
               {members.map((mem) => (
                 <div
                   key={mem.id}
-                  className="p-3 rounded-xl border flex items-center justify-between transition-all"
+                  className="min-w-0 p-3 rounded-xl border flex items-center justify-between gap-2 transition-all"
                   style={{
                     backgroundColor: mem.color ? `${mem.color}12` : '#6366f112',
                     borderColor: mem.color ? `${mem.color}30` : '#6366f130',
@@ -619,8 +619,8 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
                       {mem.avatar || '👤'}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="min-w-0 break-words font-bold text-sm text-slate-900 dark:text-white">
                           {mem.name}
                         </span>
                         {mem.isDefault && (
@@ -629,7 +629,7 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] text-slate-500 font-medium block">
+                      <span className="text-[11px] text-slate-500 font-medium block break-all">
                         Mã: {mem.id}
                       </span>
                     </div>
@@ -732,8 +732,8 @@ export const SettingsView: React.FC<{ openNotebook?: boolean; focusTrade?: strin
             <div className="grid gap-2 sm:grid-cols-2">
               {categories.map(category => (
                 <details key={category.id} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
-                  <summary className="cursor-pointer text-sm font-semibold">{category.name}</summary>
-                  <KeywordEditor key={JSON.stringify(category.keywords)} name={category.name} keywords={category.keywords || []}
+                  <summary className="cursor-pointer text-sm font-semibold">{categoryDisplayName(category, members)}</summary>
+                  <KeywordEditor key={JSON.stringify(category.keywords)} name={categoryDisplayName(category, members) || category.name} keywords={category.keywords || []}
                     onSave={keywords => updateCategory(category.id, { keywords })}/>
                   {!category.isDefault && <button type="button" className="mt-2 text-xs text-rose-600"
                     onClick={() => deleteCategory(category.id)}>Xóa danh mục</button>}

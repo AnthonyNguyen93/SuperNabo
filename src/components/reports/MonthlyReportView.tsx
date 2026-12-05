@@ -1,5 +1,9 @@
 'use client';
 
+import { CompactVndTick } from '@/components/ui/CompactVndTick';
+
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
+
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, TransactionType, Category, Transaction } from '@/types';
@@ -84,7 +88,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
     .forEach((cat) => {
       categoryExpenseMap[cat.id] = {
         id: cat.id,
-        name: cat.name,
+        name: categoryDisplayName(cat, members) || cat.name,
         amount: 0,
         color: cat.color || '#94a3b8',
         icon: cat.icon || 'MoreHorizontal',
@@ -105,7 +109,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           const cat = categories.find((c) => c.id === catId);
           categoryExpenseMap[catId] = {
             id: catId,
-            name: cat?.name || 'Chi tiêu khác',
+            name: categoryDisplayName(cat, members) || 'Chi tiêu khác',
             amount: 0,
             color: cat?.color || '#94a3b8',
             icon: cat?.icon || 'MoreHorizontal',
@@ -326,7 +330,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <YAxis
                 stroke="#94a3b8"
                 fontSize={10}
-                tickFormatter={(v) => formatCompactVND(v)}
+                tick={<CompactVndTick />}
                 tickLine={false}
               />
               <Tooltip
@@ -409,7 +413,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Hạn Mức Ngân Sách Tháng {selectedMonth}/{selectedYear}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium" title={totalMonthlyBudget > 0 ? `${formatVND(totalSpent)} / ${formatVND(totalMonthlyBudget)}` : undefined}>
                 {totalMonthlyBudget > 0
                   ? `${formatCompactVND(totalSpent)} / ${formatCompactVND(totalMonthlyBudget)} (${budgetUtilizationRate.toFixed(0)}%) • Chạm để ${isBudgetExpanded ? 'thu gọn' : 'mở rộng'}`
                   : `Chưa đặt hạn mức • Chạm để ${isBudgetExpanded ? 'thu gọn' : 'cài đặt'}`}
@@ -491,7 +495,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                           <span className="text-sm font-bold text-slate-900 dark:text-slate-100 block">
                             {formatVND(item.amount)}
                           </span>
-                          <span className="text-xs text-slate-400 font-medium">
+                          <span className="text-xs text-slate-400 font-medium" title={hasBudget ? formatVND(budget) : undefined}>
                             {hasBudget
                               ? `Hạn mức: ${formatCompactVND(budget)}`
                               : 'Chưa đặt hạn mức'}
@@ -606,7 +610,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       <div className="min-w-0">
                         <div className="flex items-center space-x-1.5">
                           <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                            {isTransfer ? 'Chuyển tiền / Trả nợ thẻ' : category?.name || 'Chi tiêu khác'}
+                            {isTransfer ? 'Chuyển tiền / Trả nợ thẻ' : categoryDisplayName(category, members) || 'Chi tiêu khác'}
                           </span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600">
                             {getMemberLabel(tx.member, members).name}

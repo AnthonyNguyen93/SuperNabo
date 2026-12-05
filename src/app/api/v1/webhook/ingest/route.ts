@@ -3,7 +3,7 @@ import { familyScope } from '@/lib/server/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { BankParserEngine } from '@/lib/parser/bankParser';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS } from '@/lib/constants/seedData';
-import { Transaction, TransactionType } from '@/types';
+import { Member, Transaction, TransactionType } from '@/types';
 import { CloudDbManager } from '@/lib/server/cloudDb';
 import { recalculateWalletBalances } from '@/lib/sync/merger';
 
@@ -49,7 +49,8 @@ export async function POST(req: NextRequest) {
     const parsed = BankParserEngine.parse(
       rawText,
       currentFamilyData.wallets || DEFAULT_CLEAN_WALLETS,
-      currentFamilyData.categories || DEFAULT_CATEGORIES
+      currentFamilyData.categories || DEFAULT_CATEGORIES,
+      undefined, Member.FAMILY, currentFamilyData.members || []
     );
 
     // Nếu số tiền bằng 0 hoặc không bóc tách được số tiền hợp lệ -> Bỏ qua an toàn
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
       walletId: targetWalletId,
       toWalletId: parsed.type === TransactionType.TRANSFER ? parsed.toWalletId : undefined,
       categoryId: parsed.type !== TransactionType.TRANSFER ? (parsed.categoryId || (parsed.type === TransactionType.INCOME ? 'cat-other-inc' : 'cat-other-exp')) : undefined,
-      member: parsed.member || (parsed.bank === 'BIDV' || parsed.bank === 'VPBANK' ? 'WIFE' : 'HUSBAND'),
+      member: parsed.member || Member.FAMILY,
       date: parsed.date || now,
       note: parsed.note || (parsed.merchant ? `Thanh toán tại ${parsed.merchant}` : 'Giao dịch bóc tách tự động qua Email'),
       source: 'WEBHOOK',

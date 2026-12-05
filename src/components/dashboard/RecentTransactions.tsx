@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { inFinancialReport, transactionFlow } from '@/lib/utils/financeFlows';
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
+import { filterHistory, historyTotals } from '@/lib/utils/transactionHistory';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, Transaction, TransactionType } from '@/types';
 import { formatDisplayDate, formatVND, getMemberLabel } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ArrowRightLeft, Search, Trash2, Sparkles, PlusCircle, Calendar as CalendarIcon, List, Users, Flame, Edit3 } from 'lucide-react';
-import { parseISO, getMonth, getYear, getDate, getDaysInMonth, startOfMonth, getDay } from 'date-fns';
+import { getDaysInMonth, startOfMonth, getDay } from 'date-fns';
 
 interface RecentTransactionsProps {
   onOpenAddModal: () => void;
@@ -26,84 +27,30 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
     includeResale,
   } = useFinanceStore();
 
-  const [filterType, setFilterType] = useState<string>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | TransactionType>('ALL');
   const [filterMember, setFilterMember] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'LIST' | 'CALENDAR'>('LIST');
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
-  const filteredTransactions = transactions.filter((tx) => {
-    try {
-      const d = parseISO(tx.date);
-      const txMonth = getMonth(d) + 1;
-      const txYear = getYear(d);
-      const txDay = getDate(d);
-
-      if (txMonth !== selectedMonth || txYear !== selectedYear || (transactionFlow(tx) !== 'INTERNAL' && !inFinancialReport(tx, includeResale))) {
-        return false;
-      }
-
-      if (selectedDay !== null && txDay !== selectedDay) {
-        return false;
-      }
-
-      if (filterType !== 'ALL' && tx.type !== filterType) {
-        return false;
-      }
-
-      if (filterMember !== 'ALL' && tx.member !== filterMember) {
-        return false;
-      }
-
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const cat = categories.find((c) => c.id === tx.categoryId);
-        const matchNote = tx.note?.toLowerCase().includes(query);
-        const matchCat = cat?.name.toLowerCase().includes(query);
-        const matchAmount = tx.amount.toString().includes(query);
-        return matchNote || matchCat || matchAmount;
-      }
-
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }).sort((a, b) => {
-    // 1. So sánh ngày giao dịch (chỉ lấy YYYY-MM-DD, bỏ hẳn giờ phút để không bị nhảy loạn)
-    const dayA = a.date ? a.date.slice(0, 10) : '';
-    const dayB = b.date ? b.date.slice(0, 10) : '';
-    if (dayB !== dayA) {
-      return dayB.localeCompare(dayA);
-    }
-    // 2. Nếu cùng một ngày: Giao dịch nào tạo sau / gần nhất (createdAt) xuất hiện ở ĐẦU DANH SÁCH!
-    const createdA = new Date(a.createdAt || a.date).getTime();
-    const createdB = new Date(b.createdAt || b.date).getTime();
-    return createdB - createdA;
+  const calendarRows = filterHistory(transactions, categories, members, {
+    year: selectedYear, month: selectedMonth, type: filterType, member: filterMember, query: searchQuery, includeResale,
   });
+  const filteredTransactions = calendarRows.filter(row => selectedDay === null || row.day === selectedDay).map(row => row.tx);
+  const totals = historyTotals(filteredTransactions, includeResale);
 
-  const daysInCurrentMonth = getDaysInMonth(new Date(selectedYear, selectedMonth - 1, 1));
-  const firstDayOfMonth = getDay(startOfMonth(new Date(selectedYear, selectedMonth - 1, 1)));
-  const startDayOffset = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
-
-  const dailyStats: Record<number, { income: number; expense: number; count: number; transactions: Transaction[] }> = {};
-  for (let i = 1; i <= daysInCurrentMonth; i++) {
-    dailyStats[i] = { income: 0, expense: 0, count: 0, transactions: [] };
+  const monthDate = new Date(selectedYear, selectedMonth - 1, 1);
+  const daysInCurrentMonth = getDaysInMonth(monthDate);
+  const startDayOffset = (getDay(startOfMonth(monthDate)) + 6) % 7;
+  const rowsByDay = new Map<number, Transaction[]>();
+  for (const { tx, day } of calendarRows) {
+    const rows = rowsByDay.get(day) || [];
+    rows.push(tx);
+    rowsByDay.set(day, rows);
   }
-
-  transactions.forEach((tx) => {
-    try {
-      if (transactionFlow(tx) !== 'INTERNAL' && !inFinancialReport(tx, includeResale)) return;
-      const d = parseISO(tx.date);
-      if (getMonth(d) + 1 === selectedMonth && getYear(d) === selectedYear) {
-        const day = getDate(d);
-        if (dailyStats[day]) {
-          if (inFinancialReport(tx, includeResale) && tx.type === TransactionType.EXPENSE) dailyStats[day].expense += tx.amount;
-          if (inFinancialReport(tx, includeResale) && tx.type === TransactionType.INCOME) dailyStats[day].income += tx.amount;
-          dailyStats[day].count += 1;
-          dailyStats[day].transactions.push(tx);
-        }
-      }
-    } catch (e) {}
+  const dailyStats = Array.from({ length: daysInCurrentMonth + 1 }, (_, day) => {
+    const rows = rowsByDay.get(day) || [];
+    return { ...historyTotals(rows, includeResale), count: rows.length, transactions: rows };
   });
 
   return (
@@ -157,7 +104,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
       </div>
 
       {/* 2. Bộ Lọc Thành Viên */}
-      <div className="flex items-center space-x-2 overflow-x-auto pb-1 no-scrollbar">
+      <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
         <span className="text-xs font-black text-slate-500 shrink-0 mr-1 flex items-center space-x-1">
           <Users className="w-4 h-4" />
           <span>Thành viên:</span>
@@ -165,7 +112,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
         <button
           type="button"
           onClick={() => setFilterMember('ALL')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            aria-pressed={filterMember === 'ALL'}
+          className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterMember === 'ALL'
               ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
@@ -178,7 +126,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             key={m.id}
             type="button"
             onClick={() => setFilterMember(m.id)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border flex items-center space-x-1.5 ${
+            aria-pressed={filterMember === m.id}
+            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border flex items-center space-x-1.5 ${
               filterMember === m.id
                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                 : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
@@ -192,11 +141,12 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
 
       {/* 3. Search & Type Filters */}
       <div className="space-y-2.5">
-        <div className="flex items-center space-x-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
           <button
             type="button"
             onClick={() => setFilterType('ALL')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            aria-pressed={filterType === 'ALL'}
+            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === 'ALL'
                 ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border-white/10 shadow-xs'
                 : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
@@ -207,7 +157,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           <button
             type="button"
             onClick={() => setFilterType(TransactionType.EXPENSE)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            aria-pressed={filterType === TransactionType.EXPENSE}
+            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === TransactionType.EXPENSE
                 ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
                 : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
@@ -218,7 +169,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           <button
             type="button"
             onClick={() => setFilterType(TransactionType.INCOME)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            aria-pressed={filterType === TransactionType.INCOME}
+            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === TransactionType.INCOME
                 ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                 : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
@@ -229,7 +181,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           <button
             type="button"
             onClick={() => setFilterType(TransactionType.TRANSFER)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            aria-pressed={filterType === TransactionType.TRANSFER}
+            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === TransactionType.TRANSFER
                 ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                 : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
@@ -239,6 +192,11 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           </button>
         </div>
 
+        <dl aria-label="Tổng theo bộ lọc" aria-live="polite" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
+          <div className="min-w-0"><dt>Thu theo bộ lọc</dt><dd className="break-words font-bold text-emerald-700 dark:text-emerald-300">{formatVND(totals.income)}</dd></div>
+          <div className="min-w-0"><dt>Chi theo bộ lọc</dt><dd className="break-words font-bold text-rose-700 dark:text-rose-300">{formatVND(totals.expense)}</dd></div>
+          {filterType === TransactionType.TRANSFER && <div className="col-span-2"><dt>Chuyển theo bộ lọc</dt><dd className="font-bold">{formatVND(totals.transfers)}</dd></div>}
+        </dl>
         {/* Ô Tìm Kiếm (Flat White) */}
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -394,7 +352,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center space-x-2 flex-wrap gap-y-0.5">
                       <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {isTransfer ? 'Chuyển tiền / Trả nợ' : category?.name || 'Chi tiêu'}
+                        {isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Chi tiêu'}
                       </span>
                       {memberInfo && (
                         <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">

@@ -1,3 +1,6 @@
+import type { MemberProfile } from '@/types';
+import { DEVICE_MEMBER_KEY, resolveDeviceMember } from '@/lib/utils/memberPresentation';
+
 // Frontend Web Push Notification Client for iOS & Modern Browsers
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -242,7 +245,7 @@ export async function sendTestNotification(): Promise<{ success: boolean; messag
 /**
  * Tự động đồng bộ lại subscription lên Cloud khi mở app nếu người dùng đã cấp quyền
  */
-export async function autoSyncSubscriptionIfNeeded(familyCode: string) {
+export async function autoSyncSubscriptionIfNeeded(familyCode: string, members: MemberProfile[] = [], selectedId?: string) {
   if (typeof window === 'undefined' || !isPushSupported()) return;
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -255,8 +258,7 @@ export async function autoSyncSubscriptionIfNeeded(familyCode: string) {
     if (!keyRes.ok || !keyData.success || !keyData.publicKey ||
         !subscriptionUsesKey(sub, urlBase64ToUint8Array(keyData.publicKey))) return;
 
-    const savedMember = localStorage.getItem('familyfin_device_member') || 'HUSBAND';
-    const memberName = savedMember === 'WIFE' ? 'NGUYỄN NHẬT HÀ' : 'NGUYỄN THÀNH NAM';
+    const member = resolveDeviceMember(members, selectedId ?? localStorage.getItem(DEVICE_MEMBER_KEY));
 
     await fetch('/api/v1/push', {
       method: 'POST',
@@ -265,7 +267,7 @@ export async function autoSyncSubscriptionIfNeeded(familyCode: string) {
         action: 'subscribe',
         subscription: sub.toJSON(),
         familyCode,
-        memberName,
+        memberName: member?.name || 'Thành viên',
         deviceName: isIosDevice() ? 'iPhone' : 'Web Device',
       }),
     });

@@ -1,9 +1,11 @@
 'use client';
 
+import { CompactVndTick } from '@/components/ui/CompactVndTick';
+
 import React, { useId } from 'react';
 import { cashflowTrend } from '@/lib/utils/cashflowTrend';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND, formatCompactVND } from '@/lib/utils/formatters';
+import { formatVND } from '@/lib/utils/formatters';
 import { TrendingUp, TrendingDown } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -119,10 +121,9 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
               tickLine={false}
             />
             <YAxis
-              tick={{ fontSize: 10, fill: '#64748b', fontWeight: 500 }}
+              tick={<CompactVndTick />}
               axisLine={false}
               tickLine={false}
-              tickFormatter={(val) => formatCompactVND(val)}
             />
             <Tooltip
               content={({ active, payload }) => {

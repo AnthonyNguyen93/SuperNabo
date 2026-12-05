@@ -23,7 +23,10 @@ function load(file, dependencies, globals) {
   const currentKey = Buffer.from([4, 5, 6]).toString('base64url');
   const old = {options: {applicationServerKey: Uint8Array.from([1, 2, 3]).buffer}, unsubscribe: async () => {oldRemoved++; return true;}};
   const manager = {getSubscription: async () => old, subscribe: async () => {newCreated++; return {toJSON: () => ({endpoint: 'https://web.push.apple.com/new', keys: {p256dh: 'test', auth: 'test'}})};}};
-  const client = load('src/lib/utils/pushClient.ts', {}, {window: {PushManager: {}, Notification: {}, atob: input => Buffer.from(input, 'base64').toString('binary')}, navigator: {userAgent: 'test', serviceWorker: {register: async () => ({pushManager: manager}), ready: Promise.resolve(), getRegistration: async () => ({pushManager: manager})}}, Notification: {permission: 'granted', requestPermission: async () => 'granted'}, fetch: async (_, options) => {if (options) {saved++; return {ok: true, json: async () => ({success: true})};} return {ok: configured, json: async () => ({success: configured, publicKey: configured ? currentKey : undefined})};}});
+  const categorize = load('src/lib/utils/autoCategorize.ts', {}, {});
+  const member = load('src/lib/utils/memberPresentation.ts', {'@/lib/utils/autoCategorize': categorize}, {});
+  let savedPayload;
+  const client = load('src/lib/utils/pushClient.ts', {'@/lib/utils/memberPresentation': member}, {localStorage: {getItem: () => 'MEMBER_4'}, window: {PushManager: {}, Notification: {}, atob: input => Buffer.from(input, 'base64').toString('binary')}, navigator: {userAgent: 'test', serviceWorker: {register: async () => ({pushManager: manager}), ready: Promise.resolve(), getRegistration: async () => ({pushManager: manager})}}, Notification: {permission: 'granted', requestPermission: async () => 'granted'}, fetch: async (_, options) => {if (options) {saved++; savedPayload = JSON.parse(options.body); return {ok: true, json: async () => ({success: true})};} return {ok: configured, json: async () => ({success: configured, publicKey: configured ? currentKey : undefined})};}});
   assert.equal((await client.subscribeUserToPush({familyCode: 'TEST', memberName: 'test'})).success, true);
   assert.equal(oldRemoved, 1, 'user registration must replace the old-key subscription');
   assert.equal(newCreated, 1);
@@ -38,5 +41,8 @@ function load(file, dependencies, globals) {
   manager.getSubscription = async () => ({options: {applicationServerKey: Uint8Array.from([4, 5, 6]).buffer}, toJSON: () => ({endpoint: 'https://web.push.apple.com/current', keys: {p256dh: 'test', auth: 'test'}})});
   assert.equal((await client.subscribeUserToPush({familyCode: 'TEST', memberName: 'test'})).success, true);
   assert.equal(newCreated, 1, 'same-key subscriptions must be reused');
+  await client.autoSyncSubscriptionIfNeeded('TEST', [{id: 'HUSBAND', name: 'Test One'}, {id: 'WIFE', name: 'Test Two'}, {id: 'MEMBER_4', name: 'Test Four'}]);
+  assert.equal(savedPayload.memberName, 'Test Four');
+  assert.equal(newCreated, 1, 'changing the display name does not rotate a valid push key');
   console.log('Push configuration fails closed and explicit re-registration rotates keys');
 })().catch(error => {console.error(error); process.exitCode = 1;});

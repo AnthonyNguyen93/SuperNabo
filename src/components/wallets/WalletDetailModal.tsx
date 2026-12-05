@@ -1,5 +1,7 @@
 'use client';
 
+import { categoryDisplayName, walletHolderName } from '@/lib/utils/memberPresentation';
+
 import { dueCountdownLabel } from '@/lib/utils/calendar';
 
 import React, { useState } from 'react';
@@ -129,6 +131,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng chi tiết ví"
             className="absolute top-4 right-4 w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-black/25 hover:bg-black/45 text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
           >
             <X className="w-5 h-5" />
@@ -142,7 +145,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               <div className="flex items-center space-x-2 flex-wrap">
                 <h3 className="text-lg font-semibold tracking-tight">{activeWallet.name}</h3>
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-white/20 text-white backdrop-blur-sm">
-                  {getMemberLabel(activeWallet.owner, members).name}
+                  {walletHolderName(activeWallet.cardHolder, activeWallet.owner, members)}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-white/80 font-mono mt-0.5">
@@ -157,7 +160,6 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                   : activeWallet.type === WalletType.CASH
                   ? 'Ví tiền mặt chi tiêu'
                   : 'Quỹ tiết kiệm gia đình'}
-                {activeWallet.cardHolder ? ` • ${activeWallet.cardHolder}` : ''}
               </p>
             </div>
           </div>
@@ -331,7 +333,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center space-x-1.5">
                         <span className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
-                          {isTransfer ? 'Chuyển khoản / Trả thẻ' : category?.name || 'Giao dịch'}
+                          {isTransfer ? 'Chuyển khoản / Trả thẻ' : categoryDisplayName(category, members) || 'Giao dịch'}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded-md font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">
                           {getMemberLabel(tx.member, members).name}

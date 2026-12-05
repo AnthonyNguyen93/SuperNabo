@@ -28,7 +28,7 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
   );
   const [amount, setAmount] = useState<string>('2000000');
   const [selectedMember, setSelectedMember] = useState<string>(
-    sourceBankWallets[0]?.owner ? String(sourceBankWallets[0].owner) : (members[0]?.id || 'HUSBAND')
+    sourceBankWallets[0]?.owner ? String(sourceBankWallets[0].owner) : (members.find(member => member.isDefault)?.id || Member.FAMILY)
   );
   const [note, setNote] = useState<string>('Rút tiền mặt từ ATM');
 
@@ -204,14 +204,15 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
                     key={m.id}
                     type="button"
                     onClick={() => setSelectedMember(m.id)}
-                    className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95 shrink-0 ${
+                    aria-pressed={isSelected}
+                    className={`min-h-[40px] min-w-0 max-w-full px-3 py-2 rounded-2xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                       isSelected
                         ? 'bg-amber-600 text-white shadow-md shadow-amber-600/25'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
                     }`}
                   >
                     <span>{m.avatar}</span>
-                    <span>{m.name}</span>
+                    <span className="min-w-0 break-words text-left">{m.name}</span>
                   </button>
                 );
               })}

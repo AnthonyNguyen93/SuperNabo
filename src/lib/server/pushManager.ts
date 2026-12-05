@@ -220,7 +220,7 @@ export class PushNotificationManager {
   }
 
   /**
-   * Gửi thông báo Push đến gia đình (Gửi cho vợ/chồng)
+   * Gửi thông báo Push đến các thiết bị đã đăng ký của gia đình
    */
   static async sendFamilyPush({
     familyCode,
@@ -259,7 +259,7 @@ export class PushNotificationManager {
     const expiredEndpoints: string[] = [];
 
     const promises = targets.map(async (target) => {
-      // Gửi thông báo đến TẤT CẢ các thiết bị đăng ký trong gia đình (máy tính, điện thoại chồng, điện thoại vợ)
+      // Gửi thông báo đến TẤT CẢ các thiết bị đăng ký trong gia đình
       // Người dùng yêu cầu máy nào cũng phải nhận được thông báo để nắm rõ biến động tiền nong
       if (excludeSender && excludeEndpoint && target.endpoint === excludeEndpoint) {
         return;
@@ -313,7 +313,7 @@ export class PushNotificationManager {
     assertPushConfigured();
     const payload = JSON.stringify({
       title: '🔔 SuperNaBo - Thử Nghiệm Chuông Báo',
-      body: 'iPhone của bạn đã sẵn sàng nhận thông báo tức thì từ vợ/chồng!',
+      body: 'Thiết bị của bạn đã sẵn sàng nhận thông báo từ gia đình!',
       icon: '/icon-192.png',
       badge: '/icon-192.png',
       tag: 'familyfin-test',

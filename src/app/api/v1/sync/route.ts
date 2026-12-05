@@ -1,3 +1,4 @@
+import { categoryDisplayName, memberDisplayName } from '@/lib/utils/memberPresentation';
 import { familyScope } from '@/lib/server/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { CloudDbManager } from '@/lib/server/cloudDb';
@@ -129,18 +130,7 @@ async function triggerPushNotificationsInBackground({
   const allWallets = mergedData.wallets || previousData.wallets || [];
   const allCategories = mergedData.categories || previousData.categories || [];
 
-  const getMemberDisplayName = (memberId?: string) => {
-    if (!memberId) return 'Thành viên';
-    const found = allMembers.find(
-      (m: any) =>
-        m.id === memberId ||
-        (m.name && m.name.toLowerCase() === memberId.toLowerCase())
-    );
-    if (found) return found.name;
-    if (memberId === 'HUSBAND') return 'Nguyễn Thành Nam';
-    if (memberId === 'WIFE') return 'Nguyễn Nhật Hà';
-    return memberId;
-  };
+  const getMemberDisplayName = (memberId?: string) => memberDisplayName(allMembers, memberId);
 
   const getWalletName = (walletId?: string) => {
     if (!walletId) return 'Ví';
@@ -152,7 +142,7 @@ async function triggerPushNotificationsInBackground({
     if (note && note.trim()) return note.trim();
     if (!categoryId) return 'Khoản chi tiêu';
     const found = allCategories.find((c: any) => c.id === categoryId);
-    return found ? found.name : 'Khoản chi tiêu';
+    return categoryDisplayName(found, allMembers) || 'Khoản chi tiêu';
   };
 
   const formatVND = (num: number) => {

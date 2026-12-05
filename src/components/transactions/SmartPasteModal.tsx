@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { SmartMultiParser, ParsedItem } from '@/lib/parser/smartMultiParser';
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { TransactionType, WalletType } from '@/types';
 import { sourceWallets, transferPair } from '@/lib/parser/walletMatching';
 import { fallbackCategory, matchCategory } from '@/lib/utils/autoCategorize';
@@ -55,7 +56,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   // Reparse only after input changes so background sync cannot discard review edits.
   const parseText = (text: string) => {
     setRawText(text);
-    setItems(SmartMultiParser.parseAll(text, wallets, categories, defaultMember));
+    setItems(SmartMultiParser.parseAll(text, wallets, categories, defaultMember, undefined, members));
   };
 
   if (!isOpen) return null;
@@ -328,7 +329,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                               wallets.filter(wallet => !wallet.isArchived && wallet.id !== it.walletId).map(wallet =>
                                 <option key={wallet.id} value={wallet.id}>{wallet.name}</option>) :
                               categories.filter(category => category.type === it.type).map(category =>
-                                <option key={category.id} value={category.id}>{category.name}</option>)}
+                                <option key={category.id} value={category.id}>{categoryDisplayName(category, members)}</option>)}
                           </select>
                         </div>
                       </div>

@@ -52,8 +52,8 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         onClick={handleGoToWallets}
         className="wealth-hero-card p-4 sm:p-5 text-white active:scale-[0.99] transition-all cursor-pointer"
       >
-        <div className="flex items-center justify-between relative z-10">
-          <div className="flex items-center space-x-3">
+        <div className="relative z-10 flex items-start justify-between gap-2 sm:items-center">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-400/20 border border-emerald-300/40 flex items-center justify-center shrink-0 shadow-xs backdrop-blur-sm">
               <Wallet className="w-5 h-5 text-amber-300" />
             </div>
@@ -70,11 +70,11 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex shrink-0 items-center gap-2">
             <div className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-black bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 shadow-sm">
               {availableWallets.length} ví khả dụng
             </div>
-            <div className="w-7 h-7 rounded-lg bg-white/15 text-white hover:bg-white/25 flex items-center justify-center shrink-0 border border-white/25">
+            <div className="hidden h-7 w-7 rounded-lg bg-white/15 sm:flex text-white hover:bg-white/25 items-center justify-center shrink-0 border border-white/25">
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
           </div>

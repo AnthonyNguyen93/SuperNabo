@@ -1,135 +1,96 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Moon, Sun, Zap, RefreshCw, Calendar } from 'lucide-react';
-import { format } from 'date-fns';
+import { vietnamDate } from '@/lib/utils/calendar';
 import { DatePickerModal } from './DatePickerModal';
 import { NaboLogo } from '@/components/ui/NaboLogo';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 
-interface HeaderProps {
-  onOpenSmartPaste: () => void;
-}
-
-export const Header: React.FC<HeaderProps> = ({ onOpenSmartPaste }) => {
-  const {
-    isDarkMode,
-    toggleDarkMode,
-    selectedMonth,
-    selectedYear,
-    syncStatus,
-    isSyncing,
-    fetchFromCloud,
-  } = useFinanceStore();
-
+export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
+  const { isDarkMode, toggleDarkMode, selectedMonth, selectedYear, syncStatus, isSyncing, fetchFromCloud } = useFinanceStore();
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [manualSync, setManualSync] = useState(false);
+  const [feedback, setFeedback] = useState('');
 
-  const now = new Date();
-  const currentMonth = now.getMonth() + 1;
-  const currentYear = now.getFullYear();
-  const todayDayMonth = format(now, 'dd/MM');
+  const [year, month, day] = vietnamDate().split('-');
+  const isCurrentPeriod = Number(month) === selectedMonth && Number(year) === selectedYear;
+  const period = isCurrentPeriod ? `${day}/${month}` : `T${selectedMonth}/${selectedYear}`;
+  const pending = manualSync || isSyncing || syncStatus === 'syncing';
+  const dot = pending ? 'animate-pulse bg-amber-500' : syncStatus === 'synced' ? 'bg-emerald-600' : 'bg-slate-400';
 
-  const isCurrentPeriod = selectedMonth === currentMonth && selectedYear === currentYear;
+  useEffect(() => {
+    if (!feedback || manualSync) return;
+    const timer = window.setTimeout(() => setFeedback(''), 4500);
+    return () => window.clearTimeout(timer);
+  }, [feedback, manualSync]);
+
+  async function syncNow() {
+    if (manualSync) return;
+    playTapSound('tick');
+    setManualSync(true);
+    setFeedback('Đang đồng bộ…');
+    try {
+      const success = await fetchFromCloud(true);
+      if (process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true') setFeedback('Đồng bộ cloud đang tắt trong bản xem thử.');
+      else setFeedback(success ? 'Đã đồng bộ mới nhất' : 'Chưa đồng bộ được. Hãy kiểm tra kết nối rồi thử lại.');
+    } catch {
+      setFeedback('Chưa đồng bộ được. Hãy thử lại.');
+    } finally {
+      setManualSync(false);
+    }
+  }
+
+  const iconButton = 'grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200';
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full bg-white/70 dark:bg-slate-950/70 backdrop-blur-2xl border-b border-white/20 dark:border-white/5 transition-colors">
-        <div className="max-w-4xl mx-auto px-4 pt-safe-top">
-          <div className="flex items-center justify-between h-16 py-1">
-            {/* Logo & App Brand */}
-            <div className="flex items-center space-x-2.5">
-              <NaboLogo size={38} className="rounded-xl shadow-xs" />
-              <div className="hidden sm:block">
-                <div className="flex items-center space-x-2">
-                  <span className="font-extrabold text-xl text-slate-900 dark:text-white tracking-tight">
+      <header className="sticky top-0 z-30 w-full border-b border-white/20 bg-white/90 backdrop-blur-2xl dark:border-white/5 dark:bg-slate-950/90">
+        <div className="mx-auto max-w-4xl px-3 pt-safe-top sm:px-4">
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+              <NaboLogo size={32} className="shrink-0 rounded-lg shadow-xs" />
+              <div>
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-xl">
                     SuperNaBo
                   </span>
-                  {/* Cloud Sync Status Badge */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound('tick');
-                      fetchFromCloud(true);
-                    }}
-                    className={"min-h-[28px] text-xs font-semibold px-2.5 py-0.5 rounded-lg flex items-center space-x-1.5 border transition-all cursor-pointer " + (
-                      isSyncing || syncStatus === 'syncing'
-                        ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-300 animate-pulse'
-                        : syncStatus === 'synced'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 hover:bg-emerald-100'
-                        : 'bg-slate-100 text-slate-600 border-slate-300'
-                    )}
-                    title="Làm mới dữ liệu đồng bộ"
-                  >
-                    <span className={"w-2 h-2 rounded-full " + (isSyncing ? 'bg-amber-500 animate-ping' : 'bg-emerald-500')} />
-                    <span>Đồng bộ</span>
-                    <RefreshCw className={"w-3 h-3 " + (isSyncing ? 'animate-spin' : '')} />
+                  <button type="button" onClick={syncNow} disabled={manualSync} aria-busy={pending}
+                    className="flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-1.5 text-xs font-semibold text-emerald-800 disabled:opacity-75 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 sm:px-2.5"
+                    title="Làm mới dữ liệu đồng bộ">
+                    <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
+                    Đồng bộ
+                    <RefreshCw aria-hidden="true" className={`hidden h-3 w-3 sm:block ${pending ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
-                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  Tài chính gia đình & tối ưu thẻ
-                </p>
+                <p className="hidden text-xs font-medium text-emerald-600 dark:text-emerald-400 md:block">Tài chính gia đình &amp; tối ưu thẻ</p>
               </div>
             </div>
-
-            {/* Date Button & Quick Actions */}
-            <div className="flex items-center space-x-2">
-              {/* Nút Chọn Tháng/Lịch */}
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound('tick');
-                  setIsDatePickerOpen(true);
-                }}
-                className="min-h-[40px] flex items-center space-x-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold border border-white/40 dark:border-white/10 shadow-2xs active:scale-95 transition-all cursor-pointer"
-                title="Bấm để chọn tháng / ngày xem báo cáo"
-              >
-                <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="whitespace-nowrap font-bold text-xs sm:text-sm">
-                  {isCurrentPeriod ? ("Hôm nay " + todayDayMonth) : ("T" + selectedMonth + "/" + selectedYear)}
-                </span>
-                {!isCurrentPeriod && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-bold">
-                    Lịch sử
-                  </span>
-                )}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button type="button" onClick={() => { playTapSound('tick'); setIsDatePickerOpen(true); }}
+                className="flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800 sm:px-3"
+                aria-label={`Chọn tháng báo cáo, đang xem tháng ${selectedMonth}/${selectedYear}`}
+                title="Bấm để chọn tháng / ngày xem báo cáo">
+                <Calendar aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span className="whitespace-nowrap">{!isCurrentPeriod ? `T${selectedMonth}` : period}<span className="hidden sm:inline">{!isCurrentPeriod ? `/${selectedYear}` : ''}</span></span>
               </button>
-
-              {/* Smart Paste Quick Action (⚡ Tia sét) */}
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound('pop');
-                  onOpenSmartPaste();
-                }}
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 active:scale-95 transition-all shadow-2xs flex items-center justify-center cursor-pointer"
-                title="Nhập nhanh (Smart Paste ⚡)"
-              >
-                <Zap className="w-5 h-5 fill-emerald-500/20 text-emerald-600 dark:text-emerald-400" />
+              <button type="button" onClick={() => { playTapSound('pop'); onOpenSmartPaste(); }}
+                className={iconButton} title="Nhập nhanh (Smart Paste ⚡)" aria-label="Nhập nhanh (Smart Paste ⚡)">
+                <Zap aria-hidden="true" className="h-5 w-5 fill-emerald-500/20 text-emerald-600 dark:text-emerald-400" />
               </button>
-
-              {/* Dark / Light Mode Toggle */}
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound('tick');
-                  toggleDarkMode();
-                }}
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition-all border border-white/40 dark:border-white/10 flex items-center justify-center cursor-pointer shadow-2xs"
-                title="Chuyển đổi giao diện Sáng/Tối"
-              >
-                {isDarkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-slate-700" />}
+              <button type="button" onClick={() => { playTapSound('tick'); toggleDarkMode(); }}
+                className={iconButton} aria-label="Chuyển đổi giao diện Sáng/Tối" title="Chuyển đổi giao diện Sáng/Tối">
+                {isDarkMode ? <Sun aria-hidden="true" className="h-5 w-5 text-amber-400" /> : <Moon aria-hidden="true" className="h-5 w-5" />}
               </button>
             </div>
           </div>
         </div>
+        <div role="status" className={feedback ? 'pointer-events-none absolute left-3 right-3 top-full mx-auto mt-1 w-fit max-w-[calc(100%-1.5rem)] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium shadow-md dark:border-slate-700 dark:bg-slate-900' : 'sr-only'}>
+          {feedback}
+        </div>
       </header>
-
-      {/* Date Picker Modal */}
-      <DatePickerModal
-        isOpen={isDatePickerOpen}
-        onClose={() => setIsDatePickerOpen(false)}
-      />
+      <DatePickerModal isOpen={isDatePickerOpen} onClose={() => setIsDatePickerOpen(false)} />
     </>
   );
-};
+}

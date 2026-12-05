@@ -1,4 +1,5 @@
-import { Category, Member, ParsedBankResult, TransactionType, Wallet } from '@/types';
+import { Category, Member, MemberProfile, ParsedBankResult, TransactionType, Wallet } from '@/types';
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { calendarDay, vietnamDate } from '@/lib/utils/calendar';
 import { containsPhrase, fallbackCategory, internalPurpose, matchCategory } from '@/lib/utils/autoCategorize';
 import { defaultWallet, matchWallet, sourceWallets, transferPair } from './walletMatching';
@@ -63,7 +64,7 @@ export class BankParserEngine {
 
   public static parse(
     rawText: string, wallets: Wallet[] = [], categories: Category[] = [], now = new Date(),
-    defaultMember: string = Member.FAMILY,
+    defaultMember: string = Member.FAMILY, members: MemberProfile[] = [],
   ): ParsedBankResult {
     const text = rawText.trim();
     const today = vietnamDate(now);
@@ -96,8 +97,9 @@ export class BankParserEngine {
       has('lương', 'salary', 'thưởng', 'thu nhập', 'tiền về', 'hoàn tiền', 'nhận được', 'được cho', 'lãi', 'bán hàng', 'làm thêm');
     const type = purpose ? TransactionType.TRANSFER : income ? TransactionType.INCOME : TransactionType.EXPENSE;
     const candidates = sourceWallets(wallets, type);
-    const explicitMember = has('lương vợ', 'nhật hà', 'vợ') ? Member.WIFE :
-      has('lương chồng', 'thành nam', 'chồng') ? Member.HUSBAND : undefined;
+    const named = members.filter(member => member.id !== Member.FAMILY && member.name.trim() && has(member.name))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+    const explicitMember = named?.id || (has('vợ') ? Member.WIFE : has('chồng') ? Member.HUSBAND : undefined);
     const explicitWallet = matchWallet(text + ' ' + (accountOrCard || ''), candidates);
     let walletId = explicitWallet?.id || defaultWallet(candidates, explicitMember || defaultMember)?.id;
     let toWalletId: string | undefined;
@@ -114,7 +116,7 @@ export class BankParserEngine {
       containsPhrase(text, 'shopee') ? 'SHOPEE' : 'UNKNOWN';
 
     return {
-      bank, type, amount, walletId, toWalletId, categoryId: category?.id, categoryName: category?.name,
+      bank, type, amount, walletId, toWalletId, categoryId: category?.id, categoryName: categoryDisplayName(category, members),
       member, date, note: noteText.charAt(0).toUpperCase() + noteText.slice(1),
       accountOrCard, confidence: amount > 0 ? (sms ? 0.9 : 0.95) : 0, raw: text,
     };

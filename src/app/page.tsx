@@ -56,7 +56,6 @@ function FinanceHome() {
     setupGlobalTapSounds();
     unlockAudioEngine();
     registerPushServiceWorker();
-    autoSyncSubscriptionIfNeeded(useFinanceStore.getState().familySyncCode);
 
     // Đồng bộ theme sáng/tối chuẩn xác theo state
     const isDark = useFinanceStore.getState().isDarkMode;
@@ -69,7 +68,12 @@ function FinanceHome() {
     }
 
     // Kéo dữ liệu mới nhất ngay khi mở app
-    fetchFromCloud(true);
+    let active = true;
+    void fetchFromCloud(true).then(() => {
+      if (!active) return;
+      const { familySyncCode, members } = useFinanceStore.getState();
+      void autoSyncSubscriptionIfNeeded(familySyncCode, members);
+    });
 
     // Chu kỳ đồng bộ nền khi ứng dụng đang mở (10 giây/lần)
     const syncInterval = setInterval(() => {
@@ -103,6 +107,7 @@ function FinanceHome() {
     window.addEventListener('pointerdown', handleUserInteraction, { passive: true });
 
     return () => {
+      active = false;
       clearInterval(syncInterval);
       document.removeEventListener('visibilitychange', handleReactivate);
       window.removeEventListener('focus', handleReactivate);

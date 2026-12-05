@@ -1,5 +1,5 @@
 import { Member, TransactionType } from '@/types';
-import type { Category, Wallet } from '@/types';
+import type { Category, MemberProfile, Wallet } from '@/types';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { BankParserEngine } from './bankParser';
 
@@ -18,9 +18,9 @@ export interface ParsedItem {
 }
 
 export class SmartMultiParser {
-  static parseAll(input: string, wallets: Wallet[] = [], categories: Category[] = [], defaultMember: string = Member.FAMILY, now = new Date()): ParsedItem[] {
+  static parseAll(input: string, wallets: Wallet[] = [], categories: Category[] = [], defaultMember: string = Member.FAMILY, now = new Date(), members: MemberProfile[] = []): ParsedItem[] {
     return input.split(/[\r\n;]+/).flatMap((text, index) => {
-      const parsed = BankParserEngine.parse(text, wallets, categories, now, defaultMember);
+      const parsed = BankParserEngine.parse(text, wallets, categories, now, defaultMember, members);
       if (parsed.amount <= 0) return [];
       return [{
         id: `item_${index}`, type: parsed.type, amount: parsed.amount, walletId: parsed.walletId || '',

@@ -1,5 +1,7 @@
 'use client';
 
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
+
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -322,7 +324,7 @@ function OpenTransactionForm({
           <select className={field} value={categoryId} onChange={event => setManualCategory(event.target.value)}>
             <option value="">Chọn danh mục</option>
             {categories.filter(category => category.type === categoryType).map(category =>
-              <option key={category.id} value={category.id}>{category.name}</option>)}
+              <option key={category.id} value={category.id}>{categoryDisplayName(category, members)}</option>)}
           </select>
         </Field>}
         {!isTransfer && <Field label="Dòng tiền">

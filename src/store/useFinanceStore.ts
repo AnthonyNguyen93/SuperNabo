@@ -267,8 +267,7 @@ export const useFinanceStore = create<FinanceState>()(
                 serverData.updatedBy === 'SYSTEM_DEFAULT' &&
                 (current.transactions.length > 0 || current.wallets.some((w) => (w.balance || 0) !== 0 || (w.initialBalance || 0) !== 0))
               ) {
-                get().pushToCloud();
-                return true;
+                return await get().pushToCloud();
               }
 
               // Nếu server không có cập nhật mới và không phải force pull, chỉ cập nhật trạng thái
@@ -299,8 +298,8 @@ export const useFinanceStore = create<FinanceState>()(
               return true;
             }
 
-            set({ syncStatus: 'synced' });
-            return true;
+            set({ syncStatus: 'offline' });
+            return false;
           } catch (e) {
             set({ syncStatus: 'offline' });
             return false;
@@ -355,6 +354,7 @@ export const useFinanceStore = create<FinanceState>()(
             }
           } catch (e) {
             set({ isSyncing: false, syncStatus: 'offline' });
+            return false;
           } finally {
             isPushingLock = false;
             if (pendingPush) {
