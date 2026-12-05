@@ -1,7 +1,8 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import { bankCodes, parseBankAlert, type BankCode } from '@/lib/email-parsers';
-import { acquireGmailSync, digest, finishGmailSync, gmailReceipt, ingestBankAlert, pushBankAlert } from './bankIngest';
+import { acquireGmailSync, digest, finishGmailSync, gmailMailboxProgress, gmailReceipt,
+  ingestBankAlert, pushBankAlert, recordGmailConnections, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
 import { CloudDbManager } from './cloudDb';
 import { bankAutomationDisabled } from './bankAuth';
 
@@ -14,9 +15,43 @@ const defaults: Record<BankCode, string[]> = {
   HSBC: ['@hsbc.com.vn', '@hsbc.com'],
 };
 
-export function gmailConfigured() {
-  return !bankAutomationDisabled() && Boolean(process.env.GMAIL_USER?.trim() &&
-    /^[a-z0-9]{16}$/i.test(process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '') || ''));
+type MailboxSlot = 1 | 2;
+interface MailboxAccount {
+  slot: MailboxSlot;
+  key: string;
+  user: string;
+  password: string;
+}
+type MailboxConfig = { slot: MailboxSlot; state: 'empty' | 'invalid' } |
+  { slot: MailboxSlot; state: 'ready'; account: MailboxAccount };
+
+function mailboxConfig(slot: MailboxSlot, email?: string, appPassword?: string): MailboxConfig {
+  const user = email?.trim() || '';
+  const password = appPassword?.replace(/\s/g, '') || '';
+  if (!user && !password) return { slot, state: 'empty' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user) || !/^[a-z0-9]{16}$/i.test(password)) return { slot, state: 'invalid' };
+  return { slot, state: 'ready', account: { slot, key: digest(user.toLowerCase()), user, password } };
+}
+
+function gmailConfig() {
+  if (bankAutomationDisabled()) return [];
+  const env = process.env;
+  const first = mailboxConfig(1, env.GMAIL_USER, env.GMAIL_APP_PASSWORD);
+  const second = mailboxConfig(2, env.GMAIL_USER_2, env.GMAIL_APP_PASSWORD_2);
+  if (second.state === 'empty') return [first];
+  if (first.state === 'ready' && second.state === 'ready' && first.account.key === second.account.key) {
+    return [first, { slot: 2, state: 'invalid' } as const];
+  }
+  return [first, second];
+}
+
+export function gmailMailboxSettings(automation?: BankAutomation) {
+  const mailboxes = gmailConfig().map(config => {
+    const progress = config.state === 'ready' ? gmailMailboxProgress(automation, config.account.key, config.slot === 1) : undefined;
+    return { slot: config.slot, state: config.state, lastConnectedAt: progress?.lastConnectedAt,
+      lastSyncedAt: progress?.completedAt, lastScanStatus: progress?.lastScanStatus };
+  });
+  return { configured: mailboxes.some(mailbox => mailbox.state === 'ready'), mailboxes };
 }
 
 export function gmailSenders(value = process.env.GMAIL_BANK_SENDERS) {
@@ -49,12 +84,10 @@ function trustedSender(mail: ParsedMail, rules: ReturnType<typeof gmailSenders>)
   if (authenticated === domain) return match[0];
 }
 
-export async function withGmailMailbox<T>(read: (client: ImapFlow, user: string, uidValidity: bigint) => Promise<T>, budgetMs = 38_000) {
-  if (!gmailConfigured()) throw Error('Chưa cấu hình biến môi trường Gmail.');
-  const user = process.env.GMAIL_USER!.trim();
+async function withGmailMailbox<T>(account: MailboxAccount, read: (client: ImapFlow, uidValidity: bigint) => Promise<T>, budgetMs = 38_000) {
   const client = new ImapFlow({
     host: 'imap.gmail.com', port: 993, secure: true, tls: { minVersion: 'TLSv1.2' },
-    auth: { user, pass: process.env.GMAIL_APP_PASSWORD!.replace(/\s/g, '') },
+    auth: { user: account.user, pass: account.password },
     logger: false, disableAutoIdle: true, connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 12_000,
   });
   client.on('error', () => {}); // IMAP operations report connection failures to their caller.
@@ -62,29 +95,40 @@ export async function withGmailMailbox<T>(read: (client: ImapFlow, user: string,
   try {
     await client.connect();
     const mailbox = await client.mailboxOpen('INBOX', { readOnly: true });
-    return await read(client, user, mailbox.uidValidity);
+    return await read(client, mailbox.uidValidity);
   } finally {
     clearTimeout(timer);
     client.close();
   }
 }
 
-export async function syncGmail(familyCode: string) {
-  const lock = await acquireGmailSync(familyCode);
-  if (!lock) return { status: 'cooldown', added: 0 };
-  const started = Date.now();
+export async function checkGmailMailboxes(familyCode: string) {
+  const config = gmailConfig();
+  const accounts = config.flatMap(slot => slot.state === 'ready' ? [slot.account] : []);
+  const failedMailboxes = config.filter(slot => slot.state === 'invalid').map(slot => slot.slot);
+  if (!accounts.length) return { success: false, status: 'unconfigured', failedMailboxes } as const;
+  const results = await Promise.allSettled(accounts.map(account => withGmailMailbox(account, async () => undefined, 15_000)));
+  const connected: { key: string; primary: boolean }[] = [];
+  accounts.forEach((account, index) => {
+    if (results[index].status === 'fulfilled') connected.push({ key: account.key, primary: account.slot === 1 });
+    else failedMailboxes.push(account.slot);
+  });
+  await recordGmailConnections(familyCode, connected);
+  return { success: !failedMailboxes.length, status: failedMailboxes.length ? 'error' : 'complete', failedMailboxes } as const;
+}
+
+async function scanMailbox(familyCode: string, account: MailboxAccount, automation: BankAutomation | undefined,
+  filters: { from: string }[], rules: ReturnType<typeof gmailSenders>, lock: string, started: number) {
   const deliveries: Promise<void>[] = [];
   let added = 0;
+  const progress = gmailMailboxProgress(automation, account.key, account.slot === 1);
   try {
-    const rules = gmailSenders();
-    const automation = (await CloudDbManager.getFamilyData(familyCode)).bankAutomation;
-    const status = await withGmailMailbox(async (client, user, uidValidity) => {
-      const mailbox = `${digest(user.toLowerCase())}:${uidValidity}`;
-      const saved = automation?.scanCursor?.mailbox === mailbox ? automation.scanCursor : undefined;
+    const scannedProgress = await withGmailMailbox(account, async (client, uidValidity): Promise<GmailMailboxProgress> => {
+      const mailbox = `${account.key}:${uidValidity}`;
+      const saved = progress.cursor?.mailbox === mailbox ? progress.cursor : undefined;
       const startedAt = saved?.startedAt || new Date(started).toISOString();
-      const since = saved?.since || new Date(automation?.lastSyncedAt ?
-        Date.parse(automation.lastSyncedAt) - day : started - 3 * day).toISOString();
-      const filters = Array.from(new Set(Object.values(rules).flat())).map(from => ({ from }));
+      const since = saved?.since || new Date(progress.completedAt ?
+        Date.parse(progress.completedAt) - day : started - 3 * day).toISOString();
       const found = await client.search({
         since: new Date(since), ...(filters.length === 1 ? filters[0] : { or: filters }),
       }, { uid: true });
@@ -94,10 +138,11 @@ export async function syncGmail(familyCode: string) {
       let loggedDuplicate = false;
       for (const uid of uids) {
         if (scanned >= 30 || Date.now() - started > 28_000) break;
-        const uidReceipt = gmailReceipt(user, uidValidity, uid);
+        const uidReceipt = gmailReceipt(account.user, uidValidity, uid);
         if (automation?.processedMessageIds?.[uidReceipt.externalId]) {
           if (!loggedDuplicate) {
-            await ingestBankAlert(familyCode, { receipt: uidReceipt, source: 'PARSER_EMAIL', gmailLock: lock });
+            const duplicate = await ingestBankAlert(familyCode, { receipt: uidReceipt, source: 'PARSER_EMAIL', gmailLock: lock });
+            if (duplicate.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
             loggedDuplicate = true;
           }
           lastUid = uid;
@@ -115,7 +160,7 @@ export async function syncGmail(familyCode: string) {
             const mail = await simpleParser(row.source, { skipImageLinks: true, skipTextToHtml: true });
             const bankCode = trustedSender(mail, rules);
             if (bankCode) {
-              receipt = gmailReceipt(user, uidValidity, uid, mail.messageId, row.emailId);
+              receipt = gmailReceipt(account.user, uidValidity, uid, mail.messageId, row.emailId);
               alert = parseBankAlert({
                 bankCode, subject: mail.subject, plainText: mail.text, html: mail.html || undefined,
                 receivedAt: row.internalDate ? new Date(row.internalDate) : mail.date,
@@ -131,12 +176,46 @@ export async function syncGmail(familyCode: string) {
         }
         lastUid = uid;
       }
+      const lastConnectedAt = new Date().toISOString();
       return lastUid < (uids.at(-1) ?? lastUid) ?
-        { cursor: { mailbox, since, uid: lastUid, startedAt } } : { completedAt: startedAt };
+        { ...progress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt, lastScanStatus: 'partial' } :
+        { completedAt: startedAt, lastConnectedAt, lastScanStatus: 'complete' };
     });
-    await finishGmailSync(familyCode, lock, status);
+    return { progress: scannedProgress, added, deliveries };
+  } catch {
+    return { progress: { ...progress, lastScanStatus: 'error' } satisfies GmailMailboxProgress, added, deliveries };
+  }
+}
+
+export async function syncGmail(familyCode: string) {
+  const config = gmailConfig();
+  const accounts = config.flatMap(slot => slot.state === 'ready' ? [slot.account] : []);
+  const failedMailboxes = config.filter(slot => slot.state === 'invalid').map(slot => slot.slot);
+  if (!accounts.length) return { status: 'unconfigured', added: 0, failedMailboxes };
+  const lock = await acquireGmailSync(familyCode);
+  if (!lock) return { status: 'cooldown', added: 0 };
+  const started = Date.now();
+  let added = 0;
+  let deliveries: Promise<void>[] = [];
+  try {
+    const rules = gmailSenders();
+    const filters = Array.from(new Set(Object.values(rules).flat())).map(from => ({ from }));
+    const { bankAutomation } = await CloudDbManager.getFamilyData(familyCode);
+    const results = await Promise.all(accounts.map(account =>
+      scanMailbox(familyCode, account, bankAutomation, filters, rules, lock, started)));
+    added = results.reduce((count, result) => count + result.added, 0);
+    deliveries = results.flatMap(result => result.deliveries);
+    accounts.forEach((account, index) => {
+      if (results[index].progress.lastScanStatus === 'error') failedMailboxes.push(account.slot);
+    });
+    await finishGmailSync(familyCode, lock, {
+      mailboxes: Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
+      migratedPrimary: accounts.some(account => account.slot === 1),
+    }, Boolean(failedMailboxes.length));
     await Promise.allSettled(deliveries);
-    return { status: status.cursor ? 'partial' : 'complete', added };
+    const status = failedMailboxes.length ? 'error' :
+      results.some(result => result.progress.lastScanStatus === 'partial') ? 'partial' : 'complete';
+    return { status, added, failedMailboxes };
   } catch {
     await Promise.allSettled([finishGmailSync(familyCode, lock, undefined, true), ...deliveries]);
     return { status: 'error', added };

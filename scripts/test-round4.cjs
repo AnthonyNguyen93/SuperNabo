@@ -11,6 +11,8 @@ const saved = new Map();
 const notifications = [];
 const connections = [];
 const mailRows = new Map();
+const secondaryMailRows = new Map();
+let failSecondaryConnection = false;
 const gmailInternalIds = new Map();
 const oldScriptGmailId = 0xfedcba9876543210n;
 const env = {
@@ -32,12 +34,18 @@ class OfflineImap extends EventEmitter {
     assert.equal(options.host, 'imap.gmail.com');
     assert.equal(options.port, 993);
     assert.equal(options.secure, true);
-    assert.equal(options.auth.pass, 'abcdefghijklmnop');
+    this.secondary = options.auth.user === env.GMAIL_USER_2;
+    assert.equal(options.auth.user, this.secondary ? env.GMAIL_USER_2 : env.GMAIL_USER);
+    assert.equal(options.auth.pass, (this.secondary ? env.GMAIL_APP_PASSWORD_2 : env.GMAIL_APP_PASSWORD).replace(/\s/g, ''));
+    this.rows = this.secondary ? secondaryMailRows : mailRows;
     connections.push(this);
     this.fetched = [];
   }
 
-  async connect() { this.connected = true; }
+  async connect() {
+    if (this.secondary && failSecondaryConnection) throw Error('Mock rejected Gmail 2 credentials');
+    this.connected = true;
+  }
 
   async mailboxOpen(name, options) {
     assert.ok(this.connected);
@@ -50,7 +58,7 @@ class OfflineImap extends EventEmitter {
     assert.ok(criteria.since instanceof Date);
     assert.equal(options.uid, true);
     this.criteria = criteria;
-    return Array.from(mailRows.keys());
+    return Array.from(this.rows.keys());
   }
 
   async fetchOne(id, query, options) {
@@ -60,8 +68,8 @@ class OfflineImap extends EventEmitter {
     assert.equal(query.source.start, 0);
     assert.ok(query.source.maxLength > 0);
     this.fetched.push(Number(id));
-    const source = mailRows.get(Number(id));
-    return { source, size: source.length, internalDate: new Date(), emailId: gmailInternalIds.get(Number(id)) };
+    const source = this.rows.get(Number(id));
+    return { source, size: source.length, internalDate: new Date(), emailId: this.secondary ? undefined : gmailInternalIds.get(Number(id)) };
   }
 
   close() { this.closed = true; }
@@ -112,7 +120,7 @@ const { CloudDbManager, financeDataForClient } = data('lib/server/cloudDb');
 const { familyStorageId, matchesStoredFamily } = data('lib/utils/familyStorage');
 const { getResource, resourceKey } = data('lib/server/notebookCloud');
 const { DEFAULT_CATEGORIES, DEFAULT_MEMBERS } = data('lib/constants/seedData');
-const { normalizeMessageId, gmailReceipt, acquireGmailSync, finishGmailSync, automationSettings } = data('lib/server/bankIngest');
+const { digest, normalizeMessageId, gmailReceipt, acquireGmailSync, finishGmailSync, automationSettings } = data('lib/server/bankIngest');
 const { issueSession, SESSION_COOKIE } = data('lib/server/session');
 const { middleware } = data('middleware');
 const gmailApi = data('app/api/sync/gmail/route');
@@ -162,7 +170,7 @@ const request = (url, method, headers = {}, body) => new NextRequest(origin + ur
 const bearer = key => ({ Authorization: 'Bearer ' + key });
 const json = (url, method, auth, body) => request(url, method, { 'Content-Type': 'application/json', ...auth }, JSON.stringify(body));
 
-function mime(uid, fixture, from, messageId, authentication = 'pass') {
+function mime(uid, fixture, from, messageId, authentication = 'pass', inbox = mailRows) {
   const domain = from.split('@')[1];
   const source = [
     'From: ' + from,
@@ -174,7 +182,99 @@ function mime(uid, fixture, from, messageId, authentication = 'pass') {
     '',
     toHtml(fixture[7]),
   ].join('\r\n');
-  mailRows.set(uid, Buffer.from(source));
+  inbox.set(uid, Buffer.from(source));
+}
+
+async function checkTwoMailboxes(pin, cron) {
+  env.GMAIL_USER_2 = 'wife@example.test';
+  const settingsRequest = () => gmailApi.GET(request(gmailPath, 'GET', pin));
+  let settings = await (await settingsRequest()).json();
+  assert.equal(settings.configured, true);
+  assert.equal(settings.mailboxes[1].state, 'invalid', 'an incomplete second pair stays visible');
+  env.GMAIL_APP_PASSWORD_2 = 'qrst uvwx yzab cdef';
+  const secondUser = env.GMAIL_USER_2;
+  env.GMAIL_USER_2 = env.GMAIL_USER.toUpperCase();
+  assert.equal((await (await settingsRequest()).json()).mailboxes[1].state, 'invalid', 'do not open the same mailbox twice');
+  env.GMAIL_USER_2 = secondUser;
+
+  const primaryKey = digest(env.GMAIL_USER.toLowerCase());
+  const secondaryKey = digest(env.GMAIL_USER_2.toLowerCase());
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const scanStartedAt = new Date(Date.now() - 6 * 86_400_000).toISOString();
+  const legacyCursor = { mailbox: primaryKey + ':18', since, uid: 10, startedAt: scanStartedAt };
+  saved.set('familyfin_' + family, JSON.stringify({
+    wallets: wallets.map(row => row.id === wallets[2].id ? { ...row, owner: 'WIFE' } : row),
+    transactions: [], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS,
+    bankAutomation: { scanCursor: legacyCursor,
+      processedMessageIds: { [gmailReceipt(env.GMAIL_USER, 18n, 1).externalId]: 'previously-processed' } },
+  }));
+  assert.equal((await gmailCheck.POST(request(gmailPath + '/check', 'POST', pin))).status, 200);
+  const checked = (await ledger()).bankAutomation.gmailMailboxes;
+  assert.deepEqual({ ...checked[primaryKey].cursor }, legacyCursor);
+  assert.equal(checked[secondaryKey].cursor, undefined);
+
+  mailRows.clear();
+  gmailInternalIds.clear();
+  // Identical UID 11 in both mailboxes is unrelated. The same RFC Message-ID
+  // copied to the other mailbox (UID 12) still counts just once.
+  mime(1, fixtures[0], 'alerts@mbbank.com.vn', '<before-old-cursor@mbbank.com.vn>');
+  for (let uid = 11; uid <= 41; uid++) mime(uid, fixtures[0], 'alerts@mbbank.com.vn', '<from-nam@mbbank.com.vn>');
+  mime(11, fixtures[2], 'alerts@vpbank.com.vn', '<from-ha@vpbank.com.vn>', 'pass', secondaryMailRows);
+  mime(12, fixtures[0], 'alerts@mbbank.com.vn', '<from-nam@mbbank.com.vn>', 'pass', secondaryMailRows);
+  const run = () => gmailApi.POST(request(gmailPath, 'POST', cron));
+  const expireCooldown = async () => {
+    const state = await ledger();
+    saved.set('familyfin_' + family, JSON.stringify({
+      ...state, bankAutomation: { ...state.bankAutomation, cooldownUntil: 0 },
+    }));
+  };
+  const first = await (await run()).json();
+  assert.equal(first.status, 'partial');
+  assert.equal(first.added, 2);
+  let state = await ledger();
+  let progress = state.bankAutomation.gmailMailboxes;
+  assert.equal(progress[primaryKey].cursor.uid, 40);
+  assert.equal(progress[primaryKey].cursor.since, since);
+  assert.equal(progress[secondaryKey].cursor, undefined);
+  const secondaryCompletedAt = progress[secondaryKey].completedAt;
+  assert.ok(secondaryCompletedAt);
+  assert.equal(state.transactions.find(tx => tx.walletId === wallets[0].id).member, 'HUSBAND');
+  assert.equal(state.transactions.find(tx => tx.walletId === wallets[2].id).member, 'WIFE');
+  assert.equal(state.transactions.length, 2);
+
+  failSecondaryConnection = true;
+  mime(42, fixtures[0], 'alerts@mbbank.com.vn', '<another-from-nam@mbbank.com.vn>');
+  await expireCooldown();
+  const failed = await run();
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), { status: 'error', success: false, added: 1, failedMailboxes: [2] });
+  state = await ledger();
+  progress = state.bankAutomation.gmailMailboxes;
+  assert.equal(progress[primaryKey].completedAt, scanStartedAt);
+  assert.equal(progress[primaryKey].cursor, undefined);
+  assert.equal(progress[secondaryKey].lastScanStatus, 'error');
+  assert.equal(progress[secondaryKey].completedAt, secondaryCompletedAt);
+  assert.equal(state.transactions.length, 3);
+  const failedCheck = await gmailCheck.POST(request(gmailPath + '/check', 'POST', pin));
+  assert.equal(failedCheck.status, 502);
+  assert.deepEqual((await failedCheck.json()).failedMailboxes, [2]);
+
+  failSecondaryConnection = false;
+  mime(13, fixtures[2], 'alerts@vpbank.com.vn', '<another-from-ha@vpbank.com.vn>', 'pass', secondaryMailRows);
+  await expireCooldown();
+  const recovered = await (await run()).json();
+  assert.equal(recovered.status, 'complete');
+  assert.equal(recovered.added, 1);
+  state = await ledger();
+  assert.equal(state.transactions.length, 4);
+  assert.equal(state.transactions.filter(tx => tx.member === 'WIFE').length, 2);
+  settings = await (await settingsRequest()).json();
+  assert.deepEqual(settings.mailboxes.map(row => [row.slot, row.lastScanStatus]), [[1, 'complete'], [2, 'complete']]);
+  const exposed = JSON.stringify(settings);
+  for (const privateValue of [env.GMAIL_USER, env.GMAIL_USER_2, env.GMAIL_APP_PASSWORD_2, primaryKey, secondaryKey]) {
+    assert.equal(exposed.includes(privateValue), false);
+  }
+  console.log('PASS: Two Gmail inboxes, independent legacy cursor migration, duplicate protection, ownership, partial failure and retry');
 }
 
 async function main() {
@@ -430,6 +530,7 @@ async function main() {
   assert.equal((await (await addIncome()).json()).status, 'duplicate', 'deletion does not allow replay');
   assert.equal(balance(await ledger(), wallets[1].id), wallets[1].balance);
   console.log('PASS 5/5: Four setup sections and backward compatibility for balances, history, metadata and tombstones');
+  await checkTwoMailboxes(pin, cron);
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

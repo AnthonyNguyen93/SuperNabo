@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND } from '@/lib/utils/formatters';
-import { gmailFeedback, requestGmailSync } from '@/lib/utils/gmailClient';
+import { gmailConnectionFeedback, gmailFeedback, requestGmailSync } from '@/lib/utils/gmailClient';
 
 interface GmailSettingsData {
   configured: boolean;
-  lastSyncedAt?: string;
   lastAttemptAt?: string;
-  lastConnectedAt?: string;
+  mailboxes: { slot: number; state: 'ready' | 'empty' | 'invalid'; lastConnectedAt?: string;
+    lastSyncedAt?: string; lastScanStatus?: 'complete' | 'partial' | 'error' }[];
   triageThreshold: number;
   logs: { at: string; status: keyof typeof labels; bankCode?: string; reportedBalance?: number; balanceAfter?: number }[];
 }
@@ -54,7 +54,7 @@ export function GmailSettings() {
         setMessage(gmailFeedback(result) || 'Đã quét Gmail. Không có giao dịch mới.');
       } else if (action === 'check') {
         const response = await fetch('/api/sync/gmail/check', { method: 'POST' });
-        setMessage(response.ok ? 'Đã kết nối IMAP.' : 'Chưa kết nối được IMAP. Kiểm tra thông tin Gmail và thử lại.');
+        setMessage(gmailConnectionFeedback(await response.json()));
       } else {
         const response = await fetch('/api/sync/gmail', {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -74,9 +74,15 @@ export function GmailSettings() {
     <section className="flat-card space-y-3 p-4 sm:p-5">
       <h2 className="font-bold">Tự Động Từ Gmail (IMAP) &amp; Thông Báo</h2>
       {disabled ? <p className="text-sm">Gmail đang tắt trong bản xem thử.</p> : <>
-        <p className="text-sm font-semibold">{data ? data.configured ?
-          (data.lastConnectedAt ? 'Đã kết nối IMAP' : 'Đã cấu hình biến môi trường · Chưa kiểm tra kết nối') :
-          'Chưa cấu hình biến môi trường' : message ? 'Trạng thái kết nối chưa có' : 'Đang tải trạng thái Gmail…'}</p>
+        {data ? <ul className="space-y-2 text-sm">
+          {data.mailboxes.map(mailbox => <li key={mailbox.slot}>
+            <span className="font-semibold">Gmail {mailbox.slot}</span> · {mailbox.state === 'empty' ? 'Chưa cấu hình' :
+              mailbox.state === 'invalid' ? 'Kiểm tra địa chỉ Gmail và App Password trong biến môi trường' :
+              mailbox.lastConnectedAt ? 'Đã kết nối IMAP' : 'Chưa kiểm tra kết nối'}
+            {mailbox.lastScanStatus === 'error' && <span className="ml-2 text-rose-700 dark:text-rose-300">Lần quét gần nhất gặp lỗi</span>}
+            {mailbox.lastSyncedAt && <span className="block">Quét xong {date(mailbox.lastSyncedAt)}</span>}
+          </li>)}
+        </ul> : <p className="text-sm">{message ? 'Trạng thái kết nối chưa có' : 'Đang tải trạng thái Gmail…'}</p>}
         <p className="text-sm">Quét gần nhất {data?.lastAttemptAt ? date(data.lastAttemptAt) : '· Chưa quét'}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={control} disabled={busy || !data?.configured} onClick={() => void run('sync')}>Quét Gmail ngay</button>

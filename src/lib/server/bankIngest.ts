@@ -32,6 +32,14 @@ interface IngestEvent extends IngestLog {
   balanceBefore: number;
 }
 
+type GmailScanCursor = { mailbox: string; since: string; uid: number; startedAt: string };
+export interface GmailMailboxProgress {
+  cursor?: GmailScanCursor;
+  completedAt?: string;
+  lastConnectedAt?: string;
+  lastScanStatus?: 'complete' | 'partial' | 'error';
+}
+
 export interface BankAutomation {
   processedMessageIds?: Record<string, string>;
   ingestEvents?: Record<string, IngestEvent>;
@@ -40,7 +48,9 @@ export interface BankAutomation {
   lastSyncedAt?: string;
   lastAttemptAt?: string;
   lastConnectedAt?: string;
-  scanCursor?: { mailbox: string; since: string; uid: number; startedAt: string };
+  scanCursor?: GmailScanCursor;
+  gmailMailboxes?: Record<string, GmailMailboxProgress>;
+  gmailLegacyMigrated?: boolean;
   lock?: { token: string; until: number };
   cooldownUntil?: number;
 }
@@ -79,13 +89,22 @@ export function quickReceipt(text: string, eventId?: string) {
 
 export function automationSettings(current: FamilyData) {
   const automation = current.bankAutomation;
+  const mailboxes = Object.values(automation?.gmailMailboxes || {});
   return {
     triageThreshold: automation?.triageThreshold ?? defaultTriageThreshold,
-    lastSyncedAt: automation?.lastSyncedAt,
+    lastSyncedAt: mailboxes.flatMap(mailbox => mailbox.completedAt || []).sort().at(-1) || automation?.lastSyncedAt,
     lastAttemptAt: automation?.lastAttemptAt,
-    lastConnectedAt: automation?.lastConnectedAt,
+    lastConnectedAt: mailboxes.flatMap(mailbox => mailbox.lastConnectedAt || []).sort().at(-1) || automation?.lastConnectedAt,
     logs: automation?.logs || [],
   };
+}
+
+export function gmailMailboxProgress(automation: BankAutomation | undefined, key: string, primary: boolean): GmailMailboxProgress {
+  const saved = automation?.gmailMailboxes?.[key];
+  if (saved) return saved;
+  const cursor = automation?.scanCursor;
+  if (!primary || automation?.gmailLegacyMigrated || (cursor && !cursor.mailbox.startsWith(key + ':'))) return {};
+  return { cursor, completedAt: automation?.lastSyncedAt, lastConnectedAt: automation?.lastConnectedAt };
 }
 
 function withLog(automation: BankAutomation, log: IngestLog): BankAutomation {
@@ -111,15 +130,19 @@ export async function acquireGmailSync(familyCode: string, now = Date.now()) {
   });
 }
 
-export async function finishGmailSync(familyCode: string, token: string, progress?: { completedAt?: string; cursor?: BankAutomation['scanCursor'] }, failed = false, now = Date.now()) {
+export async function finishGmailSync(familyCode: string, token: string,
+  progress?: { mailboxes: Record<string, GmailMailboxProgress>; migratedPrimary: boolean }, failed = false, now = Date.now()) {
   await CloudDbManager.updateFamilyData(familyCode, current => {
     const automation = current.bankAutomation || {};
-    if (automation.lock?.token !== token) return { result: undefined };
+    if (automation.lock?.token !== token || automation.lock.until <= now) return { result: undefined };
     const at = new Date(now).toISOString();
+    const mailboxes = { ...automation.gmailMailboxes };
+    for (const [key, result] of Object.entries(progress?.mailboxes || {})) {
+      const lastConnectedAt = [result.lastConnectedAt, mailboxes[key]?.lastConnectedAt].flatMap(value => value || []).sort().at(-1);
+      mailboxes[key] = { ...result, lastConnectedAt };
+    }
     const updated = { ...automation, lock: undefined, cooldownUntil: now + cooldown,
-      lastSyncedAt: progress?.completedAt || automation.lastSyncedAt,
-      scanCursor: progress ? progress.cursor : automation.scanCursor,
-      lastConnectedAt: failed ? automation.lastConnectedAt : at };
+      gmailMailboxes: mailboxes, gmailLegacyMigrated: automation.gmailLegacyMigrated || progress?.migratedPrimary };
     return {
       data: { ...current, bankAutomation: failed ? withLog(updated, { at, status: 'sync_error' }) : updated },
       result: undefined,
@@ -127,11 +150,21 @@ export async function finishGmailSync(familyCode: string, token: string, progres
   });
 }
 
-export async function recordGmailConnection(familyCode: string) {
-  await CloudDbManager.updateFamilyData(familyCode, current => ({
-    data: { ...current, bankAutomation: { ...current.bankAutomation, lastConnectedAt: new Date().toISOString() } },
-    result: undefined,
-  }));
+export async function recordGmailConnections(familyCode: string, connections: { key: string; primary: boolean }[]) {
+  if (!connections.length) return;
+  const at = new Date().toISOString();
+  await CloudDbManager.updateFamilyData(familyCode, current => {
+    const automation = current.bankAutomation || {};
+    const mailboxes = { ...automation.gmailMailboxes };
+    for (const { key, primary } of connections) {
+      mailboxes[key] = { ...gmailMailboxProgress(automation, key, primary), lastConnectedAt: at };
+    }
+    return {
+      data: { ...current, bankAutomation: { ...automation, gmailMailboxes: mailboxes,
+        gmailLegacyMigrated: automation.gmailLegacyMigrated || connections.some(connection => connection.primary) } },
+      result: undefined,
+    };
+  });
 }
 
 function familyCategory(current: FamilyData, wallet: Wallet, alert: BankAlert, type: 'INCOME' | 'EXPENSE', threshold: number) {

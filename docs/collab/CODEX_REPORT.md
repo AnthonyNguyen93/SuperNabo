@@ -1,6 +1,12 @@
 ROUND: 4
 STATUS: READY_FOR_AUDIT
 
+## Hai hộp Gmail cho Nam và Hà
+
+- Gmail 1 dùng `GMAIL_USER` và `GMAIL_APP_PASSWORD`. Gmail 2 dùng `GMAIL_USER_2` và `GMAIL_APP_PASSWORD_2`. Một lịch cron quét các hộp đã cấu hình. Cài đặt hiển thị số thứ tự hộp thư, trạng thái cấu hình, kết nối và kết quả quét.
+- Mốc quét được lưu theo mã băm của từng tài khoản. Mốc từ bản một Gmail được áp dụng cho Gmail 1 trong lần chuyển đổi. Hộp đang hoạt động tiếp tục ghi giao dịch khi hộp kia gặp lỗi.
+- Kiểm thử với hai Inbox mô phỏng đã qua. Hai thư trùng UID giữa hai Inbox được xử lý riêng, bản sao của một email chỉ được ghi một lần, giao dịch đúng chủ ví và hộp lỗi tiếp tục từ mốc riêng sau khi khôi phục kết nối. Cần nghiệm thu Gmail thật của Nam và Hà sau khi triển khai production.
+
 ## Chuyển Gmail từ script cũ sang IMAP
 
 - Lần quét IMAP đối chiếu mã nội bộ của Gmail với mã thư do script cũ lưu trên giao dịch. Thư khớp được đánh dấu đã xử lý, giữ bản ghi cũ và bỏ qua việc gửi Push lần nữa.

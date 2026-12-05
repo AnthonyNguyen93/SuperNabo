@@ -2,8 +2,8 @@
 
 ## 1. Bật xác minh 2 bước và tạo App Password
 
-1. Trong tài khoản Google nhận thư ngân hàng, mở **Bảo mật → Xác minh 2 bước** và bật tính năng này.
-2. Mở [Mật khẩu ứng dụng của Google](https://myaccount.google.com/apppasswords), đặt tên `SuperNaBo`, tạo và sao chép mật khẩu ứng dụng 16 ký tự. Dùng mật khẩu ứng dụng cho IMAP. Một số tài khoản do tổ chức quản lý có thể cần quản trị viên cấp quyền. Xem [hướng dẫn của Google](https://support.google.com/accounts/answer/185833).
+1. Trong mỗi tài khoản Google nhận thư ngân hàng, mở **Bảo mật → Xác minh 2 bước** và bật tính năng này.
+2. Mở [Mật khẩu ứng dụng của Google](https://myaccount.google.com/apppasswords) trong từng Gmail, đặt tên `SuperNaBo`, tạo và sao chép App Password 16 ký tự của tài khoản đó. Nếu Nam và Hà dùng Gmail riêng, mỗi người tạo một mã. Một số tài khoản do tổ chức quản lý có thể cần quản trị viên cấp quyền. Xem [hướng dẫn của Google](https://support.google.com/accounts/answer/185833).
 3. Trong **Ví & Thẻ**, kiểm tra ngân hàng, loại ví, đơn vị tiền và 4 số cuối của thẻ hoặc tài khoản. Khi có nhiều ví trùng thông tin, SuperNaBo sẽ chờ bạn sửa thông tin ví trước khi ghi giao dịch.
 
 ## 2. Thêm biến môi trường Vercel
@@ -12,19 +12,21 @@ Trong dự án SuperNaBo, vào **Settings → Environment Variables**, chọn **
 
 | Biến | Giá trị |
 | --- | --- |
-| `GMAIL_USER` | Địa chỉ Gmail nhận thông báo ngân hàng |
-| `GMAIL_APP_PASSWORD` | Mật khẩu ứng dụng Gmail 16 ký tự |
+| `GMAIL_USER` | Địa chỉ Gmail 1, ví dụ Gmail của Nam |
+| `GMAIL_APP_PASSWORD` | App Password 16 ký tự tạo từ Gmail 1 |
+| `GMAIL_USER_2` | Địa chỉ Gmail 2, ví dụ Gmail của Hà. Để trống nếu cả hai dùng chung Inbox. |
+| `GMAIL_APP_PASSWORD_2` | App Password 16 ký tự tạo từ Gmail 2. Thêm cùng `GMAIL_USER_2`. |
 | `CRON_SECRET` | Khóa ngẫu nhiên ít nhất 32 ký tự dùng cho lịch quét |
 | `GMAIL_BANK_SENDERS` (tùy chọn) | Danh sách thay thế các miền gửi mặc định. Dùng dạng `BANK=địa_chỉ` hoặc `BANK=@tên_miền`, phân cách bằng dấu phẩy. Mã hỗ trợ gồm `MB`, `BIDV`, `VPBANK`, `HSBC`. Ví dụ với địa chỉ đã kiểm tra `MB=alerts@mbbank.com.vn,BIDV=@bidv.com.vn`. |
 | `WEBHOOK_API_KEY` (tùy chọn) | Khóa riêng ít nhất 32 ký tự cho Phím tắt iOS hoặc MacroDroid |
 
 Mặc định app tìm thư trong Inbox từ các miền `mbbank.com.vn`, `bidv.com.vn`, `vpbank.com.vn`, `hsbc.com.vn` và `hsbc.com`. Đối chiếu địa chỉ gửi thực tế trong Gmail và cập nhật danh sách nếu ngân hàng dùng miền khác. App yêu cầu Gmail xác thực DMARC thành công cho miền gửi. Trong **Cài đặt → Tự Động Từ Gmail (IMAP) & Thông Báo**, bấm **Kiểm tra kết nối IMAP**, rồi **Quét Gmail ngay**. Bản Preview và môi trường `DATA_SANDBOX=true` tắt tích hợp.
 
-Lần quét đầu đọc tối đa cửa sổ ba ngày gần nhất. Các lần tiếp theo quét chồng thêm một ngày. App mở Inbox ở chế độ chỉ đọc, cập nhật sổ ngay khi xác định chính xác ví, và hiển thị số dư ngân hàng báo về trong nhật ký nếu thư có số dư.
+Mỗi Gmail có mốc quét riêng. Lần quét đầu của hộp mới đọc tối đa cửa sổ ba ngày gần nhất. Các lần tiếp theo quét chồng thêm một ngày. App mở Inbox ở chế độ chỉ đọc, cập nhật sổ ngay khi xác định chính xác ví và gán giao dịch cho chủ ví đã chọn trong **Ví & Thẻ**. Khi có hai Gmail, kiểm tra trạng thái từng hộp rồi đối chiếu một email tiền ra mới từ mỗi người trước khi bật lịch tự động.
 
 ## 3. Tạo lịch cron-job.org và bật Web Push
 
-1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng URL `https://supernabo.vercel.app/api/sync/gmail` và lịch mỗi 2–5 phút.
+1. Tạo tài khoản miễn phí tại [cron-job.org](https://cron-job.org/en/faq/) rồi chọn **Create cronjob**. Dùng URL `https://supernabo.vercel.app/api/sync/gmail` và một lịch mỗi 2–5 phút để quét cả hai hộp thư.
 2. Chọn phương thức **POST**, thêm header `Authorization` với giá trị `Bearer <CRON_SECRET>`. Chạy thử một lần và kiểm tra nhật ký trong **Cài đặt**.
 3. Trên iPhone, mở SuperNaBo bằng Safari, chọn **Chia sẻ → Thêm vào MH chính**, mở app từ biểu tượng mới rồi bật Web Push trong **Cài đặt**. Mỗi thiết bị muốn nhận thông báo có thể bật riêng. Chạm vào thông báo để xem **Hộp Chờ Xác Nhận**.
 4. Nếu từng dùng Gmail → Google Apps Script để nhập giao dịch, tắt lịch cũ trước lần quét IMAP đầu. SuperNaBo đối chiếu mã nội bộ Gmail với mã mà script cũ đã lưu để bỏ qua thư đã ghi. Một bản ghi cũ thiếu mã Gmail cần được đối chiếu với thư trong Inbox trước lần quét đầu.

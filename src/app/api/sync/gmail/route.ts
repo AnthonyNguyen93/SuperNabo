@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { bankRequestStatus } from '@/lib/server/bankAuth';
 import { automationSettings, setTriageThreshold } from '@/lib/server/bankIngest';
 import { CloudDbManager } from '@/lib/server/cloudDb';
-import { gmailConfigured, syncGmail } from '@/lib/server/gmailImap';
+import { gmailMailboxSettings, syncGmail } from '@/lib/server/gmailImap';
 import { familyScope } from '@/lib/server/session';
 
 export const runtime = 'nodejs';
@@ -24,14 +24,14 @@ async function authorized(request: NextRequest, action: (family: string) => Prom
 }
 
 export function GET(request: NextRequest) {
-  return authorized(request, async family => NextResponse.json({
-    success: true, configured: gmailConfigured(), ...automationSettings(await CloudDbManager.getFamilyData(family)),
-  }));
+  return authorized(request, async family => {
+    const data = await CloudDbManager.getFamilyData(family);
+    return NextResponse.json({ success: true, ...gmailMailboxSettings(data.bankAutomation), ...automationSettings(data) });
+  });
 }
 
 export function POST(request: NextRequest) {
   return authorized(request, async family => {
-    if (!gmailConfigured()) return NextResponse.json({ success: true, status: 'unconfigured', added: 0 });
     const result = await syncGmail(family);
     return NextResponse.json({ success: result.status !== 'error', ...result }, { status: result.status === 'error' ? 502 : 200 });
   });
