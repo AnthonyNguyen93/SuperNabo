@@ -4,7 +4,8 @@ import { useEffect, useId, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND } from '@/lib/utils/formatters';
-import { gmailConnectionFeedback, gmailFeedback, requestGmailSync } from '@/lib/utils/gmailClient';
+import { gmailConnectionFeedback, manualGmailSummary, requestManualGmailSync } from '@/lib/utils/gmailClient';
+import { MANUAL_SCAN_MAX_ROUNDS } from '@/lib/utils/manualGmailReconcile';
 import { explainGmailLogStatus, groupGmailLogs } from '@/lib/utils/gmailLogs';
 
 interface GmailSettingsData {
@@ -12,6 +13,11 @@ interface GmailSettingsData {
   importFrom?: string;
   invalidImportFrom?: boolean;
   lastAttemptAt?: string;
+  manualLastAt?: string;
+  manualAdded?: number;
+  manualMatched?: number;
+  manualNeedsReview?: number;
+  manualPartial?: boolean;
   mailboxes: { slot: number; state: 'ready' | 'empty' | 'invalid'; lastConnectedAt?: string;
     lastSyncedAt?: string; lastScanStatus?: 'complete' | 'partial' | 'error'; scanErrorStage?: keyof typeof scanStages; checked?: number; added?: number }[];
   triageThreshold: number;
@@ -22,6 +28,7 @@ const scanStages = {connect: 'kết nối IMAP', search: 'tìm thư ngân hàng'
 const labels = {
   success: 'Thành công', pending: 'Chờ xác nhận', duplicate: 'Bỏ qua do trùng', parse_error: 'Lỗi đọc hoặc phân tích thư',
   scan_complete: 'Đã quét xong', unmatched: 'Không tìm thấy ví phù hợp', sync_error: 'Lỗi quét Gmail',
+  matched: 'Đã khớp với giao dịch nhập tay',
 };
 const date = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const time = (value: string) => new Date(value).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
@@ -34,13 +41,15 @@ async function loadSettings(): Promise<GmailSettingsData> {
   return response.json();
 }
 
-export function GmailSettings() {
+export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
   const [data, setData] = useState<GmailSettingsData>();
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
   const [threshold, setThreshold] = useState('');
-  const [busy, setBusy] = useState<'sync' | 'check' | 'threshold'>();
+  const [busy, setBusy] = useState<'manual' | 'check' | 'threshold'>();
   const [message, setMessage] = useState('');
+  const [manualProgress, setManualProgress] = useState('');
+  const [manualResult, setManualResult] = useState<{ summary: string; errors: string[]; needsReview: number } | null>(null);
   const fetchFromCloud = useFinanceStore(state => state.fetchFromCloud);
 
   useEffect(() => {
@@ -52,17 +61,68 @@ export function GmailSettings() {
     return () => { active = false; };
   }, []);
 
-  async function run(action: 'sync' | 'check' | 'threshold') {
+  // Quét tay ("Cập nhật giao dịch"): quét cả hai Gmail trong 15 ngày gần nhất
+  // theo thời điểm thư đến. Server trả về theo từng lượt; còn thư chưa quét
+  // hết thì gọi tiếp lượt sau (dùng chỗ dừng đã lưu trên server). Một Gmail
+  // lỗi vẫn giữ kết quả của Gmail còn lại.
+  async function runManual() {
+    setBusy('manual');
+    setMessage('');
+    setManualResult(null);
+    setManualProgress('Đang quét Gmail 1 và Gmail 2 trong 15 ngày qua…');
+    let added = 0;
+    let addedConfirmed = 0;
+    let matched = 0;
+    let needsReview = 0;
+    let checked = 0;
+    const errors: string[] = [];
+    try {
+      for (let round = 1; round <= MANUAL_SCAN_MAX_ROUNDS; round++) {
+        if (round > 1) setManualProgress(`Đã xử lý lượt ${round - 1}, còn thư cần quét — đang xử lý tiếp (lượt ${round})…`);
+        const result = await requestManualGmailSync();
+        if (result.status === 'cooldown') {
+          setMessage('Gmail đang quét hoặc vừa quét xong. Đợi ít phút rồi bấm lại.');
+          break;
+        }
+        if (result.status === 'unconfigured') {
+          setMessage('Chưa cấu hình tài khoản Gmail nào.');
+          break;
+        }
+        if (result.error === 'invalid_import_from') {
+          setMessage('Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy kiểm tra cấu hình Vercel.');
+          break;
+        }
+        added += result.added;
+        addedConfirmed += result.addedConfirmed;
+        matched += result.matched;
+        needsReview += result.needsReview;
+        checked += result.checked;
+        for (const mailbox of result.mailboxes.filter(mailbox => mailbox.status === 'error')) {
+          errors.push(`Gmail ${mailbox.slot} chưa quét được${mailbox.errorStage ? ` (lỗi khi ${scanStages[mailbox.errorStage]})` : ''}. Kết quả của Gmail còn lại vẫn giữ nguyên.`);
+        }
+        if (!result.partial) break;
+        if (round === MANUAL_SCAN_MAX_ROUNDS) {
+          errors.push('Vẫn còn thư chưa quét hết sau nhiều lượt, bấm lại để quét tiếp.');
+        }
+      }
+      setManualResult({ summary: manualGmailSummary({ success: true, status: 'complete', added,
+        addedConfirmed, matched, needsReview, checked, partial: false, mailboxes: [] }),
+        errors, needsReview });
+      if (added || matched) await fetchFromCloud(true);
+      setData(await loadSettings());
+    } catch {
+      setMessage('Chưa nhận được kết quả quét tay. Có thể xem lại thời gian quét hoặc thử lại.');
+    } finally {
+      setManualProgress('');
+      setBusy(undefined);
+    }
+  }
+
+  async function run(action: 'check' | 'threshold') {
     setBusy(action);
     setMessage('');
     try {
-      if (action === 'sync') {
-        const result = await requestGmailSync();
-        if (result.added) await fetchFromCloud(true);
-        const summary = result.checked === undefined ? '' : `Đã đọc ${result.checked} thư, lưu ${result.added} giao dịch mới.`;
-        const notice = result.status === 'complete' && summary ? '' : gmailFeedback(result);
-        setMessage([notice, summary].filter(Boolean).join(' · ') || 'Đã quét Gmail. Không có giao dịch mới.');
-      } else if (action === 'check') {
+      if (action === 'check') {
         const response = await fetch('/api/sync/gmail/check', { method: 'POST', signal: AbortSignal.timeout(22_000) });
         setMessage(gmailConnectionFeedback(await response.json()));
       } else {
@@ -116,9 +176,17 @@ export function GmailSettings() {
         {data?.invalidImportFrom && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy sửa trong Vercel để quét Gmail.</p>}
         {data && <p className="text-sm">{data.lastAttemptAt ? `Quét gần nhất ${date(data.lastAttemptAt)}` : 'Chưa quét lần nào'}{scannedMailboxes.length ? ` · Đã đọc ${totalChecked} thư, lưu ${totalAdded} giao dịch mới` : ''}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={control} disabled={Boolean(busy) || !data?.configured || data.invalidImportFrom} onClick={() => void run('sync')}>{busy === 'sync' ? 'Đang quét Gmail…' : 'Quét Gmail ngay'}</button>
+          <button type="button" className={control} disabled={Boolean(busy) || !data?.configured || data.invalidImportFrom} onClick={() => void runManual()}>{busy === 'manual' ? 'Đang cập nhật…' : 'Cập nhật giao dịch'}</button>
           <button type="button" className={control} disabled={Boolean(busy) || !data?.configured} onClick={() => void run('check')}>Kiểm tra kết nối IMAP</button>
         </div>
+        <p className="text-sm text-slate-500">Đối chiếu chi tiêu 15 ngày gần nhất của cả nhà (chuyển khoản, quẹt thẻ, mua online) từ email ngân hàng, gồm cả Gmail 1 và Gmail 2.</p>
+        {data?.manualLastAt && <p className="text-sm">Cập nhật tay gần nhất {date(data.manualLastAt)}{data.manualPartial ? ' · Còn thư chưa quét hết, bấm lại để quét tiếp' : ''}</p>}
+        {manualProgress && <p role="status" className="text-sm">{manualProgress}</p>}
+        {manualResult && <div role="status" className="space-y-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/40">
+          <p className="font-bold">{manualResult.summary}</p>
+          {manualResult.errors.map((error, index) => <p key={index} role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>)}
+          {manualResult.needsReview > 0 && <button type="button" className={control} onClick={() => onOpenTriage?.()}>Mở Hộp Chờ Xác Nhận</button>}
+        </div>}
         <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); void run('threshold'); }}>
           <label className="min-w-0 text-sm">Ngưỡng đưa vào Hộp Chờ Xác Nhận (₫)
             <input className="mt-1 block w-full rounded-lg border bg-white p-2 dark:border-slate-700 dark:bg-slate-950"

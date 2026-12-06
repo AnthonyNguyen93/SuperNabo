@@ -243,7 +243,10 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
         {activeTab === 'settings' && (
           <div className="animate-fade-in">
-            <SettingsView notebookSync={notebookSync} openAccess={openAccess} openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} bankTransaction={notebook?.transaction} />
+            <SettingsView notebookSync={notebookSync} openAccess={openAccess} openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} bankTransaction={notebook?.transaction} onOpenTriage={() => {
+              setActiveTab('dashboard');
+              window.setTimeout(() => document.getElementById('hop-cho')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+            }} />
           </div>
         )}
       </main>

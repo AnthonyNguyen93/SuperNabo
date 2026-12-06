@@ -1,3 +1,5 @@
+import { formatManualSummary, type ManualMailboxResult } from '@/lib/utils/manualGmailReconcile';
+
 interface GmailResult {
   success: boolean;
   status: 'unconfigured' | 'cooldown' | 'complete' | 'partial' | 'error';
@@ -5,6 +7,20 @@ interface GmailResult {
   failedMailboxes?: number[];
 }
 export type GmailSyncResult = GmailResult & { added: number; checked?: number };
+
+export interface ManualGmailSyncResult {
+  success: boolean;
+  status: 'unconfigured' | 'cooldown' | 'complete' | 'partial' | 'error';
+  error?: string;
+  added: number;
+  addedConfirmed: number;
+  matched: number;
+  needsReview: number;
+  checked: number;
+  partial: boolean;
+  mailboxes: ManualMailboxResult[];
+  failedMailboxes?: number[];
+}
 
 function mailboxErrors(result: GmailResult) {
   return result.failedMailboxes?.map(slot => `Gmail ${slot}`).join(', ');
@@ -20,6 +36,18 @@ export function gmailConnectionFeedback(result: GmailResult) {
 export async function requestGmailSync(): Promise<GmailSyncResult> {
   const response = await fetch('/api/sync/gmail', { method: 'POST', signal: AbortSignal.timeout(55_000) });
   return response.json();
+}
+
+// Một lượt quét tay ("Cập nhật giao dịch"). Server trả về sau mỗi lượt; nếu
+// còn thư chưa quét hết (partial) thì giao diện gọi tiếp để xử lý lượt sau.
+export async function requestManualGmailSync(): Promise<ManualGmailSyncResult> {
+  const response = await fetch('/api/sync/gmail/manual', { method: 'POST', signal: AbortSignal.timeout(55_000) });
+  return response.json();
+}
+
+export function manualGmailSummary(result: ManualGmailSyncResult): string {
+  return formatManualSummary({ added: result.addedConfirmed, matched: result.matched,
+    needsReview: result.needsReview, checked: result.checked });
 }
 
 export function gmailFeedback(result: GmailSyncResult) {

@@ -50,7 +50,7 @@ import {
   Send,
 } from 'lucide-react';
 
-export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnType<typeof useNotebookCloud>; openNotebook?: boolean; focusTrade?: string; bankTransaction?: Transaction }> = ({ openAccess, notebookSync, openNotebook, focusTrade, bankTransaction }) => {
+export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnType<typeof useNotebookCloud>; openNotebook?: boolean; focusTrade?: string; bankTransaction?: Transaction; onOpenTriage?: () => void }> = ({ openAccess, notebookSync, openNotebook, focusTrade, bankTransaction, onOpenTriage }) => {
   const {
     familySyncCode,
     fetchFromCloud,
@@ -290,7 +290,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   return (
     <div className="space-y-4">
       <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade} bankTransaction={bankTransaction} sync={notebookSync}/>
-      <GmailSettings />
+      <GmailSettings onOpenTriage={onOpenTriage} />
       {!openAccess && <button type="button" onClick={lockApp}
         className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
