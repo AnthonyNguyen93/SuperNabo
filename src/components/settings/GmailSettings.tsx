@@ -109,7 +109,7 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
         addedConfirmed, matched, needsReview, checked, partial: false, mailboxes: [] }),
         errors, needsReview });
       if (added || matched) await fetchFromCloud(true);
-      setData(await loadSettings());
+      if (!disabled) setData(await loadSettings());
     } catch {
       setMessage('Chưa nhận được kết quả quét tay. Có thể xem lại thời gian quét hoặc thử lại.');
     } finally {
@@ -162,7 +162,20 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
         <span className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">{expanded ? <ChevronUp aria-hidden="true" className="w-4 h-4" /> : <ChevronDown aria-hidden="true" className="w-4 h-4" />}</span>
       </button></h2>
       <div id={contentId} hidden={!expanded} className="space-y-3">
-      {disabled ? <p className="text-sm">Gmail đang tắt trong bản xem thử.</p> : <>
+      {disabled ? <>
+        <p className="text-sm">Gmail đang tắt trong bản xem thử.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={control} disabled={Boolean(busy)} onClick={() => void runManual()}>{busy === 'manual' ? 'Đang cập nhật…' : 'Cập nhật giao dịch'}</button>
+        </div>
+        <p className="text-sm text-slate-500">Đối chiếu chi tiêu 15 ngày gần nhất của cả nhà (chuyển khoản, quẹt thẻ, mua online) từ email ngân hàng, gồm cả Gmail 1 và Gmail 2. Trong bản xem thử Gmail đang tắt nên bấm nút sẽ báo rõ lý do thay vì quét thật.</p>
+        {manualProgress && <p role="status" className="text-sm">{manualProgress}</p>}
+        {manualResult && <div role="status" className="space-y-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/40">
+          <p className="font-bold">{manualResult.summary}</p>
+          {manualResult.errors.map((error, index) => <p key={index} role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>)}
+          {manualResult.needsReview > 0 && <button type="button" className={control} onClick={() => onOpenTriage?.()}>Mở Hộp Chờ Xác Nhận</button>}
+        </div>}
+        {message && <p role="status" className="text-sm">{message}</p>}
+      </> : <>
         {data ? <div className="space-y-1 text-sm">
           <p>{data.mailboxes.map(mailbox => `Gmail ${mailbox.slot} · ${mailbox.state === 'empty' ? 'Chưa cấu hình' :
             mailbox.state === 'invalid' ? 'Cần kiểm tra lại địa chỉ Gmail và App Password' :
