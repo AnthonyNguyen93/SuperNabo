@@ -61,6 +61,9 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
 
   const { difference, direction, label } = cashflowTrend(currentNet, prevNet);
   const gradientId = useId();
+  // Chưa có giao dịch nào trong 6 tháng: ẩn hẳn khối biểu đồ, không để
+  // khung trống + dòng chú thích chiếm chỗ trên trang Tổng quan.
+  const isEmpty = chartData.every(month => month.totalIncome === 0 && month.totalExpense === 0);
   const badgeStyle = direction === 'up'
     ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
     : direction === 'down'
@@ -72,6 +75,8 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
       onNavigateToReports();
     }
   };
+
+  if (isEmpty) return null;
 
   return (
     <div

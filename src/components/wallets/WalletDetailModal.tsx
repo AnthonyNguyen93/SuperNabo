@@ -203,10 +203,10 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                 <span className="font-bold text-amber-300">Còn {cycle.daysUntilStatement} ngày</span>
               </div>
               <div className="flex justify-between">
-                {cycle.currentDebt > 0 ? <><span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
+                {cycle.hasAmountOwed ? <><span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
                 <span className={`font-bold ${cycle.isUrgent ? 'text-rose-300 animate-pulse' : 'text-emerald-300'}`}>
                   {dueCountdownLabel(cycle.daysUntilDue)}
-                </span></> : <span>Hạn dự kiến {cycle.dueDateFormatted} · Nợ 0 ₫</span>}
+                </span></> : <span>Không có khoản phải trả</span>}
               </div>
             </div>
           )}

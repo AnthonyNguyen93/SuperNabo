@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type ParsedMail } from 'mailparser';
-import { bankCodes, parseBankAlert, type BankCode } from '@/lib/email-parsers';
+import { bankCodes, parseBankAlertWithReason, type BankCode } from '@/lib/email-parsers';
 import { calendarDay } from '@/lib/utils/calendar';
 import { acquireGmailSync, digest, finishGmailSync, gmailMailboxProgress, gmailReceipt,
   ingestBankAlert, pushBankAlert, recordGmailConnections, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
@@ -184,21 +184,28 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         if (row && row.source) checked++;
         let receipt = uidReceipt;
         let alert;
+        let parseReason: string | undefined;
         if (row && row.source && row.size !== undefined && row.size <= maximumSourceSize) {
           try {
             const mail = await simpleParser(row.source, { skipImageLinks: true, skipTextToHtml: true });
             const bankCode = trustedSender(mail, rules);
             if (bankCode) {
               receipt = gmailReceipt(account.user, uidValidity, uid, mail.messageId, row.emailId);
-              alert = parseBankAlert({
+              const parsed = parseBankAlertWithReason({
                 bankCode, subject: mail.subject, plainText: mail.text, html: mail.html || undefined,
                 receivedAt: row.internalDate ? new Date(row.internalDate) : mail.date,
               });
+              alert = parsed.alert;
+              parseReason = parsed.reason;
+            } else {
+              parseReason = 'người gửi không nằm trong danh sách ngân hàng tin cậy hoặc xác thực DMARC không đạt';
             }
           } catch { /* The unrecognized message is logged below. */ }
+        } else if (row && row.size !== undefined && row.size > maximumSourceSize) {
+          parseReason = 'thư quá lớn, không đọc được nội dung';
         }
         scanErrorStage = 'save';
-        const result = await ingestBankAlert(familyCode, { receipt, alert, source: 'PARSER_EMAIL', gmailLock: lock });
+        const result = await ingestBankAlert(familyCode, { receipt, alert, parseReason, source: 'PARSER_EMAIL', gmailLock: lock });
         if (result.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
         if (result.tx) {
           added++;

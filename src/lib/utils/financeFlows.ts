@@ -37,9 +37,18 @@ export function householdMoney(wallets: Wallet[]) {
   let total = 0;
   let forCards = 0;
   let otherReserved = 0;
+  let creditBalance = 0;
 
   for (const wallet of wallets) {
-    if (wallet.isArchived || wallet.type === WalletType.CREDIT || (wallet.currency || 'VND') !== 'VND') continue;
+    if (wallet.isArchived || (wallet.currency || 'VND') !== 'VND') continue;
+    if (wallet.type === WalletType.CREDIT) {
+      // Số dư có của thẻ (trả thừa) là tiền của gia đình đang nằm ở thẻ,
+      // phải cộng vào Tiền đang có. Dư nợ (số dư âm) không trừ vào tổng này
+      // vì đã theo dõi riêng ở Tổng dư nợ thẻ; chỉ cộng phần dương.
+      creditBalance += Math.max(0, wallet.balance);
+      total += Math.max(0, wallet.balance);
+      continue;
+    }
     total += wallet.balance;
     const positiveBalance = Math.max(0, wallet.balance);
     if (wallet.reserveForCardPayments) {
@@ -51,7 +60,7 @@ export function householdMoney(wallets: Wallet[]) {
     }
   }
 
-  return { total, forCards, otherReserved, spendable: total - forCards - otherReserved };
+  return { total, forCards, otherReserved, creditBalance, spendable: total - forCards - otherReserved };
 }
 
 export function walletAssetValue(wallet: Wallet) {

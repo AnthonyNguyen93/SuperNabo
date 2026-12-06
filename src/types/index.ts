@@ -173,6 +173,8 @@ export interface CreditCardStatementInfo {
   owner?: string | Member;
   creditLimit: number;
   currentDebt: number;         // Số dương biểu thị số nợ cần trả
+  statementRemaining: number;  // Còn phải trả theo sao kê, 0 nếu không có/không còn
+  hasAmountOwed: boolean;      // Còn khoản phải trả (dư nợ app hoặc sao kê), dùng để quyết định có báo hạn trả hay không
   availableLimit: number;      // Hạn mức còn lại
   statementDay: number;
   dueDay: number;

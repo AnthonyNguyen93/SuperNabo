@@ -356,6 +356,9 @@ export const WalletList: React.FC<WalletListProps> = ({
           const isSavings = wallet.type === WalletType.SAVINGS;
           const cycle = isCredit ? calculateCreditCardCycle(wallet, undefined, wallets) : null;
           const capacity = isCredit ? creditCapacity(wallet, wallets) : null;
+          // Thẻ chưa cấu hình ngày chốt/trả (cycle null) vẫn hiện hạn mức từ capacity.
+          const limit = cycle?.creditLimit ?? capacity?.limit ?? 0;
+          const available = cycle?.availableLimit ?? capacity?.available ?? 0;
           const holderName = walletHolderName(wallet.cardHolder, wallet.owner, members);
           const bankBrand = getWalletBranding(wallet);
           const isLightBankCard = Boolean(bankBrand);
@@ -533,9 +536,9 @@ export const WalletList: React.FC<WalletListProps> = ({
                     ⚡ Khớp số dư
                   </button>
                 )}
-                {isCredit && <div className="mt-3"><CreditProgressView wallet={wallet}/></div>}
+                {isCredit && <div className="mt-3"><CreditProgressView wallet={wallet} compact /></div>}
                 {/* Credit Card Statement Info Footer */}
-                {isCredit && cycle && (
+                {isCredit && (
                   <div
                     className={`mt-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-xl font-medium gap-1 ${
                       isLightBankCard
@@ -544,14 +547,14 @@ export const WalletList: React.FC<WalletListProps> = ({
                     }`}
                   >
                     <span>
-                      {capacity?.group ? 'Hạn mức chung' : 'Hạn mức'}: <strong title={formatVND(cycle.creditLimit)}>{formatCompactVND(cycle.creditLimit)}</strong> (Còn:{' '}
-                      <strong title={formatVND(cycle.availableLimit)} className={isLightBankCard ? 'text-emerald-600' : 'text-emerald-300'}>
-                        {formatCompactVND(cycle.availableLimit)}
+                      {capacity?.group ? 'Hạn mức chung' : 'Hạn mức'}: {limit > 0 ? <><strong title={formatVND(limit)}>{formatCompactVND(limit)}</strong> (Còn:{' '}
+                      <strong title={formatVND(available)} className={isLightBankCard ? 'text-emerald-600' : 'text-emerald-300'}>
+                        {formatCompactVND(available)}
                       </strong>
-                      )
+                      )</> : 'Chưa nhập hạn mức'}
                     </span>
                     <span className={`font-semibold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
-                      {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : `Hạn dự kiến ${cycle.dueDateFormatted} · Nợ 0 ₫`}
+                      {!cycle ? 'Chưa cấu hình ngày chốt/trả' : cycle.hasAmountOwed ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có khoản phải trả'}
                     </span>
                   </div>
                 )}

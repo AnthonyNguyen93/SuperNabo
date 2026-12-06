@@ -6,6 +6,7 @@ import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { Wallet, WalletType } from '@/types';
 import { calculateCreditCardCycle, formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
+import { creditCapacity } from '@/lib/utils/creditInsights';
 import { CreditCard, AlertCircle, ArrowRight, Lightbulb, ChevronRight, Sparkles } from 'lucide-react';
 
 interface CreditCardWidgetProps {
@@ -57,7 +58,8 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                 </span>
               </div>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                ✨ Miễn lãi tối đa <strong className="text-emerald-600 dark:text-emerald-400">{bestCardRec.daysFree} ngày</strong> (hạn trả: {bestCardRec.dueDateFormatted})
+                ✨ Miễn lãi tối đa <strong className="text-emerald-600 dark:text-emerald-400">{bestCardRec.daysFree} ngày</strong>
+                {bestCardRec.hasAmountOwed ? ` (hạn trả: ${bestCardRec.dueDateFormatted})` : ' · Không có khoản phải trả'}
               </p>
             </div>
           </div>
@@ -75,9 +77,14 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
       <div className="grid grid-cols-1 gap-3">
         {creditWallets.map((wallet) => {
           const cycle = calculateCreditCardCycle(wallet, undefined, wallets);
-          if (!cycle) return null;
+          const capacity = creditCapacity(wallet, wallets);
+          // Thẻ chưa cấu hình ngày chốt/trả vẫn phải hiện: dùng hạn mức và dư nợ
+          // từ creditCapacity thay vì ẩn cả thẻ (VIB, VPBank MC, MB MC từng bị ẩn).
+          const creditLimit = cycle?.creditLimit ?? capacity.limit;
+          const currentDebt = cycle?.currentDebt ?? Math.max(0, -wallet.balance);
+          const availableLimit = cycle?.availableLimit ?? capacity.available;
 
-          const utilizationRate = cycle.creditLimit > 0 ? (cycle.currentDebt / cycle.creditLimit) * 100 : 0;
+          const utilizationRate = creditLimit > 0 ? (currentDebt / creditLimit) * 100 : 0;
           const isHighUtilization = utilizationRate > 70;
           const isBestCard = bestCardRec?.bestCard.id === wallet.id;
 
@@ -88,7 +95,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               tabIndex={0}
               onClick={() => onSelectCardForDetail && onSelectCardForDetail(wallet)}
               className={`glass-card rounded-2xl p-4 transition-all duration-200 relative overflow-hidden cursor-pointer group active:scale-[0.98] ${
-                cycle.isUrgent
+                cycle?.isUrgent
                   ? 'border-rose-500/40 bg-rose-500/10 shadow-lg shadow-rose-500/10'
                   : isBestCard
                   ? 'border-emerald-500/40 bg-emerald-500/10'
@@ -116,7 +123,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                       )}
                     </div>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Hạn mức: <span className="font-semibold">{formatVND(cycle.creditLimit)}</span>
+                      {creditLimit > 0 ? <>Hạn mức: <span className="font-semibold">{formatVND(creditLimit)}</span></> : 'Chưa nhập hạn mức'}
                     </p>
                   </div>
                 </div>
@@ -138,7 +145,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                 <div className="flex items-baseline justify-between">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">Dư nợ hiện tại</span>
                   <span className="text-sm font-black text-rose-600 dark:text-rose-400">
-                    {formatVND(cycle.currentDebt)}
+                    {formatVND(currentDebt)}
                   </span>
                 </div>
 
@@ -154,9 +161,9 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
 
               {/* Footer hạn thanh toán */}
               <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                <span>Khả dụng: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{formatVND(cycle.availableLimit)}</strong></span>
-                <span className={cycle.currentDebt > 0 && cycle.isUrgent ? 'text-rose-500 font-bold' : ''}>
-                  {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : `Hạn dự kiến ${cycle.dueDateFormatted} · Nợ 0 ₫`}
+                <span>Khả dụng: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{formatVND(availableLimit)}</strong></span>
+                <span className={cycle?.hasAmountOwed && cycle?.isUrgent ? 'text-rose-500 font-bold' : ''}>
+                  {!cycle ? 'Chưa cấu hình ngày chốt/trả' : cycle.hasAmountOwed ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có khoản phải trả'}
                 </span>
               </div>
             </div>
