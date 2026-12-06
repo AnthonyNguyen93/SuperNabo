@@ -57,7 +57,8 @@ export function readNotebook(raw: string | null): Notebook {
   return data;
 }
 export function phoneNetProfit(phone: PhoneTrade): number {
-  return phone.status === 'sold' ? phone.sale - phone.cost - phone.fees + phone.cashback : 0;
+  // Máy cũ thiếu phí/hoàn thẻ (undefined) được tính là 0, không làm NaN cả tháng.
+  return phone.status === 'sold' ? phone.sale - phone.cost - (phone.fees || 0) + (phone.cashback || 0) : 0;
 }
 
 export function summarizeTrades(trades: PhoneTrade[], month: string) {
@@ -85,6 +86,42 @@ export function summarizeTrades(trades: PhoneTrade[], month: string) {
     shopeeXu:trades.reduce((n,p) => n + (p.shopeeXu || 0),0),
     inventory:trades.filter(p => p.status !== 'sold').reduce((n,p) => n + p.cost + p.fees,0),
     ranking:Array.from(ranked.values()).sort((a,b) => b.count - a.count || b.profit - a.profit),
+  };
+}
+export interface MonthTradeRow { id: string; name: string; cost: number; sale: number; profit: number; sold: boolean; purchased: string; soldAt: string }
+export interface MonthSummary {
+  purchasedCount: number; soldCount: number; unsoldCount: number;
+  totalPurchase: number; totalSale: number; totalCashback: number; totalFees: number;
+  /** Lãi ròng tháng: tổng (giá bán - giá mua - phí + hoàn thẻ) của máy đã pass. Một con số duy nhất, không trùng với Lời/Lỗ riêng. */
+  netProfit: number;
+  rows: MonthTradeRow[];
+}
+/**
+ * Tóm tắt tháng cho câu hỏi duy nhất của gia đình: mua máy gì — giá mua bao nhiêu;
+ * bán máy gì — giá bán bao nhiêu; lãi từng máy + lãi ròng tháng bao nhiêu.
+ * Lãi từng máy = giá bán - giá mua - phí + hoàn thẻ (không đổi cách tính).
+ * Dữ liệu cũ đọc tương thích: máy thiếu phí/hoàn thẻ được tính là 0.
+ */
+export function summarizeMonth(trades: PhoneTrade[], month: string): MonthSummary {
+  const within = (date: string) => !month || date.startsWith(month);
+  const rows: MonthTradeRow[] = trades
+    .filter(p => within(p.purchased) || (p.status === 'sold' && within(p.sold)))
+    .sort((a, b) => (b.sold || b.purchased).localeCompare(a.sold || a.purchased))
+    .map(p => ({
+      id: p.id, name: phoneDisplayName(p), cost: p.cost, sale: p.status === 'sold' ? p.sale : 0,
+      profit: phoneNetProfit(p), sold: p.status === 'sold', purchased: p.purchased, soldAt: p.sold,
+    }));
+  const purchased = trades.filter(p => within(p.purchased));
+  const sold = trades.filter(p => p.status === 'sold' && within(p.sold));
+  return {
+    purchasedCount: purchased.length, soldCount: sold.length,
+    unsoldCount: trades.filter(p => p.status !== 'sold').length,
+    totalPurchase: purchased.reduce((n, p) => n + p.cost, 0),
+    totalSale: sold.reduce((n, p) => n + p.sale, 0),
+    totalCashback: sold.reduce((n, p) => n + p.cashback, 0),
+    totalFees: sold.reduce((n, p) => n + p.fees, 0),
+    netProfit: sold.reduce((n, p) => n + phoneNetProfit(p), 0),
+    rows,
   };
 }
 export function mergeLegacyQuotes(notebook: Notebook, raw: string | null): Notebook {

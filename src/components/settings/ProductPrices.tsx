@@ -42,12 +42,6 @@ export function ProductPrices({ openNotebook, focusTrade, bankTransaction, sync 
     return saveLedger(phone, planned => persist({...data,trades:data.trades.some(p=>p.id===planned.id)?
       data.trades.map(p=>p.id===planned.id?planned:p):[planned,...data.trades]}));
   }
-  function exportData() {
-    const blob = new Blob([JSON.stringify({...data,trades},null,2)],{type:'application/json'});
-    const url = URL.createObjectURL(blob); const link = document.createElement('a');
-    link.href=url;link.download='supernabo-may-mua-ban-'+new Date().toISOString().slice(0,10)+'.json';link.click();
-    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-  }
   function demo() {
     const phone:PhoneTrade = {id:crypto.randomUUID(),brand:'Apple',model:'iPhone 16',version:'128GB',condition:'Đã kích hoạt',activated:'2026-10-01',purchased:'2026-10-02',cost:18000000,fees:50000,card:'Thẻ mẫu (không phải thẻ thật)',status:'sold',sold:'2026-10-05',sale:18700000,cashback:0,notes:'DỮ LIỆU MINH HỌA — không ghi vào ví/giao dịch'};
     persist({...data,trades:[phone,{...phone,id:crypto.randomUUID(),model:'iPhone 17',cost:23000000,status:'holding',sold:'',sale:0}]});
@@ -58,7 +52,7 @@ export function ProductPrices({ openNotebook, focusTrade, bankTransaction, sync 
       <span className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">{expanded?<ChevronUp aria-hidden="true" className="w-4 h-4"/>:<ChevronDown aria-hidden="true" className="w-4 h-4"/>}</span>
     </button></h2>
     <div id={contentId} hidden={!expanded} className="mt-5 space-y-5">
-    <div className="flex justify-end"><button type="button" disabled={!sync.loaded} onClick={exportData} className="border border-slate-300 dark:border-slate-600 rounded-xl px-3 py-2 text-xs disabled:opacity-40">Xuất sổ JSON</button></div>
+    {/* Nút xuất sổ riêng đã bỏ khỏi giao diện gia đình; bản sao lưu đầy đủ nằm ở Cài đặt → Quản Lý & Sao Lưu Dữ Liệu → Xuất file JSON. */}
     <NotebookSyncPanel sync={sync}/>
     {sandbox&&ready&&!trades.length&&<button onClick={demo} className="text-sm underline">Xem dữ liệu minh họa (chỉ preview)</button>}
       {linkError && <p role="alert" className="text-sm text-rose-600">{linkError}</p>}

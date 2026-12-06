@@ -181,7 +181,8 @@ function OpenTransactionForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!validAmount) return setError('Nhập số nguyên VND. Ví dụ 1.500.000.');
+    // Lỗi số tiền đã hiện ngay dưới ô Số tiền nên submit chỉ dừng lại, không báo lại ở cuối form.
+    if (!validAmount) return;
     const amount = calculated;
     if (!Number.isSafeInteger(amount) || amount <= 0) return setError('Nhập số tiền lớn hơn 0.');
     if (amount > maxManualTransactionVnd && amount !== editingTransaction?.amount) return setError(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
@@ -226,7 +227,7 @@ function OpenTransactionForm({
         '+500k': 500000,
         '+1tr': 1000000,
       };
-      if (!validAmount) return setError('Nhập số nguyên VND trước khi tính.');
+      if (!validAmount) return;
       const currentVal = calculated;
       const nextVal = currentVal + (addMap[key] || 0);
       setAmountExpr(String(nextVal));
@@ -284,7 +285,8 @@ function OpenTransactionForm({
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1"><Field label="Số tiền (VNĐ)">
             <input className={field} inputMode="numeric" value={amountExpr} placeholder="0"
-              onChange={event => { setAmountExpr(event.target.value); setError(''); }}/>
+              onKeyDown={event => { if (event.key === ',') event.preventDefault(); }}
+              onChange={event => { setAmountExpr(event.target.value.replace(/,/g, '')); setError(''); }}/>
           </Field></div>
           {!showCalculator && <button type="button" className={`${chip} min-h-11 flex items-center gap-1.5`}
             onClick={() => { setShowCalculator(true); requestAnimationFrame(() => calc.current?.scrollIntoView({ block: 'nearest' })); }}>
@@ -292,6 +294,7 @@ function OpenTransactionForm({
           </button>}
         </div>
 
+        {amountExpr && !validAmount && <p role="alert" className="text-sm text-rose-600">Nhập số nguyên VND. Ví dụ 1.500.000.</p>}
         {calculated > 0 && <output className="block text-sm font-semibold text-emerald-700 dark:text-emerald-300">= {formatVND(calculated)}</output>}
         {debt > 0 && <button type="button" className={chip} onClick={() => setAmountExpr(String(debt))}>
           Dùng số dư nợ {formatVND(debt)}
@@ -299,7 +302,7 @@ function OpenTransactionForm({
 
         {showCalculator && <div ref={calc}>
           <CalculatorKeypad onKey={handleKeypadAction} onClose={() => {
-            if (!validAmount) return setError('Nhập số nguyên VND trước khi tính.');
+            if (!validAmount) return;
             const amount = calculated;
             if (amount > 0) setAmountExpr(String(amount));
             setShowCalculator(false);

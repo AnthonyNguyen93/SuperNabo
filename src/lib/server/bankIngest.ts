@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { matchAlertWallet, type BankAlert } from '@/lib/email-parsers';
+import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert } from '@/lib/email-parsers';
 import { mergeFullState } from '@/lib/sync/merger';
 import { containsPhrase, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
@@ -25,6 +25,7 @@ interface IngestLog {
   txId?: string;
   reportedBalance?: number;
   balanceAfter?: number;
+  reason?: string;
   scanErrors?: { slot: number; stage: GmailScanStage }[];
 }
 interface IngestEvent extends IngestLog {
@@ -49,6 +50,10 @@ export interface GmailMailboxProgress {
 
 export interface BankAutomation {
   processedMessageIds?: Record<string, string>;
+  // Thư đã thử mà lỗi (không đọc được hoặc không ghép được ví): ghi lại một lần
+  // kèm lý do, để các lần quét sau không ghi log trùng cho cùng một thư. Tăng
+  // GMAIL_PARSER_VERSION mỗi khi sửa parser thì thư cũ được thử lại một lần.
+  failedMessageIds?: Record<string, { status: 'parse_error' | 'unmatched'; reason: string; at: string; parser: number }>;
   ingestEvents?: Record<string, IngestEvent>;
   logs?: IngestLog[];
   triageThreshold?: number;
@@ -63,6 +68,10 @@ export interface BankAutomation {
 }
 
 export const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+
+// Tăng số này mỗi khi sửa parser/ghép ví Gmail: thư từng lỗi sẽ được thử lại
+// một lần với parser mới, thay vì bị bỏ qua vĩnh viễn.
+export const GMAIL_PARSER_VERSION = 2;
 
 export function normalizeMessageId(value?: string) {
   const clean = value?.trim().replace(/^<\s*|\s*>$/g, '').trim().toLowerCase();
@@ -193,20 +202,26 @@ type IngestResult = { status: EventStatus | 'lock_lost'; tx?: Transaction; walle
 export async function ingestBankAlert(familyCode: string, options: {
   receipt: Receipt;
   alert?: BankAlert;
+  // Lý do đọc thư lỗi do bên gọi (gmailImap) xác định; không có thì dùng lý do chung.
+  parseReason?: string;
   source: 'PARSER_EMAIL' | 'WEBHOOK';
   gmailLock?: string;
 }): Promise<IngestResult> {
-  const { receipt, alert, source, gmailLock } = options;
+  const { receipt, alert, parseReason, source, gmailLock } = options;
   return CloudDbManager.updateFamilyData<IngestResult>(familyCode, current => {
     const automation = current.bankAutomation || {};
     const now = new Date().toISOString();
     if (gmailLock && (automation.lock?.token !== gmailLock || automation.lock.until <= Date.now())) {
       return { result: { status: 'lock_lost' } };
     }
-    const log = (status: EventStatus) => ({ at: now, status, bankCode: alert?.bankCode });
-    const record = (status: EventStatus, state = automation) => ({
-      data: { ...current, bankAutomation: withLog(state, log(status)) }, result: { status },
+    const log = (status: EventStatus, reason?: string) => ({ at: now, status, bankCode: alert?.bankCode, ...(reason ? { reason } : {}) });
+    const record = (status: EventStatus, state = automation, reason?: string) => ({
+      data: { ...current, bankAutomation: withLog(state, log(status, reason)) }, result: { status },
     });
+    const recordFailure = (status: 'parse_error' | 'unmatched', reason: string) => record(status, {
+      ...automation,
+      failedMessageIds: { ...automation.failedMessageIds, [receipt.externalId]: { status, reason, at: now, parser: GMAIL_PARSER_VERSION } },
+    }, reason);
     const id = `bank:${digest(receipt.externalId)}`;
     const receipts = automation.processedMessageIds || {};
     const existing = receipt.keys.map(key => receipts[key]).find(Boolean) ||
@@ -222,9 +237,13 @@ export async function ingestBankAlert(familyCode: string, options: {
         ...receipts, ...Object.fromEntries(newKeys.map(key => [key, existing])),
       } });
     }
-    if (!alert) return record('parse_error');
+    // Thư từng lỗi với parser hiện tại thì bỏ qua, không ghi log trùng mỗi lần quét.
+    // Parser mới (tăng GMAIL_PARSER_VERSION) sẽ thử lại thư này một lần.
+    const failed = automation.failedMessageIds?.[receipt.externalId];
+    if (failed && failed.parser === GMAIL_PARSER_VERSION) return { result: { status: failed.status } };
+    if (!alert) return recordFailure('parse_error', parseReason || 'không đọc được nội dung thư hoặc thư không phải biến động ngân hàng');
     const wallet = matchAlertWallet(alert, current.wallets);
-    if (!wallet) return record('unmatched');
+    if (!wallet) return recordFailure('unmatched', describeAlertWalletMismatch(alert, current.wallets));
     const type = alert.direction === 'DEBIT' ? TransactionType.EXPENSE : TransactionType.INCOME;
     const phonePurchase = source === 'PARSER_EMAIL' && type === TransactionType.EXPENSE && alert.currency === 'VND' &&
       isVndPurchaseWallet(wallet) && marketplacePhone(alert.merchantOrNote);
@@ -244,8 +263,10 @@ export async function ingestBankAlert(familyCode: string, options: {
       direction: alert.direction, occurredAt: alert.occurredAt, reportedBalance: alert.reportedBalance,
       balanceBefore: wallet.balance, balanceAfter,
     };
+    const { [receipt.externalId]: _previouslyFailed, ...remainingFailed } = automation.failedMessageIds || {};
     const updated = withLog({
       ...automation,
+      failedMessageIds: remainingFailed,
       ingestEvents: { ...automation.ingestEvents, [receipt.externalId]: event },
       processedMessageIds: { ...receipts, ...Object.fromEntries(receipt.keys.map(key => [key, tx.id])) },
     }, { ...log(status), txId: tx.id, reportedBalance: event.reportedBalance, balanceAfter });

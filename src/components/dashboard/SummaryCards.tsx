@@ -21,7 +21,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
   const { wallets, getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
-  const { total, forCards, otherReserved, spendable } = householdMoney(wallets);
+  const { total, forCards, otherReserved, creditBalance, spendable } = householdMoney(wallets);
   const creditCards = wallets.filter(wallet => !wallet.isArchived && wallet.type === WalletType.CREDIT && (wallet.currency || 'VND') === 'VND');
   const totalCreditDebt = creditCards.reduce((sum, wallet) => sum + Math.max(0, -wallet.balance), 0);
 
@@ -55,7 +55,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             <div>
               <span className="block text-xs font-extrabold text-emerald-100 sm:text-sm">Tiền đang có</span>
               <span className="text-[11px] text-emerald-200/90 font-medium">
-                Số dư hiện tại của ví, tài khoản và tiết kiệm (VND)
+                Số dư hiện tại của ví, tài khoản, tiết kiệm và số dư có của thẻ (VND)
               </span>
             </div>
           </div>
@@ -77,9 +77,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             <dt className="text-sm font-bold">Tiền được phép tiêu</dt>
             <dd className="text-xl font-black text-amber-200">{formatVND(spendable)}</dd>
           </dl>
-          {(forCards > 0 || otherReserved > 0) && <dl className="mt-1 space-y-1 text-xs text-emerald-100">
+          {(forCards > 0 || otherReserved > 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-emerald-100">
             {forCards > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Tiền để riêng trả thẻ</dt><dd>{formatVND(forCards)}</dd></div>}
             {otherReserved > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Các khoản giữ riêng khác</dt><dd>{formatVND(otherReserved)}</dd></div>}
+            {creditBalance > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Số dư có của thẻ</dt><dd>{formatVND(creditBalance)}</dd></div>}
           </dl>}
 
           {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}

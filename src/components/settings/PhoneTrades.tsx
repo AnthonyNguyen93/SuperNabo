@@ -5,7 +5,7 @@ import { TransactionType, type Transaction, type Wallet } from '@/types';
 import { prefillPhoneTrade } from '@/lib/utils/bankTriage';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { formatVND } from '@/lib/utils/formatters';
-import { phoneDisplayName, phoneNetProfit, summarizeTrades, type PhoneTrade } from '@/lib/utils/phoneNotebook';
+import { phoneDisplayName, phoneNetProfit, summarizeMonth, type PhoneTrade } from '@/lib/utils/phoneNotebook';
 import { PhonePassForm, PhoneTradeForm } from './PhoneTradeForm';
 import { actionClass, fieldClass } from './NotebookFields';
 
@@ -59,7 +59,7 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, o
     setHandledBankTx(bankTransaction.id);
   }, [bankTransaction, bankWallet, disabled, handledBankTx]);
 
-  const stats = summarizeTrades(trades, month);
+  const stats = summarizeMonth(trades, month);
   const query = search.trim().toLocaleLowerCase('vi');
   const filtered = trades.filter(phone => {
     const sold = phone.status === 'sold';
@@ -68,11 +68,15 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, o
       (!month || phone.purchased.startsWith(month) || phone.sold.startsWith(month) || (status === 'unsold' && !sold));
   }).sort((a, b) => (b.sold || b.purchased).localeCompare(a.sold || a.purchased));
 
+  // Tóm tắt tháng chỉ trả lời 3 câu: mua máy gì — giá mua bao nhiêu;
+  // bán máy gì — giá bán bao nhiêu; lãi từng máy + lãi ròng tháng bao nhiêu.
+  // Một ô lãi ròng duy nhất (gộp Lời/Lỗ/Lãi ròng trùng nhau trước đây).
   const summary = [
-    ['Đã mua', `${stats.purchasedCount} máy`], ['Đã pass', `${stats.soldCount} máy`],
-    ['Tiền đã thu', formatVND(stats.sales)], ['Hoàn thẻ đã nhận', formatVND(stats.cashback)],
-    ['Lời bán máy', formatVND(stats.gains)], ['Lỗ bán máy', formatVND(stats.losses)], ['Lãi ròng máy đã pass', formatVND(stats.netProfit)],
+    ['Đã mua', `${stats.purchasedCount} máy · ${formatVND(stats.totalPurchase)}`],
+    ['Đã bán', `${stats.soldCount} máy · ${formatVND(stats.totalSale)}`],
+    ['Lãi ròng tháng', formatVND(stats.netProfit)],
   ];
+  const monthTrades = stats.rows.map(row => trades.find(phone => phone.id === row.id)!).filter(Boolean);
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -83,13 +87,27 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, o
       <button type="button" disabled={disabled} onClick={() => { setEditing('new'); setPassId(undefined); }} className={actionClass}>+ Thêm máy mua</button>
     </div>
 
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Kết quả mua bán">
+    <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3" aria-label="Kết quả mua bán trong tháng">
       {summary.map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 p-2.5 dark:border-slate-700">
         <dt className="text-xs text-slate-600 dark:text-slate-300">{label}</dt>
         <dd className="break-words text-sm font-bold">{value}</dd>
       </div>)}
     </dl>
-    {stats.shopeeXu > 0 && <p className="text-sm">Kho Shopee Xu: {stats.shopeeXu.toLocaleString('vi-VN')} xu</p>}
+    {stats.totalCashback > 0 && <p className="text-xs text-slate-600 dark:text-slate-300">Trong lãi ròng đã gồm hoàn thẻ {formatVND(stats.totalCashback)}.</p>}
+    {monthTrades.length > 0 && <div className="space-y-1">
+      <h3 className="text-sm font-bold">Từng máy trong {month ? `tháng ${month.slice(5)}/${month.slice(0, 4)}` : 'tất cả các tháng'}</h3>
+      <p className="text-xs text-slate-600 dark:text-slate-300">Tổng giá mua {formatVND(stats.totalPurchase)} · Tổng tiền đã thu {formatVND(stats.totalSale)}</p>
+      <ul className="space-y-1 text-sm">
+        {monthTrades.map(phone => {
+          const sold = phone.status === 'sold';
+          const margin = phoneNetProfit(phone);
+          return <li key={phone.id} className="break-words">
+            {phoneDisplayName(phone)} — Mua {formatVND(phone.cost)}
+            {sold ? <> · Bán {formatVND(phone.sale)} · {margin < 0 ? 'Lỗ' : margin > 0 ? 'Lời' : 'Hòa vốn'}{margin !== 0 ? ` ${formatVND(Math.abs(margin))}` : ''}</> : ' · Chưa pass'}
+          </li>;
+        })}
+      </ul>
+    </div>}
 
     {bankTransaction && bankWallet && bankTransaction.id === handledBankTx && ((isBankSale && !editing) || fromBank) && (
       <label className="block text-sm">{isBankSale ? 'Chọn máy đã pass để gắn tiền nhận' : 'Gắn khoản mua với máy đã ghi'}
@@ -123,7 +141,7 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, o
       {filtered.map(phone => {
         const sold = phone.status === 'sold';
         const net = phoneNetProfit(phone);
-        const margin = net - phone.cashback;
+        const margin = net;
         const postedProfit = transactions.some(tx => tx.id === phone.profitTransactionId && tx.phoneTradeId === phone.id);
         const linkedPurchase = transactions.some(tx => tx.id === phone.linkedTransactionId ||
           (tx.phoneTradeId === phone.id && tx.phoneTradeRole === 'purchase'));

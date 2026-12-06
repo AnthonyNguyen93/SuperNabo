@@ -90,7 +90,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
     </dl>}
     {tab === 'statement' && !editing && <>
       <dl className="grid grid-cols-2 gap-2"><dt>Kỳ sao kê</dt><dd>{details?.statement?.period || missing}</dd><dt>Dư nợ sao kê</dt><dd>{details?.statement ? formatVND(details.statement.amount) : missing}</dd><dt>Đã trả cho kỳ này</dt><dd>{details?.statement ? formatVND(details.statement.paid) : missing}</dd><dt>Còn phải thanh toán</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd><dt>Hạn trả thực tế</dt><dd>{details?.statement?.dueDate || missing}</dd></dl>
-      {nextDue && <p className="text-xs">Hạn dự kiến theo cấu hình {formatDisplayDate(nextDue)}. {details?.reviewScheduleEnabled && 'Đã bật nhắc kiểm tra theo lịch dự kiến.'}</p>}
+      {nextDue && (Math.max(0, -wallet.balance) > 0 || (remaining ?? 0) > 0) && <p className="text-xs">Hạn dự kiến theo cấu hình {formatDisplayDate(nextDue)}. {details?.reviewScheduleEnabled && 'Đã bật nhắc kiểm tra theo lịch dự kiến.'}</p>}
       <p className="text-xs text-slate-500">{details?.remindersEnabled ? 'Đã chọn nhắc trước 5, 3, 1 ngày và đúng hạn.' : 'Nhắc hạn đang tắt cho thẻ này.'} Lịch gửi cần máy chủ được kích hoạt và thiết bị đăng ký thông báo; bản xem thử không gửi.</p>
     </>}
     {tab === 'cashback' && !editing && <>

@@ -156,12 +156,16 @@ export function calculateCreditCardCycle(wallet: Wallet, now = new Date(), walle
   const statementDate = nextDate(wallet.statementDay);
   let dueDate = nextDate(wallet.dueDay);
   const actual = wallet.creditDetails?.statement;
+  let statementRemaining = 0;
   if (actual) {
     try {
       calendarDay(actual.dueDate);
-      if ((remainingStatement(actual) ?? 0) > 0) dueDate = actual.dueDate;
+      statementRemaining = remainingStatement(actual) ?? 0;
+      if (statementRemaining > 0) dueDate = actual.dueDate;
     } catch { /* Ignore invalid legacy statement dates. */ }
   }
+  // Chỉ báo hạn trả khi thực sự còn khoản phải trả: dư nợ theo app hoặc
+  // còn phải trả theo sao kê. Thẻ nợ 0đ không có hạn trả dự kiến gây hiểu nhầm.
   const daysUntilDue = calendarDay(dueDate) - calendarDay(today);
   const daysUntilStatement = calendarDay(statementDate) - calendarDay(today);
   const isUrgent = currentDebt > 0 && daysUntilDue <= 3;
@@ -172,6 +176,8 @@ export function calculateCreditCardCycle(wallet: Wallet, now = new Date(), walle
     owner: wallet.owner,
     creditLimit,
     currentDebt,
+    statementRemaining,
+    hasAmountOwed: currentDebt > 0 || statementRemaining > 0,
     availableLimit,
     statementDay: wallet.statementDay,
     dueDay: wallet.dueDay,
