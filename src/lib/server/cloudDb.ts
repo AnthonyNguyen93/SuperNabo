@@ -89,7 +89,7 @@ function prepareLegacyData(data: FamilyData): FamilyData {
   return {
     ...data,
     wallets: migrateWalletBalances(data.wallets, data.transactions),
-    categories: migrateCategories(data.categories || []),
+    categories: migrateCategories(data.categories || [], data.deletedCategoryIds),
   };
 }
 
@@ -164,8 +164,8 @@ export class CloudDbManager {
 }
 
 export function financeDataForClient(data: FamilyData): SyncPayload {
-  const { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds,
+  const { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds, deletedCategoryIds,
     deletedMemberIds, lastUpdated, updatedBy } = data;
-  return { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds,
+  return { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds, deletedCategoryIds,
     deletedMemberIds, lastUpdated, updatedBy };
 }

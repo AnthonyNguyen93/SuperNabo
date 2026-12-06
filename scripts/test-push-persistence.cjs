@@ -38,13 +38,27 @@ function load(file, dependencies = {}, globals = {}) {
   await assert.rejects(manager.getSubscriptions('OTHER'), /bền vững/);
   let currentFamily = 'TEST';
   const route = load('src/app/api/v1/push/route.ts', {
-    '@/lib/server/session': {familyScope: requested => requested === currentFamily ? currentFamily : null},
+    '@/lib/server/session': {familyScope: requested => requested === undefined || requested === currentFamily ? currentFamily : null},
     'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status || 200})}},
-    '@/lib/server/pushManager': {assertPushConfigured() {}, PushNotificationManager: {saveSubscription: async () => false, removeSubscription: async (_, family) => assert.equal(family, 'CUSTOM')}},
+    '@/lib/server/pushManager': {assertPushConfigured() {}, PushNotificationManager: {
+      saveSubscription: async () => false,
+      removeSubscription: async (_, family) => assert.equal(family, 'CUSTOM'),
+      getSubscriptions: async family => {
+        assert.equal(family, 'CUSTOM');
+        return [{...entry.subscription, familyCode: family, memberName: 'Test member', deviceName: 'Test phone', updatedAt: '2026-12-06'}];
+      },
+      sendTestPush: async subscription => assert.equal(subscription.keys.auth, 'fake'),
+    }},
   });
   assert.equal((await route.POST({json: async () => ({action: 'subscribe', ...entry})})).status, 503);
   assert.equal((await route.POST({json: async () => ({action: 'unsubscribe', subscription: entry.subscription, familyCode: 'OTHER'})})).status, 403);
   currentFamily = 'CUSTOM';
   assert.equal((await route.POST({json: async () => ({action: 'unsubscribe', subscription: entry.subscription, familyCode: 'CUSTOM'})})).status, 200);
+  const list = await route.GET({nextUrl: new URL('http://localhost/api/v1/push?view=devices')});
+  assert.equal(list.status, 200);
+  assert.equal(list.body.devices[0].deviceName, 'Test phone');
+  assert.ok(!['endpoint','keys','familyCode'].some(key => Object.hasOwn(list.body.devices[0], key)));
+  assert.equal((await route.POST({json: async () => ({action: 'test', subscription: {...entry.subscription, endpoint: 'unregistered'}})})).status, 404);
+  assert.equal((await route.POST({json: async () => ({action: 'test', subscription: {...entry.subscription, keys: {auth: 'changed'}}})})).status, 200);
   console.log('Push durable storage, failure handling and family-scoped unsubscribe passed');
 })().catch(error => {console.error(error); process.exitCode = 1;});

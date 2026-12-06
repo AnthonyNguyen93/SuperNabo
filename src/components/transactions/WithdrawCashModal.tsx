@@ -1,5 +1,9 @@
 'use client';
 
+import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConfirmation';
+import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
+import { maxManualTransactionVnd, parseWholeVnd } from '@/lib/utils/vndInput';
+
 import React, { useEffect, useState } from 'react';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -32,6 +36,7 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
   );
   const [note, setNote] = useState<string>('Rút tiền mặt từ ATM');
 
+  const [approvedDeficit, setApprovedDeficit] = useState('');
   const [date, setDate] = useState(() => vietnamDate());
   useEffect(() => {
     if (isOpen) setDate(vietnamDate());
@@ -49,11 +54,14 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
     }
   };
 
+  const amountNum = parseWholeVnd(amount);
+  const negative = transactionWarnings(wallets, [{type: TransactionType.TRANSFER, amount: amountNum, walletId: sourceWalletId, toWalletId: cashWallet?.id}]).negative;
+  const deficitKey = balanceConfirmationKey(negative);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const amountNum = parseFloat(amount.replace(/[^\d]/g, '')) || 0;
-    if (amountNum <= 0) {
-      alert('Vui lòng nhập số tiền hợp lệ lớn hơn 0đ');
+    if (!Number.isFinite(amountNum) || amountNum <= 0 || amountNum > maxManualTransactionVnd) {
+      alert(`Nhập số nguyên VND lớn hơn 0 và tối đa ${formatVND(maxManualTransactionVnd)}.`);
       return;
     }
 
@@ -67,6 +75,10 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
       return;
     }
 
+    if (deficitKey && approvedDeficit !== deficitKey) {
+      alert('Xác nhận số dư âm trước khi rút tiền.');
+      return;
+    }
     // Tạo giao dịch chuyển khoản nội bộ sang ví tiền mặt (TRANSFER)
     addTransaction({
       type: TransactionType.TRANSFER,
@@ -156,10 +168,8 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
           </div>
 
           {/* 2. Nhập số tiền rút */}
-          {selectedSourceWallet && selectedSourceWallet.balance - Number(amount.replace(/[^\d]/g, '')) < 0 &&
-            <p role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-              {selectedSourceWallet.name} sẽ âm {formatVND(Number(amount.replace(/[^\d]/g, '')) - selectedSourceWallet.balance)} sau khi rút.
-            </p>}
+          <NegativeBalanceConfirmation wallets={negative} checked={approvedDeficit === deficitKey}
+            onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
               2. Số tiền rút (VNĐ):
@@ -167,11 +177,9 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
             <div className="relative">
               <input
                 type="text"
-                value={amount ? Number(amount.replace(/[^\d]/g, '')).toLocaleString('vi-VN') : ''}
-                onChange={(e) => {
-                  const raw = e.target.value.replace(/[^\d]/g, '');
-                  setAmount(raw);
-                }}
+                inputMode="numeric"
+                value={amount}
+                onChange={event => setAmount(event.target.value)}
                 placeholder="2.000.000"
                 className="w-full min-h-[50px] px-4 py-2.5 text-xl font-black rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
               />

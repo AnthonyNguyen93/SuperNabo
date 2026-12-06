@@ -4,7 +4,7 @@ interface GmailResult {
   error?: string;
   failedMailboxes?: number[];
 }
-export type GmailSyncResult = GmailResult & { added: number };
+export type GmailSyncResult = GmailResult & { added: number; checked?: number };
 
 function mailboxErrors(result: GmailResult) {
   return result.failedMailboxes?.map(slot => `Gmail ${slot}`).join(', ');
@@ -18,13 +18,13 @@ export function gmailConnectionFeedback(result: GmailResult) {
 }
 
 export async function requestGmailSync(): Promise<GmailSyncResult> {
-  const response = await fetch('/api/sync/gmail', { method: 'POST' });
+  const response = await fetch('/api/sync/gmail', { method: 'POST', signal: AbortSignal.timeout(55_000) });
   return response.json();
 }
 
 export function gmailFeedback(result: GmailSyncResult) {
   if (result.error === 'invalid_import_from') return 'Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy kiểm tra cấu hình Vercel.';
-  if (result.status === 'cooldown') return 'Gmail vừa quét hoặc đang quét.';
+  if (result.status === 'cooldown') return 'Lượt này chưa chạy do Gmail đang quét hoặc vừa quét xong. Xem giờ hoàn tất của từng hộp thư.';
   if (!result.success) {
     const failed = mailboxErrors(result);
     const error = failed ? `Chưa quét được ${failed}.` : 'Chưa quét được Gmail.';

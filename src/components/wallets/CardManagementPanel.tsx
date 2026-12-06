@@ -1,21 +1,26 @@
 'use client';
 
 import React, { useState } from 'react';
-import { cashbackTags, validCashbackRule } from '@/lib/utils/creditInsights';
+import { cashbackTags, creditCapacity, validCashbackRule } from '@/lib/utils/creditInsights';
 import { CreditProgressView } from './CreditProgressView';
 import { CashbackRule, Wallet } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND } from '@/lib/utils/formatters';
+import { formatDisplayDate, formatVND } from '@/lib/utils/formatters';
 import { remainingStatement } from '@/lib/utils/cardManagement';
-import { validateStatementDate } from '@/lib/utils/cardReminders';
+import { parseWholeVnd } from '@/lib/utils/vndInput';
+import { nextScheduledDueDate, validateStatementDate } from '@/lib/utils/cardReminders';
 
 export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
+  const wallets = useFinanceStore(s => s.wallets);
+  const updateWallet = useFinanceStore(s => s.updateWallet);
   const updateCreditDetails = useFinanceStore(s => s.updateCreditDetails);
   const [tab, setTab] = useState<'overview' | 'statement' | 'cashback'>('overview');
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const [rules, setRules] = useState(wallet.creditDetails?.cashbackRules || []);
   const details = wallet.creditDetails;
+  const capacity = creditCapacity(wallet, wallets);
+  const nextDue = nextScheduledDueDate(wallet.dueDay);
   let remaining: number | undefined;
   try { remaining = remainingStatement(details?.statement); } catch { /* Invalid imported metadata is never treated as zero. */ }
   const missing = 'Chưa cập nhật';
@@ -27,8 +32,21 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     try {
-      if (tab === 'statement') {
-        const statement = {period: String(data.get('period')), dueDate: String(data.get('dueDate')), amount: Number(data.get('amount')), paid: Number(data.get('paid'))};
+      if (tab === 'overview') {
+        const day = (name: string) => {
+          const value = String(data.get(name) || '');
+          if (!value) return undefined;
+          const number = Number(value);
+          if (!Number.isInteger(number) || number < 1 || number > 31) throw Error('Ngày phải nằm trong khoảng 1 đến 31.');
+          return number;
+        };
+        const value = String(data.get('limit') || '').trim();
+        const limit = value ? parseWholeVnd(value) : undefined;
+        if (limit !== undefined && (!Number.isSafeInteger(limit) || limit <= 0)) throw Error('Nhập hạn mức là số nguyên dương.');
+        updateWallet(wallet.id, { creditLimit: limit, statementDay: day('statementDay'), dueDay: day('dueDay'),
+          creditDetails: {...details, reviewScheduleEnabled: data.get('reviewScheduleEnabled') === 'on'} });
+      } else if (tab === 'statement') {
+        const statement = {period: String(data.get('period')), dueDate: String(data.get('dueDate')), amount: parseWholeVnd(String(data.get('amount'))), paid: parseWholeVnd(String(data.get('paid')))};
         remainingStatement(statement);
         validateStatementDate(statement);
         updateCreditDetails(wallet.id, {...details, statement, remindersEnabled: data.get('remindersEnabled') === 'on'});
@@ -60,25 +78,39 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
       {([['overview', 'Tổng quan'], ['statement', 'Sao kê & nhắc hạn'], ['cashback', 'Cashback & thể lệ']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => {setTab(id); setEditing(false); setError('');}} className={`px-3 py-2 rounded-lg border ${tab === id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'border-slate-300'}`}>{label}</button>)}
     </nav>
     {tab === 'overview' && <CreditProgressView wallet={wallet} details/>}
-    {tab === 'overview' && <dl className="grid grid-cols-2 gap-3">
+    {tab === 'overview' && !editing && <dl className="grid grid-cols-2 gap-3">
       <dt>Dư nợ theo app</dt><dd className="font-bold">{formatVND(Math.max(0, -wallet.balance))}</dd>
       <dt>Còn phải trả sao kê</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd>
       <dt>Ngày chốt / hạn trả cấu hình</dt><dd>{wallet.statementDay ?? '—'} / {wallet.dueDay ?? '—'}</dd>
-      <dt>Hạn mức dùng chung</dt><dd>{details?.sharedLimitNote || missing}</dd>
+      <dt>Hạn mức</dt><dd>{capacity.limit ? formatVND(capacity.limit) : missing}</dd>
+      <dt>Hạn mức dùng chung</dt><dd className="break-words">{capacity.group
+        ? `${capacity.group} · ${capacity.limit ? formatVND(capacity.limit) : missing}`
+        : details?.sharedLimitNote || 'Thẻ dùng hạn mức riêng'}</dd>
       <dt>Trích nợ tự động</dt><dd>{debitLabel || missing}</dd>
     </dl>}
     {tab === 'statement' && !editing && <>
       <dl className="grid grid-cols-2 gap-2"><dt>Kỳ sao kê</dt><dd>{details?.statement?.period || missing}</dd><dt>Dư nợ sao kê</dt><dd>{details?.statement ? formatVND(details.statement.amount) : missing}</dd><dt>Đã trả cho kỳ này</dt><dd>{details?.statement ? formatVND(details.statement.paid) : missing}</dd><dt>Còn phải thanh toán</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd><dt>Hạn trả thực tế</dt><dd>{details?.statement?.dueDate || missing}</dd></dl>
+      {nextDue && <p className="text-xs">Hạn dự kiến theo cấu hình {formatDisplayDate(nextDue)}. {details?.reviewScheduleEnabled && 'Đã bật nhắc kiểm tra theo lịch dự kiến.'}</p>}
       <p className="text-xs text-slate-500">{details?.remindersEnabled ? 'Đã chọn nhắc trước 5, 3, 1 ngày và đúng hạn.' : 'Nhắc hạn đang tắt cho thẻ này.'} Lịch gửi cần máy chủ được kích hoạt và thiết bị đăng ký thông báo; bản xem thử không gửi.</p>
     </>}
-    {tab === 'cashback' && !editing && <p className="whitespace-pre-wrap">{details?.cashbackTerms || 'Chưa cập nhật thể lệ cashback. Không tự suy đoán theo tên ngân hàng.'}</p>}
-    {tab !== 'overview' && !editing && <button type="button" className="px-3 py-2 border rounded-lg" onClick={() => {setRules(details?.cashbackRules || []);setEditing(true);}}>Cập nhật thông tin</button>}
+    {tab === 'cashback' && !editing && <>
+      {details?.cashbackTerms && <p className="whitespace-pre-wrap break-words">{details.cashbackTerms}</p>}
+      <CreditProgressView wallet={wallet}/>
+      {!details?.cashbackRules?.some(validCashbackRule) && <p>Thêm quy tắc theo thể lệ đã xác nhận để theo dõi tiến độ hoàn tiền.</p>}
+    </>}
+    {!editing && <button type="button" className="px-3 py-2 border rounded-lg" onClick={() => {setRules(details?.cashbackRules || []);setEditing(true);}}>Cập nhật thông tin</button>}
     {editing && <form onSubmit={save} className="space-y-3">
-      {tab === 'statement' ? <>
+      {tab === 'overview' ? <>
+        <label className="block">Hạn mức riêng (đ)<input name="limit" inputMode="numeric" defaultValue={wallet.creditLimit} className={field}/></label>
+        <label className="block">Ngày chốt sao kê<input name="statementDay" type="number" min="1" max="31" step="1" defaultValue={wallet.statementDay} className={field}/></label>
+        <label className="block">Ngày đến hạn<input name="dueDay" type="number" min="1" max="31" step="1" defaultValue={wallet.dueDay} className={field}/></label>
+        <label className="flex items-start gap-2"><input name="reviewScheduleEnabled" type="checkbox" defaultChecked={details?.reviewScheduleEnabled === true}/>
+          Nhắc kiểm tra sao kê theo ngày dự kiến, kể cả khi chưa có số tiền phải trả.</label>
+      </> : tab === 'statement' ? <>
         <label className="block">Kỳ sao kê<input name="period" type="month" required defaultValue={details?.statement?.period} className={field}/></label>
         <label className="block">Hạn trả thực tế<input name="dueDate" type="date" required defaultValue={details?.statement?.dueDate} className={field}/></label>
-        <label className="block">Dư nợ sao kê (đ)<input name="amount" type="number" min="0" step="1" required defaultValue={details?.statement?.amount} className={field}/></label>
-        <label className="block">Đã trả cho kỳ này (đ)<input name="paid" type="number" min="0" step="1" required defaultValue={details?.statement?.paid ?? 0} className={field}/></label>
+        <label className="block">Dư nợ sao kê (đ)<input name="amount" inputMode="numeric" required defaultValue={details?.statement?.amount} className={field}/></label>
+        <label className="block">Đã trả cho kỳ này (đ)<input name="paid" inputMode="numeric" required defaultValue={details?.statement?.paid ?? 0} className={field}/></label>
         <label className="flex items-start gap-2"><input name="remindersEnabled" type="checkbox" defaultChecked={details?.remindersEnabled === true}/>Nhắc trước 5, 3, 1 ngày và đúng hạn nếu kỳ này còn phải trả.</label>
         <p className="text-xs text-slate-500">Gửi tới các thiết bị đã bật thông báo trong nhóm gia đình. Màn hình khóa không hiện tên thẻ hay số tiền. Khoảng 9–10 giờ sáng Việt Nam; hệ điều hành có thể trì hoãn. Nhập kỳ mới mỗi tháng, cập nhật đã trả để dừng nhắc.</p>
         <p className="text-xs text-slate-500">Chỉ lưu thông tin theo dõi. Không ghi giao dịch trả nợ, không thay đổi số dư. Nếu ghi trả nợ qua chức năng cũ, cập nhật số đã trả ở đây để đối chiếu.</p>

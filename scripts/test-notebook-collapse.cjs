@@ -13,6 +13,7 @@ function requireUI(name) {
   if (name === './useNotebookCloud') return {useNotebookCloud:()=>sync};
   if (name === '@/store/useFinanceStore') return {useFinanceStore:select=>select({wallets:[],transactions:[]})};
   if (name === './NotebookSyncPanel') return {NotebookSyncPanel:()=>React.createElement('p',null,'Sync content')};
+  if (name === '@/components/wallets/WalletDialog') return {WalletDialog:()=>null};
   if (name === './PhoneTrades') return {PhoneTrades:()=>React.createElement('p',null,'Trade content')};
   throw Error('Unexpected import: '+name);
 }

@@ -254,7 +254,7 @@ async function checkTwoMailboxes(pin, cron) {
   await expireCooldown();
   const failed = await run();
   assert.equal(failed.status, 502);
-  assert.deepEqual(await failed.json(), { status: 'error', success: false, added: 1, failedMailboxes: [2] });
+  assert.deepEqual(await failed.json(), { status: 'error', success: false, added: 1, checked: 2, failedMailboxes: [2] });
   state = await ledger();
   progress = state.bankAutomation.gmailMailboxes;
   assert.equal(progress[primaryKey].completedAt, scanStartedAt);
@@ -277,6 +277,8 @@ async function checkTwoMailboxes(pin, cron) {
   assert.equal(state.transactions.filter(tx => tx.member === 'WIFE').length, 2);
   settings = await (await settingsRequest()).json();
   assert.deepEqual(settings.mailboxes.map(row => [row.slot, row.lastScanStatus]), [[1, 'complete'], [2, 'complete']]);
+  assert.ok(settings.mailboxes.every(row => Number.isSafeInteger(row.checked)));
+  assert.ok(JSON.stringify(settings.logs).includes('"stage":"connect"'), 'mailbox error details remain after a successful retry');
   const exposed = JSON.stringify(settings);
   for (const privateValue of [env.GMAIL_USER, env.GMAIL_USER_2, env.GMAIL_APP_PASSWORD_2, primaryKey, secondaryKey]) {
     assert.equal(exposed.includes(privateValue), false);
@@ -570,6 +572,7 @@ async function main() {
   const settings = automationSettings(state);
   assert.ok(settings.lastSyncedAt && settings.lastConnectedAt);
   assert.ok(settings.logs.some(log => log.status === 'duplicate'));
+  assert.ok(settings.logs.some(log => log.status === 'scan_complete'));
   assert.ok(settings.logs.some(log => log.status === 'parse_error'));
   assert.equal(financeDataForClient(state).bankAutomation, undefined);
   env.VERCEL_ENV = 'preview';

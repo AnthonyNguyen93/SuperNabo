@@ -17,7 +17,7 @@ function load(file, dependencies, globals) {
   await assert.rejects(server.PushNotificationManager.sendTestPush({endpoint: 'https://web.push.apple.com/test', keys: {p256dh: 'test', auth: 'test'}}));
   assert.equal(sends, 0, 'fail closed before attempting delivery');
   const route = load('src/app/api/v1/push/route.ts', {'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status || 200})}}, '@/lib/server/pushManager': server, '@/lib/server/session': {familyScope: () => null}});
-  assert.equal((await route.GET()).status, 503);
+  assert.equal((await route.GET({nextUrl: new URL('http://localhost/api/v1/push')})).status, 503);
   let oldRemoved = 0, newCreated = 0, saved = 0;
   let configured = true;
   const currentKey = Buffer.from([4, 5, 6]).toString('base64url');

@@ -63,7 +63,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
           </div>
 
           <div className="flex items-center space-x-1.5 shrink-0">
-            <span className="hidden sm:inline text-[10px] font-bold px-2 py-1 rounded-lg bg-white/40 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border border-white/20 shadow-2xs backdrop-blur-md">
+            <span className="hidden text-[10px] font-bold px-2 py-1 rounded-lg bg-white/40 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border border-white/20 shadow-2xs backdrop-blur-md">
               {bestCardRec.reason}
             </span>
             <ChevronRight className="w-4 h-4 text-amber-500 group-hover:translate-x-0.5 transition-transform" />
@@ -72,7 +72,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
       )}
 
       {/* 3. Danh Sách Thẻ Tín Dụng Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {creditWallets.map((wallet) => {
           const cycle = calculateCreditCardCycle(wallet, undefined, wallets);
           if (!cycle) return null;
@@ -156,7 +156,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                 <span>Khả dụng: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{formatVND(cycle.availableLimit)}</strong></span>
                 <span className={cycle.currentDebt > 0 && cycle.isUrgent ? 'text-rose-500 font-bold' : ''}>
-                  {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có dư nợ cần trả'}
+                  {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : `Hạn dự kiến ${cycle.dueDateFormatted} · Nợ 0 ₫`}
                 </span>
               </div>
             </div>

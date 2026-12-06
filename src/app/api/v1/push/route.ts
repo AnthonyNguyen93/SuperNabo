@@ -8,7 +8,18 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get('view') === 'devices') {
+    const familyCode = familyScope();
+    if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
+    try {
+      const subscriptions = await PushNotificationManager.getSubscriptions(familyCode);
+      const devices = subscriptions.map(({ memberName, deviceName, updatedAt }) => ({ memberName, deviceName, updatedAt }));
+      return NextResponse.json({ success: true, devices }, { headers: { 'Cache-Control': 'no-store' } });
+    } catch {
+      return NextResponse.json({ success: false }, { status: 503 });
+    }
+  }
   try {
     assertPushConfigured();
   } catch {
@@ -68,7 +79,11 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      await PushNotificationManager.sendTestPush(subscription);
+      const registered = (await PushNotificationManager.getSubscriptions(familyCode))
+        .find(row => row.endpoint === subscription.endpoint);
+      if (!registered) return NextResponse.json(
+        { success: false, error: 'Thiết bị này chưa đăng ký trên máy chủ. Hãy bật lại thông báo.' }, { status: 404 });
+      await PushNotificationManager.sendTestPush(registered);
       return NextResponse.json({
         success: true,
         message: 'Đã gửi thông báo thử nghiệm tới iPhone!',

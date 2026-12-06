@@ -4,7 +4,7 @@ import { normalizeVi } from '@/lib/utils/autoCategorize';
 
 export const keywordVersion = 1;
 
-export function migrateCategories(categories: Category[]): Category[] {
+export function migrateCategories(categories: Category[], deletedCategoryIds: Record<string, string> = {}): Category[] {
   const defaults = new Map(DEFAULT_CATEGORIES.map(category => [category.id, category]));
   const migrated = categories.map(category => {
     const preset = defaults.get(category.id);
@@ -17,6 +17,6 @@ export function migrateCategories(categories: Category[]): Category[] {
     return { ...category, keywords: [...current, ...added], keywordVersion };
   });
   const housing = defaults.get('cat-housing');
-  if (housing && !migrated.some(category => category.id === housing.id)) migrated.push({ ...housing, keywordVersion });
+  if (housing && !Object.hasOwn(deletedCategoryIds, housing.id) && !migrated.some(category => category.id === housing.id)) migrated.push({ ...housing, keywordVersion });
   return migrated;
 }

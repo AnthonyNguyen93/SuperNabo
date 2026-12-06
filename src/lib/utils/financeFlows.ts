@@ -53,3 +53,8 @@ export function householdMoney(wallets: Wallet[]) {
 
   return { total, forCards, otherReserved, spendable: total - forCards - otherReserved };
 }
+
+export function walletAssetValue(wallet: Wallet) {
+  if (wallet.isArchived || (wallet.currency || 'VND') !== 'VND') return 0;
+  return wallet.type === WalletType.CREDIT ? Math.max(0, wallet.balance) : wallet.balance;
+}

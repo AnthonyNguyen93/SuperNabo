@@ -75,3 +75,36 @@ export function planPhoneLedger(phone: PhoneTrade, wallets: Wallet[], transactio
   }
   return { phone: plan, writes };
 }
+
+export function planPhoneDeletion(phone: PhoneTrade, transactions: Transaction[], transaction?: Transaction) {
+  const references = {
+    purchase: phone.linkedTransactionId,
+    sale: phone.saleTransactionId,
+    profit: phone.profitTransactionId,
+  };
+  const role = transaction && (transaction.phoneTradeRole ||
+    (Object.keys(references) as Role[]).find(key => references[key] === transaction.id));
+  if (transaction && (!role || (transaction.phoneTradeId !== phone.id && references[role] !== transaction.id))) {
+    throw Error('Giao dịch không thuộc máy này.');
+  }
+  const roles: Role[] = !transaction ? ['purchase', 'sale', 'profit'] :
+    role === 'sale' ? ['sale', 'profit'] : [role!];
+  const ids = new Set(roles.flatMap(key => references[key] ? [references[key]!] : []));
+  for (const tx of transactions) {
+    if (tx.phoneTradeId === phone.id && tx.phoneTradeRole && roles.includes(tx.phoneTradeRole)) ids.add(tx.id);
+  }
+  if (transaction) ids.add(transaction.id);
+  if (!transaction) return { ids, phone: undefined };
+
+  const next = { ...phone };
+  if (roles.includes('purchase')) {
+    delete next.purchaseWalletId;
+    delete next.linkedTransactionId;
+  }
+  if (roles.includes('sale')) {
+    delete next.saleWalletId;
+    delete next.saleTransactionId;
+  }
+  if (roles.includes('profit')) delete next.profitTransactionId;
+  return { ids, phone: next };
+}

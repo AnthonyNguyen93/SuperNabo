@@ -40,7 +40,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { inFinancialReport, transactionFlow } from '@/lib/utils/financeFlows';
+import { inTransactionHistory } from '@/lib/utils/transactionHistory';
+import { inFinancialReport } from '@/lib/utils/financeFlows';
 import { FlowScopeToggle } from '@/components/dashboard/FlowScopeToggle';
 import { CashflowTrendChart } from '@/components/dashboard/CashflowTrendChart';
 
@@ -64,6 +65,7 @@ interface MonthlyReportViewProps {
 export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTransaction, onDeleteTransaction }) => {
   const {
     transactions,
+    wallets,
     categories,
     members,
     updateCategory,
@@ -75,6 +77,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
   const [editingBudgetCat, setEditingBudgetCat] = useState<Category | null>(null);
+  const [historyWalletId, setHistoryWalletId] = useState('ALL');
   const [budgetAmountStr, setBudgetAmountStr] = useState<string>('');
   const [isBudgetExpanded, setIsBudgetExpanded] = useState(false);
 
@@ -557,13 +560,22 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           </div>
         </div>
 
+        <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
+          <select value={historyWalletId} onChange={event => setHistoryWalletId(event.target.value)}
+            className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 dark:bg-slate-900">
+            <option value="ALL">Tất cả ví và thẻ</option>
+            {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+          </select>
+        </label>
+
         {/* Transaction List for Selected Month */}
         {(() => {
           const monthTxs = transactions.filter((tx) => {
             try {
               const d = parseISO(tx.date);
               return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear &&
-                (transactionFlow(tx) === 'INTERNAL' || inFinancialReport(tx, includeResale));
+                inTransactionHistory(tx, includeResale) &&
+                (historyWalletId === 'ALL' || tx.walletId === historyWalletId || tx.toWalletId === historyWalletId);
             } catch (e) {
               return false;
             }
@@ -641,7 +653,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                         </button>
                       )}
 
-                      <button disabled={Boolean(tx.phoneTradeRole)}
+                      <button
                         type="button"
                         onClick={() => onDeleteTransaction(tx.id)}
                         className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"

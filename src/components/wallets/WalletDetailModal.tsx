@@ -122,7 +122,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh] animate-scale-up">
+      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] animate-scale-up">
         {/* Header Ví (Solid Flat) */}
         <div
           className="p-5 sm:p-6 text-white relative overflow-hidden shrink-0"
@@ -206,7 +206,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                 {cycle.currentDebt > 0 ? <><span>Hạn thanh toán: Ngày {cycle.dueDay} ({cycle.dueDateFormatted})</span>
                 <span className={`font-bold ${cycle.isUrgent ? 'text-rose-300 animate-pulse' : 'text-emerald-300'}`}>
                   {dueCountdownLabel(cycle.daysUntilDue)}
-                </span></> : <span>Không có dư nợ cần trả</span>}
+                </span></> : <span>Hạn dự kiến {cycle.dueDateFormatted} · Nợ 0 ₫</span>}
               </div>
             </div>
           )}
@@ -376,7 +376,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                       <Edit3 className="w-4 h-4" />
                     </button>
 
-                    <button disabled={Boolean(tx.phoneTradeRole)}
+                    <button
                       type="button"
                       onClick={() => {
                         onDeleteTransaction(tx.id);

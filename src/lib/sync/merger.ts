@@ -8,6 +8,7 @@ export interface SyncPayload {
   members?: MemberProfile[];
   deletedTxIds?: Record<string, string>; // txId -> deletedAt ISO string
   deletedWalletIds?: Record<string, string>;
+  deletedCategoryIds?: Record<string, string>;
   deletedMemberIds?: Record<string, string>;
   lastUpdated?: string;
   updatedBy?: string;
@@ -237,24 +238,25 @@ export function mergeWallets(
  */
 export function mergeCategories(
   localCategories: Category[] = [],
-  remoteCategories: Category[] = []
+  remoteCategories: Category[] = [],
+  deletedCategoryIds: Record<string, string> = {}
 ): Category[] {
   const catMap = new Map<string, Category>();
 
   for (const c of localCategories) {
-    if (!c || !c.id) continue;
+    if (!c || !c.id || isDeleted(c, deletedCategoryIds)) continue;
     catMap.set(c.id, c);
   }
 
   for (const c of remoteCategories) {
-    if (!c || !c.id) continue;
+    if (!c || !c.id || isDeleted(c, deletedCategoryIds)) continue;
     const existing = catMap.get(c.id);
     if (!existing || Date.parse(c.updatedAt || "") > (Date.parse(existing.updatedAt || "") || 0)) {
       catMap.set(c.id, c);
     }
   }
 
-  return migrateCategories(Array.from(catMap.values()));
+  return migrateCategories(Array.from(catMap.values()), deletedCategoryIds);
 }
 
 /**
@@ -301,6 +303,7 @@ export function mergeFullState(
 ): SyncPayload {
   const combinedDeletedTxs = mergeTombstones(local.deletedTxIds, remote.deletedTxIds);
   const combinedDeletedWallets = mergeTombstones(local.deletedWalletIds, remote.deletedWalletIds);
+  const combinedDeletedCategories = mergeTombstones(local.deletedCategoryIds, remote.deletedCategoryIds);
   const combinedDeletedMembers = mergeTombstones(local.deletedMemberIds, remote.deletedMemberIds);
 
   let mergedTxs = mergeTransactions(
@@ -346,7 +349,8 @@ export function mergeFullState(
 
   const mergedCats = mergeCategories(
     local.categories || [],
-    remote.categories || []
+    remote.categories || [],
+    combinedDeletedCategories
   );
 
   const mergedMembers = mergeMembers(
@@ -368,6 +372,7 @@ export function mergeFullState(
     deletedTxIds: combinedDeletedTxs,
     deletedWalletIds: combinedDeletedWallets,
     deletedMemberIds: combinedDeletedMembers,
+    deletedCategoryIds: combinedDeletedCategories,
     lastUpdated,
     updatedBy: remote.updatedBy || local.updatedBy || 'SYNC_MERGER',
   };

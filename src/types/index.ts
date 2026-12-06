@@ -71,6 +71,7 @@ export interface Wallet {
     statementBalance?: number;
     unbilledBalance?: number;
     remindersEnabled?: boolean;
+    reviewScheduleEnabled?: boolean;
     statement?: { period: string; dueDate: string; amount: number; paid: number };
     cashbackTerms?: string;
     sharedLimitNote?: string;

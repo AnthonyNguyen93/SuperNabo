@@ -38,7 +38,6 @@ export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) 
     setError('');
   }
 
-  if (!pending.length) return null;
   const from = wallets.find(wallet => wallet.id === active?.walletId);
   const candidates = wallets.filter(wallet => !wallet.isArchived && wallet.id !== from?.id &&
     (wallet.currency || 'VND') === (from?.currency || 'VND'));
@@ -47,6 +46,7 @@ export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) 
   return (
     <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
       <h2 className="text-lg font-bold">📥 Hộp Chờ Xác Nhận ({pending.length})</h2>
+      {!pending.length && <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Chưa có giao dịch cần xác nhận.</p>}
       {!active && error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
       <ul className="mt-3 space-y-2">
         {pending.map(tx => {

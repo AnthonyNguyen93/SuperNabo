@@ -3,9 +3,10 @@ import type { Transaction } from '@/types';
 import React, {useEffect,useId,useState} from 'react';
 import {ChevronDown,ChevronUp} from 'lucide-react';
 import {Notebook,PhoneTrade} from '@/lib/utils/phoneNotebook';
-import {phoneEntryId} from '@/lib/utils/phoneLedger';
+import {phoneEntryId,planPhoneDeletion} from '@/lib/utils/phoneLedger';
 import {emailPhonePurchase} from '@/lib/utils/phonePurchases';
 import {useFinanceStore} from '@/store/useFinanceStore';
+import {WalletDialog} from '@/components/wallets/WalletDialog';
 import {PhoneTrades} from './PhoneTrades';
 import type {useNotebookCloud} from './useNotebookCloud';
 import {NotebookSyncPanel} from './NotebookSyncPanel';
@@ -15,6 +16,8 @@ export function ProductPrices({ openNotebook, focusTrade, bankTransaction, sync 
 }) {
   const [expanded,setExpanded] = useState(Boolean(openNotebook));
   const [linkError,setLinkError] = useState('');
+  const [deleting,setDeleting] = useState<{ phone: PhoneTrade; onDeleted: () => void }>();
+  const [deleteError,setDeleteError] = useState('');
   useEffect(() => {
     if (openNotebook || focusTrade) setExpanded(true);
   },[openNotebook,focusTrade]);
@@ -23,6 +26,7 @@ export function ProductPrices({ openNotebook, focusTrade, bankTransaction, sync 
   const {ready,persist} = sync;
   const wallets = useFinanceStore(s=>s.wallets);
   const transactions = useFinanceStore(s=>s.transactions);
+  const deleteEntries = useFinanceStore(s=>s.deletePhoneEntries);
   const saveLedger = useFinanceStore(s=>s.savePhoneLedger);
   const existingPurchases = new Set(data.trades.map(phone => phone.linkedTransactionId));
   const existingIds = new Set(data.trades.map(phone => phone.id));
@@ -59,12 +63,31 @@ export function ProductPrices({ openNotebook, focusTrade, bankTransaction, sync 
     {sandbox&&ready&&!trades.length&&<button onClick={demo} className="text-sm underline">Xem dữ liệu minh họa (chỉ preview)</button>}
       {linkError && <p role="alert" className="text-sm text-rose-600">{linkError}</p>}
       <PhoneTrades trades={trades} wallets={wallets} transactions={transactions} focusTrade={focusTrade} bankTransaction={bankTransaction}
-        onSave={saveTrade} onRecognize={phone => {
+        onSave={saveTrade} onDelete={(phone,onDeleted) => { setDeleteError(''); setDeleting({phone,onDeleted}); }} onRecognize={phone => {
           try {
             if (!saveTrade({...phone,profitTransactionId:phoneEntryId(phone,'profit')})) setLinkError('Chưa chốt được lãi. Hãy thử lại.');
           } catch (error) {setLinkError(error instanceof Error ? error.message : 'Chưa chốt được lãi.');}
         }} disabled={!ready} onEditingChange={sync.pause}/>
 
     </div>
+    {deleting && <WalletDialog title="Xóa máy" onClose={() => setDeleting(undefined)}>
+      <div className="mt-4 space-y-4">
+        <p className="break-words">{deleting.phone.model}</p>
+        <p className="text-sm">Xóa máy, giao dịch mua và bán đã liên kết, cùng lãi đã chốt. Số dư và báo cáo sẽ tính lại.</p>
+        {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="min-h-11 rounded-xl border px-4" onClick={() => setDeleting(undefined)}>Hủy</button>
+          <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 font-semibold text-white" onClick={() => {
+            try {
+              const plan = planPhoneDeletion(deleting.phone, transactions);
+              deleteEntries(plan.ids, () => sync.stageRestore({...data,trades:data.trades.filter(phone => phone.id !== deleting.phone.id)},
+                'Đã xóa máy trên thiết bị, đang chờ đồng bộ.'));
+              deleting.onDeleted();
+              setDeleting(undefined);
+            } catch (error) { setDeleteError(error instanceof Error ? error.message : 'Chưa xóa được máy.'); }
+          }}>Xóa máy và giao dịch</button>
+        </div>
+      </div>
+    </WalletDialog>}
   </section>;
 }

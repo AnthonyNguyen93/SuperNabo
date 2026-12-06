@@ -29,15 +29,15 @@ export async function deliverCardReminders(family: string, plans: CardReminder[]
   const result = {sent: 0, skipped: 0, failed: 0};
   for (const plan of plans) for (const subscription of subscriptions) {
     if (!validSubscription(subscription)) {result.skipped++; continue;}
-    const hash = createHash('sha256').update(JSON.stringify([family, plan.walletId, plan.period, plan.dueDate, plan.days, subscription.endpoint])).digest('hex');
+    const hash = createHash('sha256').update(JSON.stringify([family, plan.walletId, plan.period, plan.dueDate, plan.days, subscription.endpoint, ...(plan.kind ? [plan.kind] : [])])).digest('hex');
     const key = `familyfin_card_reminder_v1_${hash}`;
     const token = randomUUID();
     // Persistent NX claim prevents concurrent cron runs and duplicate daily delivery.
     if (!await deps.claim(key, token)) {result.skipped++; continue;}
     try {
       await deps.send(subscription, JSON.stringify({
-        title: 'NaBo · Nhắc thanh toán thẻ',
-        body: plan.days === 0 ? 'Có kỳ sao kê đến hạn hôm nay. Mở app để kiểm tra.' : `Có kỳ sao kê đến hạn sau ${plan.days} ngày. Mở app để kiểm tra.`,
+        title: plan.kind === 'review' ? 'SuperNaBo · Kiểm tra sao kê' : 'SuperNaBo · Nhắc thanh toán thẻ',
+        body: plan.kind === 'review' ? 'Đến lịch dự kiến kiểm tra sao kê thẻ. Mở app để xem tình trạng thực tế.' : plan.days === 0 ? 'Có kỳ sao kê đến hạn hôm nay. Mở app để kiểm tra.' : `Có kỳ sao kê đến hạn sau ${plan.days} ngày. Mở app để kiểm tra.`,
         icon: '/icon-192.png', badge: '/icon-192.png', tag: `card-reminder-${hash}`,
         data: {url: '/'},
       }));
