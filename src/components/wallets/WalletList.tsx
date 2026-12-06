@@ -3,6 +3,7 @@
 import { memberDisplayName, resolveDeviceMember, walletHolderName } from '@/lib/utils/memberPresentation';
 import { BalanceReconciliationDialog } from './BalanceReconciliationDialog';
 import { WalletDialog } from './WalletDialog';
+import { walletAssetValue } from '@/lib/utils/financeFlows';
 import { dueCountdownLabel } from '@/lib/utils/calendar';
 
 import React, { useState } from 'react';
@@ -60,6 +61,8 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [filterType, setFilterType] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [deletingWallet, setDeletingWallet] = useState<Wallet>();
+  const [deleteError, setDeleteError] = useState('');
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
 
   // Form state thêm ví mới
@@ -214,19 +217,12 @@ export const WalletList: React.FC<WalletListProps> = ({
     setEditingWallet(null);
   };
 
-  const handleDeleteWallet = (wallet: Wallet) => {
-    if (
-      confirm(
-        `Bạn có chắc chắn muốn xóa ví "${wallet.name}" không? Thao tác này sẽ xóa ví và dữ liệu liên quan.`
-      )
-    ) {
-      deleteWallet(wallet.id);
-    }
-  };
+  function handleDeleteWallet(wallet: Wallet) {
+    setDeleteError('');
+    setDeletingWallet(wallet);
+  }
 
-  const totalAssets = wallets
-    .filter((w) => w.type !== WalletType.CREDIT && !w.isArchived)
-    .reduce((sum, w) => sum + w.balance, 0);
+  const totalAssets = wallets.reduce((sum, wallet) => sum + walletAssetValue(wallet), 0);
 
   const totalCreditDebt = wallets
     .filter((w) => w.type === WalletType.CREDIT && !w.isArchived && w.balance < 0)
@@ -555,7 +551,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                       )
                     </span>
                     <span className={`font-semibold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
-                      {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có dư nợ cần trả'}
+                      {cycle.currentDebt > 0 ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : `Hạn dự kiến ${cycle.dueDateFormatted} · Nợ 0 ₫`}
                     </span>
                   </div>
                 )}
@@ -1001,7 +997,9 @@ export const WalletList: React.FC<WalletListProps> = ({
                     className="block min-h-11 w-full rounded-xl border p-2 dark:bg-slate-800"/>
                 </label>}
               {/* Submit Buttons */}
-              <div className="flex space-x-3 pt-3">
+              <div className="flex flex-wrap gap-2 pt-3">
+                <button type="button" onClick={() => handleDeleteWallet(editingWallet)}
+                  className="min-h-11 rounded-xl border px-3 text-sm font-semibold text-rose-700 dark:text-rose-300">Xóa ví</button>
                 <button
                   type="button"
                   onClick={() => setIsEditModalOpen(false)}
@@ -1019,6 +1017,23 @@ export const WalletList: React.FC<WalletListProps> = ({
             </form>
         </WalletDialog>
       )}
+      {deletingWallet && <WalletDialog title="Xóa ví" onClose={() => setDeletingWallet(undefined)}>
+        <div className="mt-4 space-y-4">
+          <p className="break-words font-semibold">{deletingWallet.name}</p>
+          <p className="text-sm">Xóa ví và các giao dịch dùng ví này. Số dư các ví đối ứng sẽ được tính lại.</p>
+          {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" className="min-h-11 rounded-xl border px-4" onClick={() => setDeletingWallet(undefined)}>Hủy</button>
+            <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 font-semibold text-white" onClick={() => {
+              try {
+                deleteWallet(deletingWallet.id);
+                setDeletingWallet(undefined);
+                setIsEditModalOpen(false);
+              } catch (error) { setDeleteError(error instanceof Error ? error.message : 'Chưa xóa được ví.'); }
+            }}>Xóa ví và giao dịch</button>
+          </div>
+        </div>
+      </WalletDialog>}
     </div>
   );
 };

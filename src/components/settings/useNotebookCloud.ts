@@ -129,7 +129,7 @@ export function useNotebookCloud(kind:ResourceKind) {
       setStatus('pending');setMessage('Đã lưu trên thiết bị, đang chờ đồng bộ.');void synchronize();return true;
     } catch {setMessage('Chưa lưu được. Có thể tab khác vừa thay đổi bản lưu; xuất JSON bản này và tải lại.');return false;}
   }
-  function stageRestore(next:ResourceData) {
+  function stageRestore(next:ResourceData, notice = 'Đã khôi phục Máy mua bán trên thiết bị, đang chờ đồng bộ.') {
     const previous = working.current;
     if (!ready || !previous || status==='conflict') throw Error('Máy mua bán chưa sẵn sàng để khôi phục.');
     const data = validateResource(kind,next);
@@ -138,7 +138,7 @@ export function useNotebookCloud(kind:ResourceKind) {
     return {
       rollback: () => storeCopy(previous.cache),
       commit: () => {
-        setStatus('pending');setMessage('Đã khôi phục Máy mua bán trên thiết bị, đang chờ đồng bộ.');
+        setStatus('pending');setMessage(notice);
         void synchronize();
       },
     };

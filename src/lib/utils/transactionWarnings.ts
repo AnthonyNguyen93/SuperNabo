@@ -16,3 +16,7 @@ export function transactionWarnings(wallets: Wallet[], movements: BalanceMovemen
     movements.some(movement => movement.type === TransactionType.TRANSFER && movement.toWalletId === wallet.id));
   return { negative, cardCredits };
 }
+
+export function balanceConfirmationKey(wallets: Wallet[]) {
+  return wallets.map(wallet => `${wallet.id}:${wallet.balance}`).join('|');
+}

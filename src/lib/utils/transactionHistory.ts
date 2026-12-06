@@ -12,6 +12,7 @@ export interface HistoryFilters {
   type: 'ALL' | TransactionType;
   member: string;
   query: string;
+  walletId?: string;
 }
 
 export function filterHistory(transactions: Transaction[], categories: Category[], members: MemberProfile[], filters: HistoryFilters) {
@@ -20,7 +21,8 @@ export function filterHistory(transactions: Transaction[], categories: Category[
   return transactions.flatMap(tx => {
     const date = parseISO(tx.date);
     if (date.getFullYear() !== filters.year || date.getMonth() + 1 !== filters.month) return [];
-    if (transactionFlow(tx) !== 'INTERNAL' && !inFinancialReport(tx, filters.includeResale)) return [];
+    if (!inTransactionHistory(tx, filters.includeResale)) return [];
+    if (filters.walletId && filters.walletId !== 'ALL' && tx.walletId !== filters.walletId && tx.toWalletId !== filters.walletId) return [];
     if (filters.type !== 'ALL' && tx.type !== filters.type) return [];
     const member = findMember(members, tx.member)?.id || tx.member || Member.FAMILY;
     if (filters.member !== 'ALL' && member !== filters.member) return [];
@@ -31,6 +33,11 @@ export function filterHistory(transactions: Transaction[], categories: Category[
     }
     return [{ tx, day: date.getDate() }];
   }).sort((a, b) => b.day - a.day || Date.parse(b.tx.createdAt || b.tx.date) - Date.parse(a.tx.createdAt || a.tx.date));
+}
+
+export function inTransactionHistory(tx: Transaction, includeResale: boolean) {
+  if (tx.triageStatus === 'PENDING_TRIAGE') return false;
+  return tx.phoneTradeRole === 'profit' || transactionFlow(tx) === 'INTERNAL' || inFinancialReport(tx, includeResale);
 }
 
 export function historyTotals(transactions: Transaction[], includeResale: boolean) {

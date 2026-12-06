@@ -29,13 +29,14 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
   } = useFinanceStore();
 
   const [filterType, setFilterType] = useState<'ALL' | TransactionType>('ALL');
+  const [filterWallet, setFilterWallet] = useState('ALL');
   const [filterMember, setFilterMember] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'LIST' | 'CALENDAR'>('LIST');
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
   const calendarRows = filterHistory(transactions, categories, members, {
-    year: selectedYear, month: selectedMonth, type: filterType, member: filterMember, query: searchQuery, includeResale,
+    year: selectedYear, month: selectedMonth, type: filterType, member: filterMember, query: searchQuery, includeResale, walletId: filterWallet,
   });
   const filteredTransactions = calendarRows.filter(row => selectedDay === null || row.day === selectedDay).map(row => row.tx);
   const totals = historyTotals(filteredTransactions, includeResale);
@@ -107,9 +108,17 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
       {!includeResale && transactions.some(transaction => transaction.flowType === 'RESALE' &&
         transaction.date?.slice(0, 7) === `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`) &&
         <button type="button" className="min-h-10 rounded-xl border border-indigo-400 px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300"
-          onClick={() => { setIncludeResale(true); setFilterMember('ALL'); setFilterType('ALL'); setSearchQuery(''); setSelectedDay(null); setViewMode('LIST'); }}>
+          onClick={() => { setIncludeResale(true); setFilterMember('ALL'); setFilterWallet('ALL'); setFilterType('ALL'); setSearchQuery(''); setSelectedDay(null); setViewMode('LIST'); }}>
           Xem giao dịch mua bán máy
         </button>}
+
+      <label className="flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
+        <select value={filterWallet} onChange={event => setFilterWallet(event.target.value)}
+          className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 dark:bg-slate-900">
+          <option value="ALL">Tất cả ví và thẻ</option>
+          {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+        </select>
+      </label>
 
       {/* 2. Bộ Lọc Thành Viên */}
       <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
@@ -401,7 +410,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                       {isExpense ? `-${formatVND(tx.amount)}` : `+${formatVND(tx.amount)}`}
                     </div>
                     <span className="text-[10px] uppercase font-semibold text-slate-400 block">
-                      {isExpense ? 'CHI TIÊU' : isIncome ? 'THU NHẬP' : 'CHUYỂN KHOẢN'}
+                      {tx.phoneTradeRole === 'profit' ? 'LÃI ĐÃ CHỐT' : isExpense ? 'CHI TIÊU' : isIncome ? 'THU NHẬP' : 'CHUYỂN KHOẢN'}
                     </span>
                   </div>
 
@@ -416,7 +425,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    <button disabled={Boolean(tx.phoneTradeRole)}
+                    <button
                       type="button"
                       onClick={() => {
                         onDeleteTransaction(tx.id);

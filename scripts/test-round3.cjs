@@ -36,7 +36,7 @@ function load(file, tsx = false) {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
   }).outputText;
   vm.runInNewContext(output, {
-    exports, require: requireLocal, process: mockedProcess, console,
+    exports, require: requireLocal, process: mockedProcess, console, AbortSignal,
     fetch: (...args) => fetchSync(...args),
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
   }, { filename: resolved });
@@ -189,3 +189,26 @@ checkSyncResults().then(() => {
   console.error(error);
   process.exitCode = 1;
 });
+
+const { mergeFullState } = load('src/lib/sync/merger.ts');
+const runtimeStore = useFinanceStore.getState();
+const qaCategory = runtimeStore.addCategory({name:'QA temporary category', type:'EXPENSE', icon:'', color:'#000000', isDefault:false});
+useFinanceStore.getState().deleteCategory(qaCategory.id);
+const current = useFinanceStore.getState();
+assert.ok(current.deletedCategoryIds[qaCategory.id]);
+assert.ok(!mergeFullState(current, {categories:[qaCategory]}).categories.some(category => category.id === qaCategory.id));
+assert.ok(JSON.parse(current.exportDataJSON()).deletedCategoryIds[qaCategory.id]);
+const { parseWholeVnd, maxManualTransactionVnd, validVndExpression } = load('src/lib/utils/vndInput.ts');
+assert.equal(parseWholeVnd('1.000.000'), 1_000_000);
+assert.ok(Number.isNaN(parseWholeVnd('1,5')));
+assert.equal(validVndExpression('1,5+100'), false);
+assert.equal(validVndExpression('1.500+100'), true);
+assert.ok(maxManualTransactionVnd < 999_999_999);
+const { walletAssetValue } = load('src/lib/utils/financeFlows.ts');
+assert.equal(walletAssetValue({...legacy, type:'CREDIT', balance:500_000}), 500_000);
+assert.equal(walletAssetValue({...legacy, type:'CREDIT', balance:-500_000}), 0);
+const profit = {...transactions[0], walletId:'qa', phoneTradeRole:'profit', flowType:'FAMILY', triageStatus:'CONFIRMED'};
+assert.equal(filterHistory([profit], [salary], members, {...filters, member:'ALL', includeResale:true, walletId:'qa'}).length, 1);
+assert.equal(filterHistory([profit], [salary], members, {...filters, member:'ALL', walletId:'other'}).length, 0);
+assert.equal(historyTotals([profit], true).income, 0);
+console.log('PASS: QA regression for category deletion, whole VND, card credit, and ledger history filters.');

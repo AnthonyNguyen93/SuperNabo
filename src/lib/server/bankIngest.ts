@@ -14,7 +14,9 @@ const cooldown = 20_000;
 const leaseDuration = 90_000;
 const maxGmailMessageId = BigInt('0xffffffffffffffff');
 
-type EventStatus = 'success' | 'duplicate' | 'pending' | 'parse_error' | 'unmatched' | 'sync_error';
+export type GmailScanStage = 'connect' | 'search' | 'read' | 'save';
+
+type EventStatus = 'success' | 'duplicate' | 'pending' | 'parse_error' | 'unmatched' | 'sync_error' | 'scan_complete';
 
 interface IngestLog {
   at: string;
@@ -23,6 +25,7 @@ interface IngestLog {
   txId?: string;
   reportedBalance?: number;
   balanceAfter?: number;
+  scanErrors?: { slot: number; stage: GmailScanStage }[];
 }
 interface IngestEvent extends IngestLog {
   externalId: string;
@@ -39,6 +42,9 @@ export interface GmailMailboxProgress {
   completedAt?: string;
   lastConnectedAt?: string;
   lastScanStatus?: 'complete' | 'partial' | 'error';
+  scanErrorStage?: GmailScanStage;
+  checked?: number;
+  added?: number;
 }
 
 export interface BankAutomation {
@@ -132,7 +138,7 @@ export async function acquireGmailSync(familyCode: string, now = Date.now()) {
 }
 
 export async function finishGmailSync(familyCode: string, token: string,
-  progress?: { mailboxes: Record<string, GmailMailboxProgress>; migratedPrimary: boolean }, failed = false, now = Date.now()) {
+  progress?: { mailboxes: Record<string, GmailMailboxProgress>; migratedPrimary: boolean; scanErrors?: IngestLog['scanErrors'] }, failed = false, now = Date.now()) {
   await CloudDbManager.updateFamilyData(familyCode, current => {
     const automation = current.bankAutomation || {};
     if (automation.lock?.token !== token || automation.lock.until <= now) return { result: undefined };
@@ -144,8 +150,12 @@ export async function finishGmailSync(familyCode: string, token: string,
     }
     const updated = { ...automation, lock: undefined, cooldownUntil: now + cooldown,
       gmailMailboxes: mailboxes, gmailLegacyMigrated: automation.gmailLegacyMigrated || progress?.migratedPrimary };
+    const scanned = Object.entries(progress?.mailboxes || {});
+    const recovered = scanned.length > 0 && scanned.every(([, result]) => result.lastScanStatus === 'complete') &&
+      scanned.some(([key]) => automation.gmailMailboxes?.[key]?.lastScanStatus !== 'complete');
+    const status = failed ? 'sync_error' : recovered ? 'scan_complete' : undefined;
     return {
-      data: { ...current, bankAutomation: failed ? withLog(updated, { at, status: 'sync_error' }) : updated },
+      data: { ...current, bankAutomation: status ? withLog(updated, { at, status, scanErrors: progress?.scanErrors?.length ? progress.scanErrors : undefined }) : updated },
       result: undefined,
     };
   });

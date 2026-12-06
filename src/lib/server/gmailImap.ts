@@ -60,7 +60,8 @@ export function gmailMailboxSettings(automation?: BankAutomation) {
   const mailboxes = gmailConfig().map(config => {
     const progress = config.state === 'ready' ? gmailMailboxProgress(automation, config.account.key, config.slot === 1) : undefined;
     return { slot: config.slot, state: config.state, lastConnectedAt: progress?.lastConnectedAt,
-      lastSyncedAt: progress?.completedAt, lastScanStatus: progress?.lastScanStatus };
+      lastSyncedAt: progress?.completedAt, lastScanStatus: progress?.lastScanStatus, scanErrorStage: progress?.scanErrorStage,
+      checked: progress?.checked, added: progress?.added };
   });
   return { configured: mailboxes.some(mailbox => mailbox.state === 'ready'), mailboxes,
     importFrom: cutoff == null ? undefined : new Date(cutoff).toISOString(), invalidImportFrom: cutoff === null };
@@ -133,7 +134,9 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
   filters: { from: string }[], rules: ReturnType<typeof gmailSenders>, lock: string, started: number, cutoff?: number) {
   const deliveries: Promise<void>[] = [];
   let added = 0;
+  let checked = 0;
   const progress = gmailMailboxProgress(automation, account.key, account.slot === 1);
+  let scanErrorStage: NonNullable<GmailMailboxProgress['scanErrorStage']> = 'connect';
   try {
     const scannedProgress = await withGmailMailbox(account, async (client, uidValidity): Promise<GmailMailboxProgress> => {
       const mailbox = `${account.key}:${uidValidity}`;
@@ -144,6 +147,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
       const scanFrom = saved ? Date.parse(saved.since) : progress.completedAt ?
         Date.parse(progress.completedAt) - day : cutoffSearchStart ?? started - 3 * day;
       const since = new Date(Math.max(scanFrom, cutoffSearchStart ?? scanFrom)).toISOString();
+      scanErrorStage = 'search';
       const found = await client.search({
         since: new Date(since), ...(filters.length === 1 ? filters[0] : { or: filters }),
       }, { uid: true });
@@ -156,6 +160,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         const uidReceipt = gmailReceipt(account.user, uidValidity, uid);
         if (automation?.processedMessageIds?.[uidReceipt.externalId]) {
           if (!loggedDuplicate) {
+            scanErrorStage = 'save';
             const duplicate = await ingestBankAlert(familyCode, { receipt: uidReceipt, source: 'PARSER_EMAIL', gmailLock: lock });
             if (duplicate.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
             loggedDuplicate = true;
@@ -164,6 +169,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
           continue;
         }
         scanned++;
+        scanErrorStage = 'read';
         if (cutoff !== undefined) {
           const metadata = await client.fetchOne(String(uid), { internalDate: true }, { uid: true });
           if (!metadata) { lastUid = uid; continue; }
@@ -175,6 +181,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         const row = await client.fetchOne(String(uid), {
           uid: true, emailId: true, size: true, source: { start: 0, maxLength: maximumSourceSize }, internalDate: true,
         }, { uid: true });
+        if (row && row.source) checked++;
         let receipt = uidReceipt;
         let alert;
         if (row && row.source && row.size !== undefined && row.size <= maximumSourceSize) {
@@ -190,6 +197,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
             }
           } catch { /* The unrecognized message is logged below. */ }
         }
+        scanErrorStage = 'save';
         const result = await ingestBankAlert(familyCode, { receipt, alert, source: 'PARSER_EMAIL', gmailLock: lock });
         if (result.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
         if (result.tx) {
@@ -200,12 +208,12 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
       }
       const lastConnectedAt = new Date().toISOString();
       return lastUid < (uids.at(-1) ?? lastUid) ?
-        { ...progress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt, lastScanStatus: 'partial' } :
-        { completedAt: startedAt, lastConnectedAt, lastScanStatus: 'complete' };
+        { ...progress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt, lastScanStatus: 'partial', scanErrorStage: undefined, checked, added } :
+        { completedAt: startedAt, lastConnectedAt, lastScanStatus: 'complete', checked, added };
     });
     return { progress: scannedProgress, added, deliveries };
   } catch {
-    return { progress: { ...progress, lastScanStatus: 'error' } satisfies GmailMailboxProgress, added, deliveries };
+    return { progress: { ...progress, lastScanStatus: 'error', scanErrorStage, checked, added } satisfies GmailMailboxProgress, added, deliveries };
   }
 }
 
@@ -221,6 +229,7 @@ export async function syncGmail(familyCode: string) {
   const started = Date.now();
   let added = 0;
   let deliveries: Promise<void>[] = [];
+  let checked = 0;
   try {
     const rules = gmailSenders();
     const filters = Array.from(new Set(Object.values(rules).flat())).map(from => ({ from }));
@@ -228,6 +237,7 @@ export async function syncGmail(familyCode: string) {
     const results = await Promise.all(accounts.map(account =>
       scanMailbox(familyCode, account, bankAutomation, filters, rules, lock, started, cutoff)));
     added = results.reduce((count, result) => count + result.added, 0);
+    checked = results.reduce((count, result) => count + (result.progress.checked ?? 0), 0);
     deliveries = results.flatMap(result => result.deliveries);
     accounts.forEach((account, index) => {
       if (results[index].progress.lastScanStatus === 'error') failedMailboxes.push(account.slot);
@@ -235,13 +245,17 @@ export async function syncGmail(familyCode: string) {
     await finishGmailSync(familyCode, lock, {
       mailboxes: Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
       migratedPrimary: accounts.some(account => account.slot === 1),
+      scanErrors: accounts.flatMap((account, index) => {
+        const stage = results[index].progress.scanErrorStage;
+        return stage ? [{slot: account.slot, stage}] : [];
+      }),
     }, Boolean(failedMailboxes.length));
     await Promise.allSettled(deliveries);
     const status = failedMailboxes.length ? 'error' :
       results.some(result => result.progress.lastScanStatus === 'partial') ? 'partial' : 'complete';
-    return { status, added, failedMailboxes };
+    return { status, added, checked, failedMailboxes };
   } catch {
     await Promise.allSettled([finishGmailSync(familyCode, lock, undefined, true), ...deliveries]);
-    return { status: 'error', added };
+    return { status: 'error', added, checked };
   }
 }

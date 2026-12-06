@@ -9,7 +9,7 @@ function source(file, dependencies = {}, globals = {}) {
   return exports;
 }
 const helpers = source('src/lib/utils/cardManagement.ts');
-const planner = source('src/lib/utils/cardReminders.ts', {'./cardManagement': helpers});
+const planner = source('src/lib/utils/cardReminders.ts', {'./cardManagement': helpers, './calendar': source('src/lib/utils/calendar.ts')});
 const wallet = {id: 'test-card', type: 'CREDIT', isArchived: false, creditDetails: {remindersEnabled: true, statement: {period: '2026-10', dueDate: '2026-10-23', amount: 100, paid: 25}}};
 for (const days of [5, 3, 1, 0]) {
   const before = JSON.stringify(wallet);
@@ -25,6 +25,13 @@ for (const patch of [{remindersEnabled: false}, {statement: undefined}, {stateme
 for (const patch of [{type: 'CASH'}, {isArchived: true}]) assert.equal(planner.planCardReminders([{...wallet, ...patch}], new Date('2026-10-18T02:00:00Z')).length, 0);
 assert.throws(() => planner.validateStatementDate({...wallet.creditDetails.statement, dueDate: '2026-02-29'}));
 planner.validateStatementDate({...wallet.creditDetails.statement, dueDate: '2028-02-29'});
+const review = {...wallet, dueDay: 5, creditDetails: {reviewScheduleEnabled: true}};
+assert.equal(planner.nextScheduledDueDate(5, new Date('2026-12-06T02:00:00Z')), '2027-01-05');
+const reviewPlan = planner.planCardReminders([review], new Date('2026-12-31T02:00:00Z'))[0];
+assert.equal(reviewPlan.dueDate, '2027-01-05');
+assert.equal(reviewPlan.days, 5);
+assert.equal(reviewPlan.kind, 'review');
+assert.equal(helpers.remainingStatement({amount: 3_000_000, paid: 1_000_000}), 2_000_000);
 const runner = source('src/lib/server/cardReminderRunner.ts');
 assert.equal(runner.authorizeCron('Bearer abc', 'abc'), false);
 assert.equal(runner.authorizeCron('Bearer ' + 'x'.repeat(32), 'x'.repeat(32)), true);

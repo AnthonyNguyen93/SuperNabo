@@ -13,7 +13,9 @@ import { X, Zap, Check, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, Sparkl
 import confetti from 'canvas-confetti';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { defaultManualTriageThreshold, needsManualBankTriage } from '@/lib/utils/bankTriage';
-import { transactionWarnings } from '@/lib/utils/transactionWarnings';
+import { maxManualTransactionVnd } from '@/lib/utils/vndInput';
+import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConfirmation';
+import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
 
 interface SmartPasteModalProps {
   isOpen: boolean;
@@ -46,6 +48,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   const [items, setItems] = useState<ParsedItem[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
   const [threshold, setThreshold] = useState<number | undefined>(sandbox ? defaultManualTriageThreshold : undefined);
+  const [approvedDeficit, setApprovedDeficit] = useState('');
   const [approvedCredit, setApprovedCredit] = useState('');
 
   const defaultMember = members.find((m) => m.isDefault)?.id || members[0]?.id || 'FAMILY';
@@ -90,6 +93,8 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
 
   if (!isOpen) return null;
   const warnings = transactionWarnings(wallets, items);
+  const deficitKey = balanceConfirmationKey(warnings.negative);
+  const unconfirmedDeficit = Boolean(deficitKey && approvedDeficit !== deficitKey);
   const creditConfirmation = warnings.cardCredits.map(wallet => `${wallet.id}:${wallet.balance}`).join('|');
   const pendingCount = threshold === undefined ? 0 : items.filter(item => needsManualBankTriage(item, threshold)).length;
 
@@ -103,12 +108,16 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   };
 
   const handleSaveAllTransactions = () => {
-    if (threshold === undefined || rejected.length || (creditConfirmation && approvedCredit !== creditConfirmation)) return;
+    if (threshold === undefined || unconfirmedDeficit || rejected.length || (creditConfirmation && approvedCredit !== creditConfirmation)) return;
     if (items.length === 0) {
       alert('Chưa có giao dịch nào được nhận diện');
       return;
     }
 
+    if (items.some(item => item.amount > maxManualTransactionVnd)) {
+      alert(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
+      return;
+    }
     const invalid = items.some(item => !Number.isSafeInteger(item.amount) || item.amount <= 0 ||
       !item.date || !sourceWallets(wallets, item.type).some(wallet => wallet.id === item.walletId) ||
       (item.type === TransactionType.TRANSFER && (item.walletId === item.toWalletId ||
@@ -249,9 +258,8 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
             <ul className="list-inside list-disc">{rejected.map((text, index) => <li key={index}>{text}</li>)}</ul>
           </div>}
           {pendingCount > 0 && <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{pendingCount} giao dịch sẽ vào Hộp Chờ Xác Nhận.</p>}
-          {warnings.negative.map(wallet => <p key={wallet.id} role="status" className="text-sm text-amber-800 dark:text-amber-300">
-            {wallet.name} sẽ âm {formatVND(Math.abs(wallet.balance))} sau khi lưu.
-          </p>)}
+          <NegativeBalanceConfirmation wallets={warnings.negative} checked={approvedDeficit === deficitKey}
+            onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
           {creditConfirmation && <label className="flex gap-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
             <input type="checkbox" checked={approvedCredit === creditConfirmation} onChange={event => setApprovedCredit(event.target.checked ? creditConfirmation : '')}/>
             Tôi xác nhận số dư có sau khi chuyển · {warnings.cardCredits.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
@@ -439,7 +447,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         <div className="shrink-0 p-3 sm:p-4 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 z-30 pb-[max(14px,env(safe-area-inset-bottom))] w-full">
           <button
             type="button"
-            disabled={threshold === undefined || items.length === 0 || rejected.length > 0 || Boolean(creditConfirmation && approvedCredit !== creditConfirmation)}
+            disabled={threshold === undefined || unconfirmedDeficit || items.length === 0 || rejected.length > 0 || Boolean(creditConfirmation && approvedCredit !== creditConfirmation)}
             onClick={handleSaveAllTransactions}
             className={`w-full min-h-[48px] py-3 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center space-x-2 transition-all shadow-lg cursor-pointer active:scale-98 ${
               items.length > 0

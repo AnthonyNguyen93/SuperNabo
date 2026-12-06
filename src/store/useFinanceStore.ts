@@ -24,6 +24,10 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
 
 let isPushingLock = false;
 let pendingPush = false;
+function deletionTime(updatedAt?: string) {
+  return new Date(Math.max(Date.now(), Date.parse(updatedAt || '') || 0)).toISOString();
+}
+
 type StagedNotebookRestore = { rollback: () => void; commit: () => void };
 
 export interface DataSnapshot {
@@ -38,6 +42,7 @@ export interface DataSnapshot {
     members: MemberProfile[];
     deletedTxIds: Record<string, string>;
     deletedWalletIds?: Record<string, string>;
+    deletedCategoryIds?: Record<string, string>;
     deletedMemberIds?: Record<string, string>;
   };
 }
@@ -50,6 +55,7 @@ interface FinanceState {
   snapshots: DataSnapshot[];
   deletedTxIds: Record<string, string>; // txId -> deletedAt ISO string
   deletedWalletIds: Record<string, string>;
+  deletedCategoryIds: Record<string, string>;
   deletedMemberIds: Record<string, string>;
   familySyncCode: string;
   pendingCloudWrite: boolean;
@@ -72,6 +78,7 @@ interface FinanceState {
   updateTransaction: (id: string, updates: Partial<Transaction>) => void;
   confirmBankTransaction: (id: string, choice: TriageChoice) => Transaction;
   deleteTransaction: (id: string) => void;
+  deletePhoneEntries: (ids: ReadonlySet<string>, stage?: () => StagedNotebookRestore) => void;
 
   // Actions - Ví
   addWallet: (wallet: Omit<Wallet, 'id' | 'createdAt' | 'updatedAt'>) => Wallet;
@@ -131,6 +138,7 @@ export const useFinanceStore = create<FinanceState>()(
               deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
               deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
               deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
+              deletedCategoryIds: merged.deletedCategoryIds || current.deletedCategoryIds,
               lastSyncedAt: new Date().toISOString(),
               syncStatus: 'synced',
             });
@@ -152,6 +160,7 @@ export const useFinanceStore = create<FinanceState>()(
                 deletedTxIds: current.deletedTxIds,
                 deletedWalletIds: current.deletedWalletIds,
                 deletedMemberIds: current.deletedMemberIds,
+                deletedCategoryIds: current.deletedCategoryIds,
                 familySyncCode: current.familySyncCode,
                 lastUpdated: new Date().toISOString(),
               },
@@ -172,11 +181,23 @@ export const useFinanceStore = create<FinanceState>()(
           deletedTxIds: merged.deletedTxIds || current.deletedTxIds,
           deletedWalletIds: merged.deletedWalletIds || current.deletedWalletIds,
           deletedMemberIds: merged.deletedMemberIds || current.deletedMemberIds,
+          deletedCategoryIds: merged.deletedCategoryIds || current.deletedCategoryIds,
           lastServerUpdate,
           lastSyncedAt: new Date().toISOString(),
           syncStatus: isPushingLock ? 'syncing' : 'synced',
         });
         broadcastChange();
+      }
+
+      function removeTransactions(state: FinanceState, ids: ReadonlySet<string>) {
+        if (!ids.size) return;
+        const transactions = state.transactions.filter(tx => !ids.has(tx.id));
+        const byId = new Map(state.transactions.map(tx => [tx.id, tx]));
+        const removed = Object.fromEntries(Array.from(ids, id => [id, deletionTime(byId.get(id)?.updatedAt)]));
+        set({ transactions, wallets: recalculateWalletBalances(state.wallets, transactions),
+          deletedTxIds: mergeTombstones(state.deletedTxIds, removed) });
+        broadcastChange();
+        void get().pushToCloud();
       }
 
       function replaceFinanceData(data: DataSnapshot['data'], title: string, stage?: () => StagedNotebookRestore) {
@@ -205,11 +226,13 @@ export const useFinanceStore = create<FinanceState>()(
         const txs = replacement(current.transactions, data.transactions, current.deletedTxIds, data.deletedTxIds);
         const wallets = replacement(current.wallets, migrateWalletBalances(data.wallets, data.transactions), current.deletedWalletIds, data.deletedWalletIds);
         const members = replacement(current.members, data.members, current.deletedMemberIds, data.deletedMemberIds);
+        const categories = replacement(current.categories, migrateCategories(data.categories, data.deletedCategoryIds),
+          current.deletedCategoryIds, data.deletedCategoryIds);
         const prepared = {
           wallets: recalculateWalletBalances(wallets.rows, txs.rows),
           transactions: txs.rows,
           members: members.rows,
-          categories: migrateCategories(data.categories).map(category => ({ ...category, updatedAt: now })),
+          categories: categories.rows, deletedCategoryIds: categories.deleted,
           deletedTxIds: txs.deleted, deletedWalletIds: wallets.deleted, deletedMemberIds: members.deleted,
         };
         // Persist the recovery point before mutating any finance record.
@@ -221,7 +244,7 @@ export const useFinanceStore = create<FinanceState>()(
           } catch (error) {
             try {
               set({ wallets: current.wallets, transactions: current.transactions, categories: current.categories, members: current.members,
-                deletedTxIds: current.deletedTxIds, deletedWalletIds: current.deletedWalletIds, deletedMemberIds: current.deletedMemberIds });
+                deletedTxIds: current.deletedTxIds, deletedWalletIds: current.deletedWalletIds, deletedMemberIds: current.deletedMemberIds, deletedCategoryIds: current.deletedCategoryIds });
             } finally { restore.rollback(); }
             throw error;
           }
@@ -242,6 +265,7 @@ export const useFinanceStore = create<FinanceState>()(
         deletedTxIds: {},
         deletedWalletIds: {},
         deletedMemberIds: {},
+        deletedCategoryIds: {},
         familySyncCode: '',
         pendingCloudWrite: false,
         selectedYear: new Date().getFullYear(),
@@ -347,6 +371,7 @@ export const useFinanceStore = create<FinanceState>()(
           try {
             const res = await fetch('/api/v1/sync', {
               method: 'POST',
+              signal: AbortSignal.timeout(20_000),
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 wallets: state.wallets,
@@ -356,6 +381,7 @@ export const useFinanceStore = create<FinanceState>()(
                 deletedTxIds: state.deletedTxIds,
                 deletedWalletIds: state.deletedWalletIds,
                 deletedMemberIds: state.deletedMemberIds,
+                deletedCategoryIds: state.deletedCategoryIds,
                 updatedBy: 'CLIENT_DEVICE',
               }),
             });
@@ -502,21 +528,26 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         deleteTransaction: (id) => {
-          if (get().transactions.some(tx => tx.id === id && tx.phoneTradeRole)) return;
-          const now = new Date().toISOString();
-          set((state) => {
-            const updatedTransactions = state.transactions.filter((t) => t.id !== id);
-            const updatedWallets = recalculateWalletBalances(state.wallets, updatedTransactions);
+          const state = get();
+          const transaction = state.transactions.find(tx => tx.id === id);
+          if (!transaction || transaction.phoneTradeRole) return;
+          removeTransactions(state, new Set([id]));
+        },
 
-            return {
-              transactions: updatedTransactions,
-              wallets: updatedWallets,
-              deletedTxIds: { ...state.deletedTxIds, [id]: now },
-            };
-          });
-
-          broadcastChange();
-          get().pushToCloud();
+        deletePhoneEntries: (ids, stage) => {
+          const state = get();
+          const notebook = stage?.();
+          try {
+            removeTransactions(state, ids);
+          } catch (error) {
+            try {
+              set({ transactions: state.transactions, wallets: state.wallets, deletedTxIds: state.deletedTxIds });
+            } finally {
+              notebook?.rollback();
+            }
+            throw error;
+          }
+          notebook?.commit();
         },
 
         addWallet: (walletData) => {
@@ -576,14 +607,22 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         deleteWallet: (id) => {
-          const now = new Date().toISOString();
-          set((state) => ({
-            wallets: state.wallets.filter((w) => w.id !== id),
-            transactions: state.transactions.filter((t) => t.walletId !== id && t.toWalletId !== id),
-            deletedWalletIds: { ...state.deletedWalletIds, [id]: now },
-          }));
+          const state = get();
+          const wallet = state.wallets.find(row => row.id === id);
+          if (!wallet) return;
+          const related = state.transactions.filter(tx => tx.walletId === id || tx.toWalletId === id);
+          if (related.some(tx => tx.phoneTradeRole)) throw Error('Ví đang gắn với Máy mua bán. Hãy xử lý giao dịch liên kết trước.');
+          const ids = new Set(related.map(tx => tx.id));
+          const transactions = state.transactions.filter(tx => !ids.has(tx.id));
+          set({
+            wallets: recalculateWalletBalances(state.wallets.filter(row => row.id !== id), transactions),
+            transactions,
+            deletedTxIds: mergeTombstones(state.deletedTxIds,
+              Object.fromEntries(related.map(tx => [tx.id, deletionTime(tx.updatedAt)]))),
+            deletedWalletIds: { ...state.deletedWalletIds, [id]: deletionTime(wallet.updatedAt) },
+          });
           broadcastChange();
-          get().pushToCloud();
+          void get().pushToCloud();
         },
 
         addCategory: (catData) => {
@@ -611,6 +650,7 @@ export const useFinanceStore = create<FinanceState>()(
         deleteCategory: (id) => {
           set((state) => ({
             categories: state.categories.filter((c) => c.id !== id),
+            deletedCategoryIds: { ...state.deletedCategoryIds, [id]: deletionTime(state.categories.find(category => category.id === id)?.updatedAt) },
           }));
           broadcastChange();
           get().pushToCloud();
@@ -683,6 +723,7 @@ export const useFinanceStore = create<FinanceState>()(
               deletedTxIds: { ...state.deletedTxIds },
               deletedWalletIds: { ...state.deletedWalletIds },
               deletedMemberIds: { ...state.deletedMemberIds },
+              deletedCategoryIds: { ...state.deletedCategoryIds },
             },
           };
 
@@ -710,7 +751,7 @@ export const useFinanceStore = create<FinanceState>()(
           const state = get();
           replaceFinanceData({
             wallets: state.wallets.map(wallet => ({ ...wallet, balance: 0, initialBalance: 0 })),
-            transactions: [], categories: state.categories, members: state.members, deletedTxIds: {},
+            transactions: [], categories: state.categories, members: state.members, deletedTxIds: {}, deletedCategoryIds: state.deletedCategoryIds,
           }, 'Trước khi làm sạch về 0đ');
           return true;
         },
@@ -831,7 +872,7 @@ export const useFinanceStore = create<FinanceState>()(
           ];
 
           replaceFinanceData({
-            wallets: demoWallets.map(wallet => ({ ...wallet, initialBalance: wallet.initialBalance ?? wallet.balance })), transactions: demoTxs, categories: get().categories,
+            wallets: demoWallets.map(wallet => ({ ...wallet, initialBalance: wallet.initialBalance ?? wallet.balance })), transactions: demoTxs, categories: get().categories, deletedCategoryIds: get().deletedCategoryIds,
             members: get().members, deletedTxIds: {},
           }, 'Trước khi nạp dữ liệu mẫu');
           set({ selectedYear: 2026, selectedMonth: 8 });
@@ -850,6 +891,7 @@ export const useFinanceStore = create<FinanceState>()(
               deletedTxIds: state.deletedTxIds,
               deletedWalletIds: state.deletedWalletIds,
               deletedMemberIds: state.deletedMemberIds,
+              deletedCategoryIds: state.deletedCategoryIds,
               exportedAt: new Date().toISOString(),
               ...(notebook ? { notebook: validateResource('notebook', notebook) } : {}),
               version: notebook ? '1.5.0' : '1.4.0',
@@ -877,7 +919,7 @@ export const useFinanceStore = create<FinanceState>()(
                 Number.isFinite(tx.amount) && tx.amount > 0 && typeof tx.date === 'string') ||
               (data.categories !== undefined && !validRows(data.categories)) ||
               (data.members !== undefined && !validRows(data.members)) ||
-              ![data.deletedTxIds, data.deletedWalletIds, data.deletedMemberIds].every(validTombstones) ||
+              ![data.deletedTxIds, data.deletedWalletIds, data.deletedMemberIds, data.deletedCategoryIds].every(validTombstones) ||
               ((data.familyId || data.familySyncCode) && (data.familyId || data.familySyncCode) !== get().familySyncCode)) return false;
             const notebook = data.notebook === undefined ? undefined : validateResource('notebook', data.notebook) as Notebook;
             if (notebook && !stageNotebook) return false;
@@ -1009,7 +1051,7 @@ export const useFinanceStore = create<FinanceState>()(
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         state.wallets = sortWallets(migrateWalletBalances(state.wallets, state.transactions));
-        state.categories = migrateCategories(state.categories);
+        state.categories = migrateCategories(state.categories, state.deletedCategoryIds);
 
       },
       partialize: (state) => ({
@@ -1020,6 +1062,7 @@ export const useFinanceStore = create<FinanceState>()(
         deletedTxIds: state.deletedTxIds,
         deletedWalletIds: state.deletedWalletIds,
         deletedMemberIds: state.deletedMemberIds,
+        deletedCategoryIds: state.deletedCategoryIds,
         snapshots: state.snapshots,
         familySyncCode: state.familySyncCode,
         pendingCloudWrite: state.pendingCloudWrite,

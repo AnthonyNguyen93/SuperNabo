@@ -9,7 +9,7 @@ import { format } from 'date-fns';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ProductPrices } from './ProductPrices';
-import { useNotebookCloud } from './useNotebookCloud';
+import type { useNotebookCloud } from './useNotebookCloud';
 import type { Notebook } from '@/lib/utils/phoneNotebook';
 import { categoryDisplayName, DEVICE_MEMBER_KEY, resolveDeviceMember } from '@/lib/utils/memberPresentation';
 import { MemberProfile } from '@/types';
@@ -50,7 +50,7 @@ import {
   Send,
 } from 'lucide-react';
 
-export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolean; focusTrade?: string; bankTransaction?: Transaction }> = ({ openAccess, openNotebook, focusTrade, bankTransaction }) => {
+export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnType<typeof useNotebookCloud>; openNotebook?: boolean; focusTrade?: string; bankTransaction?: Transaction }> = ({ openAccess, notebookSync, openNotebook, focusTrade, bankTransaction }) => {
   const {
     familySyncCode,
     fetchFromCloud,
@@ -74,7 +74,6 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
     updateMember,
     deleteMember,
   } = useFinanceStore();
-  const notebookSync = useNotebookCloud('notebook');
   const stageNotebook = useRef(notebookSync.stageRestore);
   stageNotebook.current = notebookSync.stageRestore;
 
@@ -118,6 +117,8 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
   // Web Push Notifications state
   const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>('default');
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
+  const [devices, setDevices] = useState<{memberName?: string; deviceName?: string; updatedAt: string}[]>();
+  const [deviceListError, setDeviceListError] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [deviceMemberId, setDeviceMemberId] = useState<string|null>(null);
   const deviceMember = resolveDeviceMember(members, deviceMemberId);
@@ -144,6 +145,19 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
     checkSub();
   }, []);
 
+  async function loadDevices() {
+    if (process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true') return;
+    setDeviceListError(false);
+    try {
+      const response = await fetch('/api/v1/push?view=devices', {cache: 'no-store', signal: AbortSignal.timeout(10_000)});
+      if (!response.ok) throw Error();
+      const body = await response.json();
+      setDevices(body.devices);
+    } catch { setDeviceListError(true); }
+  }
+
+  useEffect(() => { void loadDevices(); }, []);
+
   const handleTogglePush = async () => {
     setPushLoading(true);
     setPushMessage(null);
@@ -164,6 +178,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
       setPushMessage(err?.message || 'Lỗi khi xử lý thông báo');
     } finally {
       setPushLoading(false);
+      void loadDevices();
     }
   };
 
@@ -192,7 +207,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
     a.href = url;
     a.download = `supernabo-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -349,7 +364,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
                     onClick={() => {
                       setDeviceMemberId(m.id);
                       localStorage.setItem(DEVICE_MEMBER_KEY, m.id);
-                      if (isPushSubscribed) void autoSyncSubscriptionIfNeeded(members, m.id);
+                      if (isPushSubscribed) void autoSyncSubscriptionIfNeeded(members, m.id).then(loadDevices);
                     }}
                     aria-pressed={isSelected}
                     className={`min-h-[44px] min-w-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all cursor-pointer ${
@@ -407,7 +422,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
               )}
             </button>
 
-            {isPushSubscribed && (
+            {(isPushSubscribed || (pushStatus !== 'unsupported' && pushStatus !== 'denied')) && (
               <button
                 type="button"
                 disabled={pushLoading}
@@ -420,6 +435,13 @@ export const SettingsView: React.FC<{ openAccess: boolean; openNotebook?: boolea
             )}
           </div>
 
+          {process.env.NEXT_PUBLIC_DATA_SANDBOX !== 'true' && <details className="border-t pt-2 text-sm">
+            <summary className="cursor-pointer font-semibold">Thiết bị đã đăng ký{devices ? ` (${devices.length})` : ''}</summary>
+            {deviceListError ? <button type="button" className="underline" onClick={() => void loadDevices()}>Tải lại danh sách</button> :
+              devices?.length ? <ul className="mt-2 space-y-1">{devices.map((device, index) => <li key={index} className="break-words">
+                {device.deviceName || 'Thiết bị'} · {device.memberName || 'Thành viên'}
+              </li>)}</ul> : <p className="mt-2">{devices ? 'Chưa có thiết bị nào.' : 'Đang tải danh sách…'}</p>}
+          </details>}
           {pushMessage && (
             <div className="text-xs font-semibold text-center text-indigo-600 dark:text-indigo-400 animate-fade-in">
               {pushMessage}

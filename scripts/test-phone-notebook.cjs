@@ -51,3 +51,8 @@ assert.throws(()=>mergeLegacyQuotes(original,'{}'));
 assert.throws(()=>readNotebook(JSON.stringify({...original,trades:[phone,phone]})));
 assert.equal(summarizeTrades([{...sold,sale:19000000,cashback:5000000}], '').profit,-1100000); // Received cashback cannot mask trade loss in base profit.
 console.log('PASS: phone notebook validation, independent cash dates, realized profit, unsold capital, ranking, fail-closed storage');
+
+const recordedCashbackBeforeSale = {...phone, id:'unsold-cashback', cashback:500_000};
+const withUnsold = summarizeTrades([sold, recordedCashbackBeforeSale], '');
+assert.equal(withUnsold.cashback, sold.cashback + 500_000);
+assert.equal(withUnsold.netProfit, summarizeTrades([sold], '').netProfit);

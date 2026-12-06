@@ -95,3 +95,11 @@ export function mergeLegacyQuotes(notebook: Notebook, raw: string | null): Noteb
   legacy.forEach(q => {if (!ids.has(q.id)) {additional.push(q);ids.add(q.id);}});
   return {...notebook,quotes:[...notebook.quotes,...additional]};
 }
+
+export function phoneDisplayName(phone: Pick<PhoneTrade, 'model' | 'version'>) {
+  const model = phone.model.trim();
+  const version = phone.version.trim();
+  if (!version) return model;
+  const normalized = (value: string) => value.toLowerCase().replace(/\s+/g, '');
+  return normalized(model).endsWith(normalized(version)) ? model : `${model} ${version}`;
+}

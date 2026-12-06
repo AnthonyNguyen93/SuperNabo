@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { PhoneTrade, validTrade } from '@/lib/utils/phoneNotebook';
+import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConfirmation';
+import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
+import { maxManualTransactionVnd } from '@/lib/utils/vndInput';
 import { phoneEntryId } from '@/lib/utils/phoneLedger';
 import { cashbackTags } from '@/lib/utils/creditInsights';
 import { formatVND } from '@/lib/utils/formatters';
@@ -18,26 +21,34 @@ interface Props {
   transactions: Transaction[];
   onSave: (phone: PhoneTrade) => boolean;
   onCancel: () => void;
+  onDelete?: () => void;
 }
 
-export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCancel }: Props) {
+export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCancel, onDelete }: Props) {
+  const missingPurchase = Boolean(initial?.linkedTransactionId && !transactions.some(tx => tx.id === initial.linkedTransactionId));
+  const missingSale = Boolean(initial?.saleTransactionId && !transactions.some(tx => tx.id === initial.saleTransactionId));
   const [id] = useState(() => initial?.id || crypto.randomUUID());
   const [status, setStatus] = useState<PhoneTrade['status']>(initial?.status || 'arriving');
   const [purchaseLink, setPurchaseLink] = useState(!initial || Boolean(initial?.linkedTransactionId || initial?.purchaseWalletId));
   const [saleLink, setSaleLink] = useState(Boolean(initial?.saleTransactionId || initial?.saleWalletId));
   const [buyWallet, setBuyWallet] = useState(initial?.purchaseWalletId || '');
   const [sellWallet, setSellWallet] = useState(initial?.saleWalletId || '');
-  const [buyTx, setBuyTx] = useState(initial?.linkedTransactionId && (!initial.id || initial.linkedTransactionId !== phoneEntryId({ id: initial.id }, 'purchase')) ? initial.linkedTransactionId : '');
-  const [sellTx, setSellTx] = useState(initial?.saleTransactionId && (!initial.id || initial.saleTransactionId !== phoneEntryId({ id: initial.id }, 'sale')) ? initial.saleTransactionId : '');
+  const [buyTx, setBuyTx] = useState(!missingPurchase && initial?.linkedTransactionId && (!initial.id || initial.linkedTransactionId !== phoneEntryId({ id: initial.id }, 'purchase')) ? initial.linkedTransactionId : '');
+  const [sellTx, setSellTx] = useState(!missingSale && initial?.saleTransactionId && (!initial.id || initial.saleTransactionId !== phoneEntryId({ id: initial.id }, 'sale')) ? initial.saleTransactionId : '');
   const [buyDate, setBuyDate] = useState(initial?.purchased || vietnamDate());
   const [sellDate, setSellDate] = useState(initial?.sold || '');
   const [cost, setCost] = useState(String(initial?.cost || ''));
   const [sale, setSale] = useState(String(initial?.sale || ''));
   const [error, setError] = useState('');
 
+  const [approvedDeficit, setApprovedDeficit] = useState('');
+  const priorPurchase = transactions.find(tx => tx.id === initial?.linkedTransactionId || tx.id === buyTx);
+  const negative = purchaseLink ? transactionWarnings(wallets,
+    [{type: TransactionType.EXPENSE, amount: Number(cost), walletId: buyWallet}], priorPurchase).negative : [];
+  const deficitKey = balanceConfirmationKey(negative);
   const purchaseWallets = wallets.filter(wallet => !wallet.isArchived && [WalletType.CHECKING, WalletType.CREDIT].includes(wallet.type));
   const saleWallets = wallets.filter(wallet => !wallet.isArchived && [WalletType.CHECKING, WalletType.CASH].includes(wallet.type));
-  const saleRequired = Boolean(initial?.saleTransactionId || initial?.profitTransactionId);
+  const saleRequired = Boolean((initial?.saleTransactionId && !missingSale) || initial?.profitTransactionId);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,11 +66,16 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
       shopeeXu: formMoney(data, 'shopeeXu'),
       purchaseTag: (formText(data,'purchaseTag') || undefined) as PhoneTrade['purchaseTag'], notes: formText(data, 'notes'),
       purchaseWalletId: purchaseLink ? buyWallet || initial?.purchaseWalletId : undefined,
-      linkedTransactionId: purchaseLink ? buyTx || initial?.linkedTransactionId : undefined,
+      linkedTransactionId: purchaseLink ? buyTx || (!missingPurchase ? initial?.linkedTransactionId : undefined) : undefined,
       saleWalletId: status === 'sold' && saleLink ? sellWallet || initial?.saleWalletId : undefined,
-      saleTransactionId: status === 'sold' && saleLink ? sellTx || initial?.saleTransactionId : undefined,
+      saleTransactionId: status === 'sold' && saleLink ? sellTx || (!missingSale ? initial?.saleTransactionId : undefined) : undefined,
       profitTransactionId: initial?.profitTransactionId,
     };
+    if ((phone.cost !== initial?.cost && phone.cost > maxManualTransactionVnd && !buyTx) ||
+        (phone.sale !== initial?.sale && phone.sale > maxManualTransactionVnd && !sellTx)) {
+      return setError(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
+    }
+    if (deficitKey && approvedDeficit !== deficitKey) return setError('Xác nhận số dư âm trước khi lưu.');
     if (!validTrade(phone)) return setError('Kiểm tra ngày, giá mua và giá bán. Ngày bán không được trước ngày mua.');
     try {
       if (onSave(phone)) onCancel();
@@ -93,14 +109,17 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
       }}>
       <option value="arriving">Đang về</option><option value="holding">Chưa pass</option><option value="sold">Đã pass</option>
     </select></label>
+    {(missingPurchase || missingSale) && <p className="text-sm text-amber-800 dark:text-amber-300 sm:col-span-2">
+      Giao dịch đã liên kết không còn trong lịch sử. Nếu khoản tiền vẫn có thật, hãy chọn giao dịch đang có hoặc xác nhận ví để ghi lại.
+    </p>}
     <LinkFields side="purchase" enabled={purchaseLink} onToggle={setPurchaseLink}
-      locked={Boolean(initial?.linkedTransactionId)} wallets={purchaseWallets} transactions={transactions} phoneId={id}
+      locked={Boolean(initial?.linkedTransactionId && !missingPurchase)} wallets={purchaseWallets} transactions={transactions} phoneId={id}
       walletId={buyWallet} transactionId={buyTx} onWallet={setBuyWallet} onTransaction={value => selectTransaction(value, 'purchase')}/>
     {status === 'sold' && <>
       <label className="min-w-0 text-xs">Ngày bán / nhận tiền *<input className={fieldClass} type="date" value={sellDate} onChange={event => setSellDate(event.target.value)} required/></label>
       <label className="min-w-0 text-xs">Tiền thực thu (đ) *<input className={fieldClass} type="number" min="1" max={1e12} value={sale} onChange={event => setSale(event.target.value)} required/></label>
       <LinkFields side="sale" enabled={saleLink} onToggle={setSaleLink}
-        locked={Boolean(initial?.saleTransactionId)} wallets={saleWallets} transactions={transactions} phoneId={id}
+        locked={Boolean(initial?.saleTransactionId && !missingSale)} wallets={saleWallets} transactions={transactions} phoneId={id}
         walletId={sellWallet} transactionId={sellTx} onWallet={setSellWallet} onTransaction={value => selectTransaction(value, 'sale')}/>
     </>}
     <details className="rounded-xl border p-3 sm:col-span-2">
@@ -119,9 +138,12 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
     <NotebookField name="notes" label="Ghi chú" value={initial?.notes}/>
       </div>
     </details>
+    <NegativeBalanceConfirmation wallets={negative} checked={approvedDeficit === deficitKey}
+      onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
     {error && <p role="alert" className="sm:col-span-2 text-sm text-rose-600">{error}</p>}
     <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={actionClass}>Lưu máy</button>
-      <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm">Hủy</button></div>
+      <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm">Hủy</button>
+      {onDelete && <button type="button" onClick={onDelete} className="rounded-xl border px-3 py-2 text-sm font-semibold text-rose-700 dark:text-rose-300">Xóa máy</button>}</div>
   </form>;
 }
 
@@ -150,6 +172,7 @@ export function PhonePassForm({ phone, wallets, transactions, onSave, onCancel }
     const supported = /^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?\s*(?:tr|triệu))$/i.test(amount);
     const next: PhoneTrade = { ...phone, status: 'sold', sold, sale: supported ? BankParserEngine.parseAmount(amount) : 0,
       saleWalletId: walletId, saleTransactionId: transactionId || undefined };
+    if (!transactionId && next.sale > maxManualTransactionVnd) return setError(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
     if (!validTrade(next)) return setError('Nhập tiền thực thu và chọn ngày pass từ ngày mua trở đi.');
     try {
       if (onSave(next)) onCancel();

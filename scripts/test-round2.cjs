@@ -166,7 +166,7 @@ const rule = (rewardUnit, capAmount, capPeriod = 'STATEMENT_CYCLE') => ({
 
   const { phoneNetProfit, summarizeTrades, readNotebook } = load('src/lib/utils/phoneNotebook.ts');
   const { validateResource } = load('src/lib/utils/notebookSync.ts');
-  const { planPhoneLedger, phoneEntryId } = load('src/lib/utils/phoneLedger.ts');
+  const { planPhoneLedger, phoneEntryId, planPhoneDeletion } = load('src/lib/utils/phoneLedger.ts');
   const phone = { id: 'case1', model: 'Phone test', brand: '', version: '', condition: '', activated: '',
     purchased: '2026-11-28', cost: 3_000_000, fees: 50_000, card: '', status: 'sold', sold: '2026-12-03',
     sale: 4_000_000, cashback: 150_000, shopeeXu: 300_000, purchaseTag: 'shopee', notes: '',
@@ -225,5 +225,20 @@ const rule = (rewardUnit, capAmount, capPeriod = 'STATEMENT_CYCLE') => ({
   const prior = store.getState().transactions.length;
   assert.equal(store.getState().savePhoneLedger({ ...phone, id: 'case2', purchased: '2026-11-29', sold: '2026-12-01' }, () => false), false);
   assert.equal(store.getState().transactions.length, prior);
+  const linkedSaleDeletion = planPhoneDeletion(recognizedPhone, allRows, plan.writes.find(tx => tx.phoneTradeRole === 'sale'));
+  assert.equal(linkedSaleDeletion.ids.size, 2);
+  assert.equal(linkedSaleDeletion.phone.saleTransactionId, undefined);
+  assert.equal(linkedSaleDeletion.phone.profitTransactionId, undefined);
+  assert.equal(linkedSaleDeletion.phone.linkedTransactionId, plan.phone.linkedTransactionId);
+  const fullDeletion = planPhoneDeletion(recognizedPhone, allRows);
+  assert.equal(fullDeletion.ids.size, 3);
+  let completed = false;
+  store.getState().deletePhoneEntries(fullDeletion.ids, () => ({ rollback() { assert.fail('unexpected rollback'); }, commit() { completed = true; } }));
+  assert.ok(completed);
+  assert.equal(store.getState().transactions.length, allRows.length - 3);
+  assert.equal(store.getState().wallets.find(w => w.id === jcb.id).balance,
+    recalculateWalletBalances(wallets, allRows.filter(tx => !fullDeletion.ids.has(tx.id))).find(w => w.id === jcb.id).balance);
+  const mergedAfterDelete = mergeFullState(store.getState(), { wallets, transactions: allRows });
+  assert.equal(mergedAfterDelete.transactions.length, allRows.length - 3, 'stale copy cannot resurrect a deleted phone movement');
   console.log('PASS: Round 2 logout, parser, profile activation, shared limits, cashback, free cash, report scopes and idempotent phone ledger.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -5,17 +5,18 @@ import { TransactionType, type Transaction, type Wallet } from '@/types';
 import { prefillPhoneTrade } from '@/lib/utils/bankTriage';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { formatVND } from '@/lib/utils/formatters';
-import { phoneNetProfit, summarizeTrades, type PhoneTrade } from '@/lib/utils/phoneNotebook';
+import { phoneDisplayName, phoneNetProfit, summarizeTrades, type PhoneTrade } from '@/lib/utils/phoneNotebook';
 import { PhonePassForm, PhoneTradeForm } from './PhoneTradeForm';
 import { actionClass, fieldClass } from './NotebookFields';
 
 const secondary = 'rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-40';
 
-export function PhoneTrades({ trades, wallets, transactions, onSave, onRecognize, focusTrade, bankTransaction, disabled, onEditingChange }: {
+export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, onRecognize, focusTrade, bankTransaction, disabled, onEditingChange }: {
   trades: PhoneTrade[];
   wallets: Wallet[];
   transactions: Transaction[];
   onSave: (phone: PhoneTrade) => boolean;
+  onDelete: (phone: PhoneTrade, onDeleted: () => void) => void;
   onRecognize: (phone: PhoneTrade) => void;
   focusTrade?: string;
   bankTransaction?: Transaction;
@@ -70,7 +71,7 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onRecognize
   const summary = [
     ['Đã mua', `${stats.purchasedCount} máy`], ['Đã pass', `${stats.soldCount} máy`],
     ['Tiền đã thu', formatVND(stats.sales)], ['Hoàn thẻ đã nhận', formatVND(stats.cashback)],
-    ['Lời bán máy', formatVND(stats.gains)], ['Lỗ bán máy', formatVND(stats.losses)], ['Lãi ròng gồm hoàn thẻ', formatVND(stats.netProfit)],
+    ['Lời bán máy', formatVND(stats.gains)], ['Lỗ bán máy', formatVND(stats.losses)], ['Lãi ròng máy đã pass', formatVND(stats.netProfit)],
   ];
 
   return <div className="space-y-5">
@@ -98,12 +99,16 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onRecognize
           setEditing(isBankSale && !phone ? null : prefillPhoneTrade(bankTransaction, bankWallet, phone));
         }}>
           <option value="">{isBankSale ? 'Chọn máy' : 'Tạo bản ghi máy mới'}</option>
-          {attachable.map(phone => <option key={phone.id} value={phone.id}>{phone.model} {phone.version} · {phone.purchased}</option>)}
+          {attachable.map(phone => <option key={phone.id} value={phone.id}>{phoneDisplayName(phone)} · {phone.purchased}</option>)}
         </select>
       </label>
     )}
     {editing && <PhoneTradeForm key={editing === 'new' ? 'new' : editing.id || editing.linkedTransactionId || editing.saleTransactionId}
       initial={editing === 'new' ? undefined : editing} wallets={wallets} transactions={transactions} onSave={onSave}
+      onDelete={editing !== 'new' && trades.some(phone => phone.id === editing.id) ? () => {
+        const existing = trades.find(phone => phone.id === editing.id);
+        if (existing) onDelete(existing, () => { setEditing(null); setAttachTarget(''); });
+      } : undefined}
       onCancel={() => { setEditing(null); setAttachTarget(''); }} />}
 
     <div className="grid grid-cols-2 gap-3">
@@ -120,21 +125,28 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onRecognize
         const net = phoneNetProfit(phone);
         const margin = net - phone.cashback;
         const postedProfit = transactions.some(tx => tx.id === phone.profitTransactionId && tx.phoneTradeId === phone.id);
+        const linkedPurchase = transactions.some(tx => tx.id === phone.linkedTransactionId ||
+          (tx.phoneTradeId === phone.id && tx.phoneTradeRole === 'purchase'));
         const linkedSale = transactions.some(tx => tx.id === phone.saleTransactionId && tx.phoneTradeId === phone.id);
         return <article key={phone.id} className="space-y-3 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <h3 className="break-words font-bold">{phone.model} {phone.version}</h3>
+            <h3 className="break-words font-bold">{phoneDisplayName(phone)}</h3>
             <span className="rounded-lg border px-2 py-1 text-xs font-semibold">{sold ? 'Đã pass' : 'Chưa pass'}</span>
           </div>
           <p className="text-sm">+1 · Mua {formatVND(phone.cost)}<span className="block text-xs text-slate-600 dark:text-slate-300">
             {phone.purchased}{phone.card ? ` · ${phone.card}` : ''}</span></p>
+          {!linkedPurchase && <p className="text-xs text-amber-800 dark:text-amber-300">Chưa có giao dịch mua trong lịch sử. Mở Sửa thông tin để gắn hoặc ghi nhận giao dịch.</p>}
           {sold && <p className="text-sm">Thu {formatVND(phone.sale)} · {margin < 0 ? 'Lỗ' : margin > 0 ? 'Lời' : 'Hòa vốn'}{margin !== 0 && ` ${formatVND(Math.abs(margin))}`}
             <span className="block text-xs text-slate-600 dark:text-slate-300">{phone.sold}</span></p>}
-          {phone.cashback > 0 && <p className="text-sm">Hoàn thẻ {formatVND(phone.cashback)}</p>}
+          {phone.cashback > 0 && <p className="text-sm">Hoàn thẻ ghi trong sổ {formatVND(phone.cashback)}{!sold && ' · chưa tính vào lãi máy đã pass'}</p>}
           <div className="flex flex-wrap gap-2">
             {!sold && passId !== phone.id && <button type="button" disabled={disabled} className={actionClass}
               onClick={() => { setPassId(phone.id); setEditing(null); }}>Ghi nhận pass</button>}
             <button type="button" disabled={disabled} className={secondary} onClick={() => { setPassId(undefined); setEditing(phone); }}>Sửa thông tin</button>
+            <button type="button" disabled={disabled} className={`${secondary} text-rose-700 dark:text-rose-300`} onClick={() => onDelete(phone, () => {
+              if (editing !== 'new' && editing?.id === phone.id) setEditing(null);
+              if (passId === phone.id) setPassId(undefined);
+            })}>Xóa máy</button>
           </div>
           {passId === phone.id && <PhonePassForm phone={phone} wallets={wallets} transactions={transactions}
             onSave={onSave} onCancel={() => setPassId(undefined)} />}

@@ -12,7 +12,9 @@ import { defaultWallet, sourceWallets, transferPair } from '@/lib/parser/walletM
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression } from '@/lib/utils/calculator';
-import { transactionWarnings } from '@/lib/utils/transactionWarnings';
+import { maxManualTransactionVnd, validVndExpression } from '@/lib/utils/vndInput';
+import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConfirmation';
+import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
 import { Calculator, Check, X } from 'lucide-react';
 
 interface TransactionFormModalProps {
@@ -122,6 +124,7 @@ function OpenTransactionForm({
   const [note, setNote] = useState(editingTransaction?.note || '');
   const [date, setDate] = useState(editingTransaction?.date?.slice(0, 10) || vietnamDate());
   const [error, setError] = useState('');
+  const [approvedDeficit, setApprovedDeficit] = useState('');
   const [approvedCredit, setApprovedCredit] = useState('');
   const calc = useRef<HTMLDivElement>(null);
   const sources = sourceWallets(wallets, type);
@@ -134,9 +137,11 @@ function OpenTransactionForm({
   const bestCard = type === TransactionType.EXPENSE ? getBestCreditCardForToday(wallets, undefined, transactions) : null;
   const target = isTransfer ? wallets.find(wallet => wallet.id === toWalletId) : undefined;
   const debt = target?.type === WalletType.CREDIT ? Math.max(0, -target.balance) : 0;
-  const calculated = evaluateExpression(amountExpr);
+  const validAmount = validVndExpression(amountExpr);
+  const calculated = validAmount ? evaluateExpression(amountExpr) : 0;
   const warnings = transactionWarnings(wallets, [{ type, amount: Math.round(calculated), walletId,
     toWalletId: isTransfer ? toWalletId : undefined }], editingTransaction || undefined);
+  const deficitKey = balanceConfirmationKey(warnings.negative);
   const creditConfirmation = warnings.cardCredits.length ? `${walletId}:${toWalletId}:${calculated}:${warnings.cardCredits[0].balance}` : '';
 
   useEffect(() => {
@@ -176,13 +181,16 @@ function OpenTransactionForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const amount = Math.round(evaluateExpression(amountExpr));
+    if (!validAmount) return setError('Nhập số nguyên VND. Ví dụ 1.500.000.');
+    const amount = calculated;
     if (!Number.isSafeInteger(amount) || amount <= 0) return setError('Nhập số tiền lớn hơn 0.');
+    if (amount > maxManualTransactionVnd && amount !== editingTransaction?.amount) return setError(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
     if (!sources.some(wallet => wallet.id === walletId)) return setError('Chọn ví nguồn hợp lệ.');
     if (isTransfer && (walletId === toWalletId || !wallets.some(wallet => wallet.id === toWalletId && !wallet.isArchived))) {
       return setError('Chọn ví đích khác ví nguồn.');
     }
     if (!date) return setError('Chọn ngày giao dịch.');
+    if (deficitKey && approvedDeficit !== deficitKey) return setError('Xác nhận số dư âm trước khi lưu.');
     if (creditConfirmation && approvedCredit !== creditConfirmation) return setError('Hãy xác nhận số tiền ghi có vào thẻ.');
     const transaction = {
       type, amount, walletId,
@@ -218,7 +226,8 @@ function OpenTransactionForm({
         '+500k': 500000,
         '+1tr': 1000000,
       };
-      const currentVal = evaluateExpression(amountExpr);
+      if (!validAmount) return setError('Nhập số nguyên VND trước khi tính.');
+      const currentVal = calculated;
       const nextVal = currentVal + (addMap[key] || 0);
       setAmountExpr(String(nextVal));
       return;
@@ -239,7 +248,7 @@ function OpenTransactionForm({
     }
     if (key === '=') {
       playTapSound('success');
-      const res = evaluateExpression(amountExpr);
+      const res = validAmount ? evaluateExpression(amountExpr) : 0;
       setAmountExpr(res > 0 ? String(res) : '');
       return;
     }
@@ -275,7 +284,7 @@ function OpenTransactionForm({
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1"><Field label="Số tiền (VNĐ)">
             <input className={field} inputMode="numeric" value={amountExpr} placeholder="0"
-              onChange={event => setAmountExpr(event.target.value.replace(/[^0-9+×÷*/-]/g, ''))}/>
+              onChange={event => { setAmountExpr(event.target.value); setError(''); }}/>
           </Field></div>
           {!showCalculator && <button type="button" className={`${chip} min-h-11 flex items-center gap-1.5`}
             onClick={() => { setShowCalculator(true); requestAnimationFrame(() => calc.current?.scrollIntoView({ block: 'nearest' })); }}>
@@ -290,7 +299,8 @@ function OpenTransactionForm({
 
         {showCalculator && <div ref={calc}>
           <CalculatorKeypad onKey={handleKeypadAction} onClose={() => {
-            const amount = evaluateExpression(amountExpr);
+            if (!validAmount) return setError('Nhập số nguyên VND trước khi tính.');
+            const amount = calculated;
             if (amount > 0) setAmountExpr(String(amount));
             setShowCalculator(false);
           }}/>
@@ -353,9 +363,8 @@ function OpenTransactionForm({
             Khoản này giống giao dịch nội bộ. Chuyển sang Chuyển / Trả để giữ báo cáo chi tiêu chính xác.
           </button>}
         <Field label="Ngày giao dịch"><input required type="date" className={field} value={date} onChange={event => setDate(event.target.value)}/></Field>
-        {warnings.negative.map(wallet => <p key={wallet.id} role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-          {wallet.name} sẽ âm {formatVND(Math.abs(wallet.balance))} sau khi lưu.
-        </p>)}
+        <NegativeBalanceConfirmation wallets={warnings.negative} checked={approvedDeficit === deficitKey}
+          onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
         {creditConfirmation && <label className="flex items-start gap-2 rounded-xl bg-amber-100 p-3 text-sm font-semibold text-amber-950">
           <input type="checkbox" checked={approvedCredit === creditConfirmation} onChange={event => setApprovedCredit(event.target.checked ? creditConfirmation : '')}/>
           <span>{debt > 0 ? 'Khoản trả vượt dư nợ.' : 'Thẻ này đang không có dư nợ.'} Tôi xác nhận số dư có sau khi chuyển là {formatVND(warnings.cardCredits[0].balance)}.</span>

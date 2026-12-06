@@ -55,7 +55,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             <div>
               <span className="block text-xs font-extrabold text-emerald-100 sm:text-sm">Tiền đang có</span>
               <span className="text-[11px] text-emerald-200/90 font-medium">
-                Tiền mặt, tài khoản và tiết kiệm (VND)
+                Số dư hiện tại của ví, tài khoản và tiết kiệm (VND)
               </span>
             </div>
           </div>
@@ -106,7 +106,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         </div>
       </div>
 
-      <FlowScopeToggle />
+      <div className="space-y-1.5">
+        <FlowScopeToggle />
+        <p className="text-xs text-slate-600 dark:text-slate-300">Phạm vi áp dụng cho thu, chi và biểu đồ theo tháng. Số dư hiện tại gồm cả tiền bán máy trong tài khoản.</p>
+      </div>
       {/* 2. Hai Thẻ Nổi Khối 3D: Thu Nhập & Chi Tiêu */}
       <div className="grid grid-cols-2 gap-3">
         {/* Thu Nhập (Income) */}

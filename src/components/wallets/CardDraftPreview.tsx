@@ -43,7 +43,10 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
     } catch {setError('Chưa nhập được hồ sơ. Kiểm tra JSON, các trường thông tin và quyền lưu. Dữ liệu trước vẫn giữ nguyên.');}
   }
   function exportProfiles() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(cards,null,2)],{type:'application/json'}));
+    const json = JSON.stringify(cards, null, 2);
+    setIntake(json);
+    setNotice('Đã tạo JSON hồ sơ thẻ. Có thể tải xuống hoặc sao chép từ ô bên trên.');
+    const url = URL.createObjectURL(new Blob([json],{type:'application/json'}));
     const link = document.createElement('a');link.href=url;link.download='nabo-ho-so-the.json';link.click();
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
