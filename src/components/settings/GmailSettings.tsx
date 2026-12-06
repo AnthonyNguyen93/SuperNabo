@@ -80,6 +80,14 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
       for (let round = 1; round <= MANUAL_SCAN_MAX_ROUNDS; round++) {
         if (round > 1) setManualProgress(`Đã xử lý lượt ${round - 1}, còn thư cần quét — đang xử lý tiếp (lượt ${round})…`);
         const result = await requestManualGmailSync();
+        if (result.httpStatus === 403) {
+          setMessage(disabled ? 'Gmail đang tắt trong bản xem thử nên chưa quét được. Trên bản chính, nút này sẽ quét 2 Gmail trong 15 ngày qua.' : 'Chưa có quyền quét Gmail. Thử tải lại trang rồi bấm lại.');
+          break;
+        }
+        if (result.status === 'error') {
+          setMessage('Chưa quét được Gmail. Có thể xem lại thời gian quét hoặc thử lại.');
+          break;
+        }
         if (result.status === 'cooldown') {
           setMessage('Gmail đang quét hoặc vừa quét xong. Đợi ít phút rồi bấm lại.');
           break;
@@ -97,7 +105,7 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
         matched += result.matched;
         needsReview += result.needsReview;
         checked += result.checked;
-        for (const mailbox of result.mailboxes.filter(mailbox => mailbox.status === 'error')) {
+        for (const mailbox of (result.mailboxes ?? []).filter(mailbox => mailbox.status === 'error')) {
           errors.push(`Gmail ${mailbox.slot} chưa quét được${mailbox.errorStage ? ` (lỗi khi ${scanStages[mailbox.errorStage]})` : ''}. Kết quả của Gmail còn lại vẫn giữ nguyên.`);
         }
         if (!result.partial) break;
