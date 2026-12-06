@@ -76,28 +76,34 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
     let needsReview = 0;
     let checked = 0;
     const errors: string[] = [];
+    let blocked = false;
     try {
       for (let round = 1; round <= MANUAL_SCAN_MAX_ROUNDS; round++) {
         if (round > 1) setManualProgress(`Đã xử lý lượt ${round - 1}, còn thư cần quét — đang xử lý tiếp (lượt ${round})…`);
         const result = await requestManualGmailSync();
         if (result.httpStatus === 403) {
           setMessage(disabled ? 'Gmail đang tắt trong bản xem thử nên chưa quét được. Trên bản chính, nút này sẽ quét 2 Gmail trong 15 ngày qua.' : 'Chưa có quyền quét Gmail. Thử tải lại trang rồi bấm lại.');
+          blocked = true;
           break;
         }
         if (result.status === 'error') {
           setMessage('Chưa quét được Gmail. Có thể xem lại thời gian quét hoặc thử lại.');
+          blocked = true;
           break;
         }
         if (result.status === 'cooldown') {
           setMessage('Gmail đang quét hoặc vừa quét xong. Đợi ít phút rồi bấm lại.');
+          blocked = true;
           break;
         }
         if (result.status === 'unconfigured') {
           setMessage('Chưa cấu hình tài khoản Gmail nào.');
+          blocked = true;
           break;
         }
         if (result.error === 'invalid_import_from') {
           setMessage('Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy kiểm tra cấu hình Vercel.');
+          blocked = true;
           break;
         }
         added += result.added;
@@ -113,7 +119,7 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
           errors.push('Vẫn còn thư chưa quét hết sau nhiều lượt, bấm lại để quét tiếp.');
         }
       }
-      setManualResult({ summary: manualGmailSummary({ success: true, status: 'complete', added,
+      if (!blocked) setManualResult({ summary: manualGmailSummary({ success: true, status: 'complete', added,
         addedConfirmed, matched, needsReview, checked, partial: false, mailboxes: [] }),
         errors, needsReview });
       if (added || matched) await fetchFromCloud(true);
