@@ -194,6 +194,9 @@ export interface BestCardRecommendation {
   daysFree: number;
   dueDateFormatted: string;
   reason: string;
+  // Thẻ được gợi ý có còn khoản phải trả không. Thẻ nợ 0đ thì banner
+  // không được hiện hạn trả dự kiến (cùng lỗi KB3, chỉ khác mặt hiển thị).
+  hasAmountOwed: boolean;
 }
 
 /**
@@ -214,6 +217,7 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), t
   let bestDueDateStr = '';
   let bestReason = '';
   let bestRank = -Infinity;
+  let bestHasAmountOwed = false;
 
   creditCards.forEach((card) => {
     const stmtDay = card.statementDay || 20;
@@ -236,10 +240,15 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), t
       maxDaysFree = daysFree;
       bestCard = card;
       bestDueDateStr = formatDisplayDate(dueDate);
+      // Chỉ báo hạn trả khi thẻ gợi ý thực sự còn khoản phải trả. Thẻ nợ 0đ
+      // mà hiện "Hạn trả dự kiến ..." gây hiểu nhầm như vẫn còn nợ (KB3).
+      bestHasAmountOwed = calculateCreditCardCycle(card, now, wallets)?.hasAmountOwed ?? false;
       if (afterStatement) {
         bestReason = `Vừa qua ngày chốt sao kê (${stmtDay}/${month}) nên được miễn lãi tối đa`;
-      } else {
+      } else if (bestHasAmountOwed) {
         bestReason = `Hạn trả dự kiến ${bestDueDateStr}`;
+      } else {
+        bestReason = 'Không có khoản phải trả';
       }
       bestReason += ` · Còn hạn mức ${formatVND(capacity.available)}${hasRewardHeadroom ? ' · Còn trần cashback' : capped ? ' · Đã chạm trần cashback' : ''}`;
     }
@@ -252,6 +261,7 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), t
     daysFree: maxDaysFree,
     dueDateFormatted: bestDueDateStr,
     reason: bestReason,
+    hasAmountOwed: bestHasAmountOwed,
   };
 }
 

@@ -285,8 +285,11 @@ function OpenTransactionForm({
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1"><Field label="Số tiền (VNĐ)">
             <input className={field} inputMode="numeric" value={amountExpr} placeholder="0"
-              onKeyDown={event => { if (event.key === ',') event.preventDefault(); }}
-              onChange={event => { setAmountExpr(event.target.value.replace(/,/g, '')); setError(''); }}/>
+              // Không tự lược dấu phẩy/chấm: gõ "1,5" phải giữ nguyên "1,5"
+              // để dòng lỗi "Nhập số nguyên VND" hiện ngay dưới ô Số tiền
+              // (validVndExpression đã coi "1,5" và "1.5" là không hợp lệ),
+              // thay vì lặng lẽ biến thành 15 rồi lưu sai.
+              onChange={event => { setAmountExpr(event.target.value); setError(''); }}/>
           </Field></div>
           {!showCalculator && <button type="button" className={`${chip} min-h-11 flex items-center gap-1.5`}
             onClick={() => { setShowCalculator(true); requestAnimationFrame(() => calc.current?.scrollIntoView({ block: 'nearest' })); }}>

@@ -61,8 +61,8 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
 
   const { difference, direction, label } = cashflowTrend(currentNet, prevNet);
   const gradientId = useId();
-  // Chưa có giao dịch nào trong 6 tháng: ẩn biểu đồ trống (trục Y 0–4đ không
-  // có thông tin) và chỉ hiện 1 dòng gọn.
+  // Chưa có giao dịch nào trong 6 tháng: ẩn hẳn khối biểu đồ, không để
+  // khung trống + dòng chú thích chiếm chỗ trên trang Tổng quan.
   const isEmpty = chartData.every(month => month.totalIncome === 0 && month.totalExpense === 0);
   const badgeStyle = direction === 'up'
     ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
@@ -76,25 +76,7 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
     }
   };
 
-  if (isEmpty) {
-    return (
-      <div
-        role={isClickable ? 'button' : undefined}
-        tabIndex={isClickable ? 0 : undefined}
-        onClick={handleClick}
-        className={`flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 transition-all shadow-xs ${
-          isClickable ? 'hover:border-amber-500 active:scale-[0.99] cursor-pointer' : ''
-        } ${className}`}
-      >
-        <span className="text-sm font-bold text-slate-900 dark:text-white block">
-          Xu Hướng Dòng Tiền Tích Lũy
-        </span>
-        <p className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-          Chưa có giao dịch trong 6 tháng gần nhất nên chưa vẽ được xu hướng.
-        </p>
-      </div>
-    );
-  }
+  if (isEmpty) return null;
 
   return (
     <div

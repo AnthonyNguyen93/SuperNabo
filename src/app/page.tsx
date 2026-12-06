@@ -63,7 +63,6 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
   const { wallets, transactions, categories, deleteTransaction, deletePhoneEntries, fetchFromCloud } = useFinanceStore();
   const deleting = transactions.find(transaction => transaction.id === deletingId);
-  const pendingCount = transactions.filter(tx => tx.triageStatus === 'PENDING_TRIAGE').length;
   const budgets = categories.filter(category => category.type === TransactionType.EXPENSE && (category.monthlyBudget || 0) > 0);
   const negativeWallets = wallets.filter(wallet => !wallet.isArchived && wallet.type !== WalletType.CREDIT && wallet.balance < 0);
 
@@ -196,11 +195,6 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
         {activeTab === 'dashboard' && (
           <div className="grid min-w-0 gap-5 animate-fade-in lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
             <div className="min-w-0 space-y-5">
-              <div className="flex justify-end">
-                <a href="#hop-cho" className="rounded-xl border px-3 py-2 text-sm font-semibold">
-                  Hộp Chờ Xác Nhận{pendingCount > 0 ? ` (${pendingCount})` : ''}
-                </a>
-              </div>
               <SummaryCards onNavigateTab={setActiveTab} />
               <RecentTransactions onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
                 onEditTransaction={handleOpenEditModal} onDeleteTransaction={openDelete} />
