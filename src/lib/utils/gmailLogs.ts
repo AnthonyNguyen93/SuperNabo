@@ -57,6 +57,8 @@ export function explainGmailLogStatus(status: string): string {
       return 'Thư đã đọc, đang chờ xác nhận trong Hộp Chờ.';
     case 'duplicate':
       return 'Thư này đã lưu trước đó nên bỏ qua, không tạo giao dịch trùng.';
+    case 'matched':
+      return 'Đã khớp thư với giao dịch nhập tay trước đó, giữ nguyên ghi chú và danh mục.';
     case 'scan_complete':
       return 'Đã quét xong.';
     case 'unmatched':

@@ -1,24 +1,59 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { WalletDialog } from '@/components/wallets/WalletDialog';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { pairedBankAlerts, type TriageChoice } from '@/lib/utils/bankTriage';
 import { formatVND } from '@/lib/utils/formatters';
+import { reconcileReasonText, type ReconcileItem } from '@/lib/utils/manualGmailReconcile';
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { TransactionType, type Transaction } from '@/types';
+
+async function loadReconcileQueue(): Promise<ReconcileItem[]> {
+  const response = await fetch('/api/sync/gmail/reconcile', { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw Error('Chưa tải được danh sách đối chiếu.');
+  return (await response.json()).items ?? [];
+}
 
 const buttonClass = 'min-h-10 rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800';
 const selectClass = 'block w-full rounded-lg border bg-white p-2 dark:border-slate-700 dark:bg-slate-950';
 
 export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) => void }) {
-  const { transactions, wallets, categories, members, confirmBankTransaction } = useFinanceStore();
+  const { transactions, wallets, categories, members, confirmBankTransaction, fetchFromCloud } = useFinanceStore();
   const pending = transactions.filter(tx => tx.triageStatus === 'PENDING_TRIAGE');
   const [selection, setSelection] = useState<{ id: string; flow: 'FAMILY' | 'INTERNAL' }>();
   const [choice, setChoice] = useState('');
   const [paired, setPaired] = useState('');
   const [error, setError] = useState('');
+  const [queue, setQueue] = useState<ReconcileItem[]>([]);
+  const [queueBusy, setQueueBusy] = useState('');
+  const [queueError, setQueueError] = useState('');
   const active = pending.find(tx => tx.id === selection?.id);
+
+  useEffect(() => {
+    let active = true;
+    void loadReconcileQueue().then(items => { if (active) setQueue(items); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  async function resolveQueue(item: ReconcileItem, action: 'link' | 'create' | 'dismiss', txId?: string) {
+    setQueueBusy(`${item.externalId}:${action}`);
+    setQueueError('');
+    try {
+      const response = await fetch('/api/sync/gmail/reconcile', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ externalId: item.externalId, action, txId }),
+        signal: AbortSignal.timeout(15_000) });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw Error(result.error || 'Chưa xử lý được khoản này.');
+      setQueue(await loadReconcileQueue());
+      await fetchFromCloud(true);
+    } catch (reason) {
+      setQueueError(reason instanceof Error ? reason.message : 'Chưa xử lý được khoản này.');
+    } finally {
+      setQueueBusy('');
+    }
+  }
 
   function confirm(tx: Transaction, action: TriageChoice) {
     setError('');
@@ -67,6 +102,36 @@ export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) 
           );
         })}
       </ul>
+      {queue.length > 0 && (
+        <div className="mt-4 space-y-2">
+          <h3 className="text-sm font-bold">🔍 Cần đối chiếu với email ngân hàng</h3>
+          {queue.map(item => {
+            const wallet = wallets.find(row => row.id === item.walletId);
+            const candidates = item.candidateTxIds.map(id => transactions.find(tx => tx.id === id)).filter((tx): tx is Transaction => Boolean(tx));
+            return (
+              <div key={item.externalId} className="space-y-2 rounded-xl bg-white p-3 dark:bg-slate-900">
+                <p className="break-words text-sm font-bold">{item.note}{item.amount !== undefined ? ` · ${item.direction === 'DEBIT' ? '−' : '+'}${formatVND(item.amount)}` : ''}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-300">
+                  {item.bankCode ? `${item.bankCode} · ` : ''}{wallet?.name || 'Chưa rõ ví/thẻ'}{item.last4 ? ` •${item.last4}` : ''} · {item.occurredAt.slice(0, 10)}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{reconcileReasonText(item)}</p>
+                <div className="flex flex-wrap gap-2">
+                  {candidates.map(tx => (
+                    <button key={tx.id} type="button" className={buttonClass} disabled={Boolean(queueBusy)} onClick={() => void resolveQueue(item, 'link', tx.id)}>
+                      Khớp với: {tx.note} · {formatVND(tx.amount)} · {tx.date.slice(0, 10)}
+                    </button>
+                  ))}
+                  {item.amount !== undefined && item.walletId && (
+                    <button type="button" className={buttonClass} disabled={Boolean(queueBusy)} onClick={() => void resolveQueue(item, 'create')}>Tạo giao dịch mới</button>
+                  )}
+                  <button type="button" className={buttonClass} disabled={Boolean(queueBusy)} onClick={() => void resolveQueue(item, 'dismiss')}>Bỏ qua</button>
+                </div>
+              </div>
+            );
+          })}
+          {queueError && <p role="alert" className="text-sm text-rose-600">{queueError}</p>}
+        </div>
+      )}
       {active && selection && (
         <WalletDialog title={selection.flow === 'FAMILY' ? '🏠 Chi gia đình' : '🔄 Nội bộ / Trả thẻ'} onClose={() => setSelection(undefined)}>
           {selection.flow === 'FAMILY' ? (

@@ -2,8 +2,9 @@ import { ImapFlow } from 'imapflow';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import { bankCodes, parseBankAlertWithReason, type BankCode } from '@/lib/email-parsers';
 import { calendarDay } from '@/lib/utils/calendar';
-import { acquireGmailSync, digest, finishGmailSync, gmailMailboxProgress, gmailReceipt,
+import { acquireGmailSync, digest, finishGmailSync, finishManualGmailSync, gmailMailboxProgress, gmailReceipt,
   ingestBankAlert, pushBankAlert, recordGmailConnections, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
+import { cronScanStart, manualScanWindow, type ManualMailboxProgress } from '@/lib/utils/manualGmailReconcile';
 import { CloudDbManager } from './cloudDb';
 import { bankAutomationDisabled } from './bankAuth';
 
@@ -63,8 +64,19 @@ export function gmailMailboxSettings(automation?: BankAutomation) {
       lastSyncedAt: progress?.completedAt, lastScanStatus: progress?.lastScanStatus, scanErrorStage: progress?.scanErrorStage,
       checked: progress?.checked, added: progress?.added };
   });
+  const manual = Object.values(automation?.manualGmailMailboxes || {});
+  const manualDone = manual.filter(progress => progress.lastManualAt);
   return { configured: mailboxes.some(mailbox => mailbox.state === 'ready'), mailboxes,
-    importFrom: cutoff == null ? undefined : new Date(cutoff).toISOString(), invalidImportFrom: cutoff === null };
+    importFrom: cutoff == null ? undefined : new Date(cutoff).toISOString(), invalidImportFrom: cutoff === null,
+    manualLastAt: manualDone.flatMap(progress => progress.lastManualAt || []).sort().at(-1),
+    manualAdded: manualDone.reduce((sum, progress) => sum + (progress.added ?? 0), 0),
+    manualMatched: manualDone.reduce((sum, progress) => sum + (progress.matched ?? 0), 0),
+    manualNeedsReview: manualDone.reduce((sum, progress) => sum + (progress.needsReview ?? 0), 0),
+    manualPartial: manual.some(progress => progress.lastScanStatus === 'partial') };
+}
+
+export function manualGmailMailboxProgress(automation: BankAutomation | undefined, key: string): ManualMailboxProgress {
+  return automation?.manualGmailMailboxes?.[key] || {};
 }
 
 export function gmailSenders(value = process.env.GMAIL_BANK_SENDERS) {
@@ -131,22 +143,34 @@ export async function checkGmailMailboxes(familyCode: string) {
 }
 
 async function scanMailbox(familyCode: string, account: MailboxAccount, automation: BankAutomation | undefined,
-  filters: { from: string }[], rules: ReturnType<typeof gmailSenders>, lock: string, started: number, cutoff?: number) {
+  filters: { from: string }[], rules: ReturnType<typeof gmailSenders>, lock: string, started: number,
+  cutoff?: number, mode: 'cron' | 'manual' = 'cron') {
   const deliveries: Promise<void>[] = [];
   let added = 0;
+  let addedPending = 0;
+  let matched = 0;
+  let queued = 0;
   let checked = 0;
-  const progress = gmailMailboxProgress(automation, account.key, account.slot === 1);
+  const cronProgress = gmailMailboxProgress(automation, account.key, account.slot === 1);
+  const manualProgress = manualGmailMailboxProgress(automation, account.key);
+  const progress = mode === 'manual' ? manualProgress : cronProgress;
   let scanErrorStage: NonNullable<GmailMailboxProgress['scanErrorStage']> = 'connect';
   try {
-    const scannedProgress = await withGmailMailbox(account, async (client, uidValidity): Promise<GmailMailboxProgress> => {
+    const scannedProgress = await withGmailMailbox(account, async (client, uidValidity): Promise<GmailMailboxProgress | ManualMailboxProgress> => {
       const mailbox = `${account.key}:${uidValidity}`;
       const saved = progress.cursor?.mailbox === mailbox ? progress.cursor : undefined;
       const startedAt = saved?.startedAt || new Date(started).toISOString();
-      // IMAP SINCE compares calendar dates. Include the previous date at the cutoff and check the exact receipt time below.
-      const cutoffSearchStart = cutoff === undefined ? undefined : cutoff - day;
-      const scanFrom = saved ? Date.parse(saved.since) : progress.completedAt ?
-        Date.parse(progress.completedAt) - day : cutoffSearchStart ?? started - 3 * day;
-      const since = new Date(Math.max(scanFrom, cutoffSearchStart ?? scanFrom)).toISOString();
+      // Lịch tự động quét từ mốc thành công riêng của từng Gmail (trừ 1 ngày)
+      // để quét bù sau khi gián đoạn. Quét tay quét cửa sổ 15 ngày gần nhất
+      // tính theo thời điểm thư đến, không dùng và không đẩy mốc của lịch tự động.
+      // IMAP SINCE so sánh theo ngày nên lùi thêm 1 ngày rồi kiểm tra chính xác
+      // thời điểm nhận thư ở dưới.
+      const since = mode === 'manual'
+        ? (saved?.since ?? manualScanWindow(started, cutoff).searchSince)
+        : cronScanStart({ cursorSince: saved?.since, completedAt: cronProgress.completedAt, importFrom: cutoff, started });
+      // Lượt quét tay tiếp theo dùng lại đúng mốc của lượt đầu (suy ra từ chỗ
+      // dừng đã lưu) để cửa sổ 15 ngày không trôi theo giờ bắt đầu mỗi lượt.
+      const effectiveCutoff = mode === 'manual' && saved ? Date.parse(saved.since) + day : cutoff;
       scanErrorStage = 'search';
       const found = await client.search({
         since: new Date(since), ...(filters.length === 1 ? filters[0] : { or: filters }),
@@ -170,12 +194,12 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         }
         scanned++;
         scanErrorStage = 'read';
-        if (cutoff !== undefined) {
+        if (effectiveCutoff !== undefined) {
           const metadata = await client.fetchOne(String(uid), { internalDate: true }, { uid: true });
           if (!metadata) { lastUid = uid; continue; }
           const receivedAt = new Date(metadata.internalDate ?? '').getTime();
           if (!Number.isFinite(receivedAt)) throw Error('Gmail chưa trả về thời điểm nhận thư.');
-          if (receivedAt < cutoff) { lastUid = uid; continue; }
+          if (receivedAt < effectiveCutoff) { lastUid = uid; continue; }
         }
         // ImapFlow maps source to BODY.PEEK[]; the mailbox is also opened with EXAMINE.
         const row = await client.fetchOne(String(uid), {
@@ -185,10 +209,11 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         let receipt = uidReceipt;
         let alert;
         let parseReason: string | undefined;
+        let bankCode: ReturnType<typeof trustedSender>;
         if (row && row.source && row.size !== undefined && row.size <= maximumSourceSize) {
           try {
             const mail = await simpleParser(row.source, { skipImageLinks: true, skipTextToHtml: true });
-            const bankCode = trustedSender(mail, rules);
+            bankCode = trustedSender(mail, rules);
             if (bankCode) {
               receipt = gmailReceipt(account.user, uidValidity, uid, mail.messageId, row.emailId);
               const parsed = parseBankAlertWithReason({
@@ -205,22 +230,39 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
           parseReason = 'thư quá lớn, không đọc được nội dung';
         }
         scanErrorStage = 'save';
-        const result = await ingestBankAlert(familyCode, { receipt, alert, parseReason, source: 'PARSER_EMAIL', gmailLock: lock });
+        const result = await ingestBankAlert(familyCode, { receipt, alert, parseReason, source: 'PARSER_EMAIL',
+          gmailLock: lock, mode, bankCode,
+          receivedAt: row && row.internalDate ? new Date(row.internalDate).toISOString() : undefined });
         if (result.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
-        if (result.tx) {
+        if (result.status === 'matched') {
+          matched++;
+        } else if (result.tx) {
           added++;
+          if (result.status === 'pending') addedPending++;
           deliveries.push(pushBankAlert(familyCode, result));
         }
+        if (result.queued) queued++;
         lastUid = uid;
       }
       const lastConnectedAt = new Date().toISOString();
+      const counts = { checked, added, matched, needsReview: addedPending + queued };
+      if (mode === 'manual') {
+        return lastUid < (uids.at(-1) ?? lastUid) ?
+          { ...manualProgress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt,
+            lastScanStatus: 'partial', scanErrorStage: undefined, ...counts } :
+          { cursor: undefined, lastManualAt: lastConnectedAt, lastConnectedAt,
+            lastScanStatus: 'complete', ...counts };
+      }
       return lastUid < (uids.at(-1) ?? lastUid) ?
-        { ...progress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt, lastScanStatus: 'partial', scanErrorStage: undefined, checked, added } :
+        { ...cronProgress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt, lastScanStatus: 'partial', scanErrorStage: undefined, checked, added } :
         { completedAt: startedAt, lastConnectedAt, lastScanStatus: 'complete', checked, added };
     });
-    return { progress: scannedProgress, added, deliveries };
+    return { progress: scannedProgress, added, matched, needsReview: addedPending + queued,
+      addedConfirmed: added - addedPending, deliveries };
   } catch {
-    return { progress: { ...progress, lastScanStatus: 'error', scanErrorStage, checked, added } satisfies GmailMailboxProgress, added, deliveries };
+    return { progress: { ...progress, lastScanStatus: 'error', scanErrorStage, checked, added,
+      matched, needsReview: addedPending + queued } satisfies GmailMailboxProgress | ManualMailboxProgress,
+      added, matched, needsReview: addedPending + queued, addedConfirmed: added - addedPending, deliveries };
   }
 }
 
@@ -264,5 +306,67 @@ export async function syncGmail(familyCode: string) {
   } catch {
     await Promise.allSettled([finishGmailSync(familyCode, lock, undefined, true), ...deliveries]);
     return { status: 'error', added, checked };
+  }
+}
+
+// Quét tay ("Cập nhật giao dịch"): quét cả hai Gmail trong 15 ngày gần nhất
+// tính theo thời điểm thư đến, mốc sớm nhất vẫn theo GMAIL_IMPORT_FROM.
+// Dùng chung khóa quét với lịch tự động (bấm lại, hai người bấm cùng lúc hoặc
+// trùng lúc cron chạy đều không chạy chồng nhau) và chung cơ chế chống trùng
+// theo mã thư. Tiến độ quét tay lưu riêng từng Gmail, không đẩy mốc thành
+// công của lịch tự động lên nên cron vẫn quét bù được sau khi gián đoạn dài.
+export async function syncGmailManual(familyCode: string) {
+  const config = gmailConfig();
+  const accounts = config.flatMap(slot => slot.state === 'ready' ? [slot.account] : []);
+  const failedMailboxes = config.filter(slot => slot.state === 'invalid').map(slot => slot.slot);
+  const empty = { status: 'unconfigured', added: 0, addedConfirmed: 0, matched: 0, needsReview: 0,
+    checked: 0, partial: false, mailboxes: [] as { slot: number; status: string; checked: number;
+    added: number; matched: number; needsReview: number; errorStage?: string }[], failedMailboxes };
+  if (!accounts.length) return { ...empty, failedMailboxes };
+  const importFrom = gmailImportFrom();
+  if (importFrom === null) return { ...empty, status: 'error', error: 'invalid_import_from' };
+  const lock = await acquireGmailSync(familyCode);
+  if (!lock) return { ...empty, status: 'cooldown' };
+  const started = Date.now();
+  const window = manualScanWindow(started, importFrom);
+  let added = 0;
+  let addedConfirmed = 0;
+  let matched = 0;
+  let needsReview = 0;
+  let checked = 0;
+  let deliveries: Promise<void>[] = [];
+  try {
+    const rules = gmailSenders();
+    const filters = Array.from(new Set(Object.values(rules).flat())).map(from => ({ from }));
+    const { bankAutomation } = await CloudDbManager.getFamilyData(familyCode);
+    const results = await Promise.all(accounts.map(account =>
+      scanMailbox(familyCode, account, bankAutomation, filters, rules, lock, started, window.arrivalCutoff, 'manual')));
+    added = results.reduce((count, result) => count + result.added, 0);
+    addedConfirmed = results.reduce((count, result) => count + result.addedConfirmed, 0);
+    matched = results.reduce((count, result) => count + result.matched, 0);
+    needsReview = results.reduce((count, result) => count + result.needsReview, 0);
+    checked = results.reduce((count, result) => count + (result.progress.checked ?? 0), 0);
+    deliveries = results.flatMap(result => result.deliveries);
+    const mailboxes = accounts.map((account, index) => ({
+      slot: account.slot,
+      status: results[index].progress.lastScanStatus ?? 'error',
+      checked: results[index].progress.checked ?? 0,
+      added: results[index].added,
+      matched: results[index].matched,
+      needsReview: results[index].needsReview,
+      errorStage: results[index].progress.scanErrorStage,
+    }));
+    const partial = results.some(result => result.progress.lastScanStatus === 'partial');
+    const hasError = results.some(result => result.progress.lastScanStatus === 'error');
+    if (hasError) mailboxes.forEach(mailbox => { if (mailbox.status === 'error') failedMailboxes.push(mailbox.slot); });
+    await finishManualGmailSync(familyCode, lock,
+      Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
+      hasError, partial);
+    await Promise.allSettled(deliveries);
+    const status = hasError ? 'error' : partial ? 'partial' : 'complete';
+    return { status, added, addedConfirmed, matched, needsReview, checked, partial, mailboxes, failedMailboxes };
+  } catch {
+    await Promise.allSettled([finishManualGmailSync(familyCode, lock, {}, true, false), ...deliveries]);
+    return { ...empty, status: 'error', added, addedConfirmed, matched, needsReview, checked };
   }
 }

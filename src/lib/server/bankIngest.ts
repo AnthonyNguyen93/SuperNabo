@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert } from '@/lib/email-parsers';
+import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert, type BankCode } from '@/lib/email-parsers';
 import { mergeFullState } from '@/lib/sync/merger';
 import { containsPhrase, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { formatVND } from '@/lib/utils/formatters';
+import { buildReconcileItem, canAcquireLock, findManualMatch, linkManualTx, shouldQueueItem,
+  shouldRetryFailed, type ManualMailboxProgress, type ReconcileItem } from '@/lib/utils/manualGmailReconcile';
 import { isVndPurchaseWallet, marketplacePhone } from '@/lib/utils/phonePurchases';
 import { Member, TransactionType, WalletType, type Transaction, type Wallet } from '@/types';
 import { CloudDbManager, type FamilyData } from './cloudDb';
@@ -16,7 +18,7 @@ const maxGmailMessageId = BigInt('0xffffffffffffffff');
 
 export type GmailScanStage = 'connect' | 'search' | 'read' | 'save';
 
-type EventStatus = 'success' | 'duplicate' | 'pending' | 'parse_error' | 'unmatched' | 'sync_error' | 'scan_complete';
+type EventStatus = 'success' | 'duplicate' | 'pending' | 'parse_error' | 'unmatched' | 'sync_error' | 'scan_complete' | 'matched';
 
 interface IngestLog {
   at: string;
@@ -63,6 +65,15 @@ export interface BankAutomation {
   scanCursor?: GmailScanCursor;
   gmailMailboxes?: Record<string, GmailMailboxProgress>;
   gmailLegacyMigrated?: boolean;
+  // Tiến độ quét tay ("Cập nhật giao dịch"): lưu riêng từng Gmail, không chạm
+  // tới mốc completedAt/cursor của lịch tự động để cron còn quét bù được.
+  manualGmailMailboxes?: Record<string, ManualMailboxProgress>;
+  // Thư quét tay chưa xử lý dứt (khớp mơ hồ, chưa khớp ví, lỗi đọc): đưa vào
+  // Hộp Chờ Xác Nhận kèm lý do, không tạo giao dịch tiền để tránh trùng.
+  reconcileQueue?: Record<string, ReconcileItem>;
+  // Thư trong Hộp Chờ đã được người dùng bấm "Bỏ qua": lần quét sau không đưa
+  // lại vào Hộp Chờ, nhưng thêm ví/thẻ rồi quét lại vẫn khớp được bình thường.
+  dismissedReconcileIds?: Record<string, string>;
   lock?: { token: string; until: number };
   cooldownUntil?: number;
 }
@@ -138,11 +149,27 @@ export async function acquireGmailSync(familyCode: string, now = Date.now()) {
   const token = randomUUID();
   return CloudDbManager.updateFamilyData<string | null>(familyCode, current => {
     const automation = current.bankAutomation || {};
-    if ((automation.lock?.until ?? 0) > now || (automation.cooldownUntil ?? 0) > now) return { result: null };
+    if (!canAcquireLock(automation, now)) return { result: null };
     return {
       data: { ...current, bankAutomation: { ...automation, lock: { token, until: now + leaseDuration }, lastAttemptAt: new Date(now).toISOString() } },
       result: token,
     };
+  });
+}
+
+// Kết thúc một lượt quét tay: chỉ lưu tiến độ quét tay, không chạm tới mốc
+// completedAt/cursor của lịch tự động. Lượt xong thì đặt chờ 20 giây như lịch
+// tự động; lượt còn dở (partial) hoặc lỗi thì không đặt chờ để vòng quét tiếp
+// theo gọi ngay được và người dùng bấm lại được ngay.
+export async function finishManualGmailSync(familyCode: string, token: string,
+  mailboxes: Record<string, ManualMailboxProgress>, failed = false, partial = false, now = Date.now()) {
+  await CloudDbManager.updateFamilyData(familyCode, current => {
+    const automation = current.bankAutomation || {};
+    if (automation.lock?.token !== token || automation.lock.until <= now) return { result: undefined };
+    const updated = { ...automation, lock: undefined,
+      ...(partial || failed ? {} : { cooldownUntil: now + cooldown }),
+      manualGmailMailboxes: { ...automation.manualGmailMailboxes, ...mailboxes } };
+    return { data: { ...current, bankAutomation: updated }, result: undefined };
   });
 }
 
@@ -198,7 +225,7 @@ function familyCategory(current: FamilyData, wallet: Wallet, alert: BankAlert, t
   if (category?.keywords?.some(keyword => keyword.trim().length >= 4 && containsPhrase(note, keyword))) return category;
 }
 
-type IngestResult = { status: EventStatus | 'lock_lost'; tx?: Transaction; wallet?: Wallet; balanceAfter?: number };
+type IngestResult = { status: EventStatus | 'lock_lost'; tx?: Transaction; wallet?: Wallet; balanceAfter?: number; queued?: boolean };
 export async function ingestBankAlert(familyCode: string, options: {
   receipt: Receipt;
   alert?: BankAlert;
@@ -206,15 +233,26 @@ export async function ingestBankAlert(familyCode: string, options: {
   parseReason?: string;
   source: 'PARSER_EMAIL' | 'WEBHOOK';
   gmailLock?: string;
+  // Quét tay ("Cập nhật giao dịch"): thử lại thư từng lỗi, đối chiếu với giao
+  // dịch nhập tay, thư chưa xử lý dứt thì đưa vào Hộp Chờ. Lịch tự động giữ
+  // hành vi cũ (mode mặc định 'cron').
+  mode?: 'cron' | 'manual';
+  // Ngân hàng của thư (biết chắc từ người gửi tin cậy) và thời điểm thư đến,
+  // để quét tay đưa cả thư lỗi đọc vào Hộp Chờ kèm lý do rõ ràng.
+  bankCode?: BankCode;
+  receivedAt?: string;
+  // Bỏ qua bước đối chiếu với giao dịch nhập tay (dùng khi người dùng đã chọn
+  // "Tạo giao dịch mới" trong Hộp Chờ).
+  skipManualMatch?: boolean;
 }): Promise<IngestResult> {
-  const { receipt, alert, parseReason, source, gmailLock } = options;
+  const { receipt, alert, parseReason, source, gmailLock, mode = 'cron', bankCode, receivedAt, skipManualMatch } = options;
   return CloudDbManager.updateFamilyData<IngestResult>(familyCode, current => {
     const automation = current.bankAutomation || {};
     const now = new Date().toISOString();
     if (gmailLock && (automation.lock?.token !== gmailLock || automation.lock.until <= Date.now())) {
       return { result: { status: 'lock_lost' } };
     }
-    const log = (status: EventStatus, reason?: string) => ({ at: now, status, bankCode: alert?.bankCode, ...(reason ? { reason } : {}) });
+    const log = (status: EventStatus, reason?: string) => ({ at: now, status, bankCode: alert?.bankCode ?? bankCode, ...(reason ? { reason } : {}) });
     const record = (status: EventStatus, state = automation, reason?: string) => ({
       data: { ...current, bankAutomation: withLog(state, log(status, reason)) }, result: { status },
     });
@@ -222,6 +260,18 @@ export async function ingestBankAlert(familyCode: string, options: {
       ...automation,
       failedMessageIds: { ...automation.failedMessageIds, [receipt.externalId]: { status, reason, at: now, parser: GMAIL_PARSER_VERSION } },
     }, reason);
+    // Quét tay: thư lỗi chưa xử lý dứt thì đưa vào Hộp Chờ kèm lý do, đồng
+    // thời vẫn ghi lại lỗi để lần quét sau thử lại (vd sau khi thêm ví/thẻ).
+    // Người dùng đã bấm "Bỏ qua" thì không đưa lại vào Hộp Chờ nữa.
+    const queueForReview = (item: ReconcileItem, failure?: { status: 'parse_error' | 'unmatched'; reason: string }) => {
+      if (!shouldQueueItem(item.externalId, automation.dismissedReconcileIds)) return { result: { status: 'duplicate' as const } };
+      const state: BankAutomation = { ...automation,
+        ...(failure ? { failedMessageIds: { ...automation.failedMessageIds,
+          [receipt.externalId]: { ...failure, at: now, parser: GMAIL_PARSER_VERSION } } } : {}),
+        reconcileQueue: { ...automation.reconcileQueue, [item.externalId]: item } };
+      return { data: { ...current, bankAutomation: withLog(state, log(failure?.status ?? 'pending', failure?.reason)) },
+        result: { status: failure?.status ?? 'pending', queued: true } as IngestResult };
+    };
     const id = `bank:${digest(receipt.externalId)}`;
     const receipts = automation.processedMessageIds || {};
     const existing = receipt.keys.map(key => receipts[key]).find(Boolean) ||
@@ -237,13 +287,77 @@ export async function ingestBankAlert(familyCode: string, options: {
         ...receipts, ...Object.fromEntries(newKeys.map(key => [key, existing])),
       } });
     }
-    // Thư từng lỗi với parser hiện tại thì bỏ qua, không ghi log trùng mỗi lần quét.
-    // Parser mới (tăng GMAIL_PARSER_VERSION) sẽ thử lại thư này một lần.
+    // Thư từng lỗi với parser hiện tại thì lịch tự động bỏ qua, không ghi log
+    // trùng mỗi lần quét. Parser mới (tăng GMAIL_PARSER_VERSION) sẽ thử lại thư
+    // này một lần. Quét tay thì thử lại luôn cả hai dạng lỗi.
     const failed = automation.failedMessageIds?.[receipt.externalId];
-    if (failed && failed.parser === GMAIL_PARSER_VERSION) return { result: { status: failed.status } };
-    if (!alert) return recordFailure('parse_error', parseReason || 'không đọc được nội dung thư hoặc thư không phải biến động ngân hàng');
+    if (failed && failed.parser === GMAIL_PARSER_VERSION && !shouldRetryFailed(failed.status, mode)) {
+      return { result: { status: failed.status } };
+    }
+    if (!alert) {
+      const reason = parseReason || 'không đọc được nội dung thư hoặc thư không phải biến động ngân hàng';
+      if (mode === 'manual' && bankCode) {
+        return queueForReview(buildReconcileItem({ externalId: receipt.externalId, receiptKeys: receipt.keys,
+          bankCode, occurredAt: receivedAt ?? now, note: reason, candidateTxIds: [], reason: 'parse_error',
+          reasonDetail: reason, at: now }), { status: 'parse_error', reason });
+      }
+      return recordFailure('parse_error', reason);
+    }
     const wallet = matchAlertWallet(alert, current.wallets);
-    if (!wallet) return recordFailure('unmatched', describeAlertWalletMismatch(alert, current.wallets));
+    if (!wallet) {
+      const reason = describeAlertWalletMismatch(alert, current.wallets);
+      if (mode === 'manual') {
+        return queueForReview(buildReconcileItem({ externalId: receipt.externalId, receiptKeys: receipt.keys,
+          alert, occurredAt: alert.occurredAt, note: alert.merchantOrNote, candidateTxIds: [],
+          reason: 'unmatched', reasonDetail: reason, at: now }), { status: 'unmatched', reason });
+      }
+      return recordFailure('unmatched', reason);
+    }
+    // Quét tay: đối chiếu với giao dịch đã nhập tay trước khi ghi dòng mới.
+    if (mode === 'manual' && !skipManualMatch) {
+      const match = findManualMatch(alert, wallet, current.transactions);
+      if (match.kind === 'unique' && match.tx) {
+        const linked = linkManualTx(match.tx, receipt.externalId, now);
+        const merged = mergeFullState(current, { transactions: [linked] });
+        const balanceAfter = merged.wallets.find(row => row.id === wallet.id)!.balance;
+        const event: IngestEvent = {
+          ...log('matched'), externalId: receipt.externalId, txId: linked.id, walletId: wallet.id, amount: linked.amount,
+          direction: alert.direction, occurredAt: alert.occurredAt, reportedBalance: alert.reportedBalance,
+          balanceBefore: wallet.balance, balanceAfter,
+        };
+        const { [receipt.externalId]: _previouslyFailed, ...remainingFailed } = automation.failedMessageIds || {};
+        const { [receipt.externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+        const { [receipt.externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
+        const updated = withLog({
+          ...automation,
+          failedMessageIds: remainingFailed,
+          reconcileQueue: remainingQueue,
+          dismissedReconcileIds: remainingDismissed,
+          ingestEvents: { ...automation.ingestEvents, [receipt.externalId]: event },
+          processedMessageIds: { ...receipts, ...Object.fromEntries(receipt.keys.map(key => [key, linked.id])) },
+        }, { ...log('matched'), txId: linked.id, reportedBalance: event.reportedBalance, balanceAfter });
+        return {
+          data: { ...current, ...merged, lastUpdated: new Date(Math.max(Date.now(), (Date.parse(current.lastUpdated || '') || 0) + 1)).toISOString(),
+            updatedBy: source, bankAutomation: updated },
+          result: { status: 'matched', tx: linked, wallet, balanceAfter },
+        };
+      }
+      if (match.kind === 'multiple' || match.kind === 'near' || match.kind === 'missing_info') {
+        const reason = match.kind === 'multiple' ? 'multiple' : match.kind === 'near' ? 'amount_mismatch' : 'missing_info';
+        const item = buildReconcileItem({ externalId: receipt.externalId, receiptKeys: receipt.keys,
+          alert, walletId: wallet.id, occurredAt: alert.occurredAt, note: alert.merchantOrNote,
+          candidateTxIds: match.candidates.map(tx => tx.id), reason, at: now });
+        if (!shouldQueueItem(item.externalId, automation.dismissedReconcileIds)) {
+          return { result: { status: 'duplicate' } };
+        }
+        const updated = withLog({
+          ...automation,
+          reconcileQueue: { ...automation.reconcileQueue, [item.externalId]: item },
+          processedMessageIds: { ...receipts, ...Object.fromEntries(receipt.keys.map(key => [key, `reconcile:${receipt.externalId}`])) },
+        }, log('pending'));
+        return { data: { ...current, bankAutomation: updated }, result: { status: 'pending', queued: true } };
+      }
+    }
     const type = alert.direction === 'DEBIT' ? TransactionType.EXPENSE : TransactionType.INCOME;
     const phonePurchase = source === 'PARSER_EMAIL' && type === TransactionType.EXPENSE && alert.currency === 'VND' &&
       isVndPurchaseWallet(wallet) && marketplacePhone(alert.merchantOrNote);
@@ -264,9 +378,13 @@ export async function ingestBankAlert(familyCode: string, options: {
       balanceBefore: wallet.balance, balanceAfter,
     };
     const { [receipt.externalId]: _previouslyFailed, ...remainingFailed } = automation.failedMessageIds || {};
+    const { [receipt.externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+    const { [receipt.externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
     const updated = withLog({
       ...automation,
       failedMessageIds: remainingFailed,
+      reconcileQueue: remainingQueue,
+      dismissedReconcileIds: remainingDismissed,
       ingestEvents: { ...automation.ingestEvents, [receipt.externalId]: event },
       processedMessageIds: { ...receipts, ...Object.fromEntries(receipt.keys.map(key => [key, tx.id])) },
     }, { ...log(status), txId: tx.id, reportedBalance: event.reportedBalance, balanceAfter });
@@ -295,4 +413,94 @@ export async function pushBankAlert(familyCode: string, result: IngestResult) {
   } catch {
     console.warn('Không gửi được Web Push cho giao dịch ngân hàng.');
   }
+}
+
+// --- Hộp Chờ đối chiếu (quét tay) ---
+
+export async function listReconcileItems(familyCode: string): Promise<ReconcileItem[]> {
+  const { bankAutomation } = await CloudDbManager.getFamilyData(familyCode);
+  return Object.values(bankAutomation?.reconcileQueue || {}).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+// Xử lý một khoản trong Hộp Chờ đối chiếu:
+// - link: gắn thư vào giao dịch nhập tay đã chọn (giữ nguyên ghi chú/danh mục).
+// - create: tạo giao dịch mới từ thư (người dùng đã xác nhận không dòng nhập
+//   tay nào là dòng này). Bỏ qua bước đối chiếu để không đưa lại vào Hộp Chờ.
+// - dismiss: bỏ qua khoản này; lần quét sau không đưa lại vào Hộp Chờ nữa,
+//   nhưng thêm ví/thẻ rồi quét lại vẫn khớp được bình thường.
+export async function resolveReconcileItem(familyCode: string, externalId: string,
+  action: 'link' | 'create' | 'dismiss', opts?: { txId?: string }): Promise<{ status: string; tx?: Transaction }> {
+  const now = new Date().toISOString();
+  if (action === 'dismiss') {
+    return CloudDbManager.updateFamilyData<{ status: string; tx?: Transaction }>(familyCode, current => {
+      const automation = current.bankAutomation || {};
+      if (!automation.reconcileQueue?.[externalId]) throw Error('Không tìm thấy khoản cần đối chiếu.');
+      const { [externalId]: _removed, ...remaining } = automation.reconcileQueue || {};
+      return {
+        data: { ...current, bankAutomation: { ...automation, reconcileQueue: remaining,
+          dismissedReconcileIds: { ...automation.dismissedReconcileIds, [externalId]: now } } },
+        result: { status: 'dismissed' },
+      };
+    });
+  }
+  if (action === 'link') {
+    const txId = opts?.txId;
+    if (!txId) throw Error('Chọn giao dịch nhập tay để khớp.');
+    return CloudDbManager.updateFamilyData<{ status: string; tx?: Transaction }>(familyCode, current => {
+      const automation = current.bankAutomation || {};
+      const item = automation.reconcileQueue?.[externalId];
+      if (!item) throw Error('Không tìm thấy khoản cần đối chiếu.');
+      if (!item.candidateTxIds.includes(txId)) throw Error('Giao dịch đã chọn không còn khớp với thư này.');
+      const tx = current.transactions.find(row => row.id === txId);
+      if (!tx || tx.source !== 'MANUAL' || tx.externalId) throw Error('Giao dịch đã chọn đã thay đổi.');
+      const linked = linkManualTx(tx, externalId, now);
+      const merged = mergeFullState(current, { transactions: [linked] });
+      const wallet = merged.wallets.find(row => row.id === linked.walletId);
+      const { [externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+      const { [externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
+      const { [externalId]: _failed, ...remainingFailed } = automation.failedMessageIds || {};
+      const event: IngestEvent = {
+        at: now, status: 'matched', externalId, txId: linked.id, walletId: linked.walletId || '', amount: linked.amount,
+        direction: linked.type === TransactionType.EXPENSE ? 'DEBIT' : 'CREDIT', occurredAt: item.occurredAt,
+        balanceBefore: wallet?.balance ?? 0, balanceAfter: wallet?.balance ?? 0,
+      };
+      const updated = withLog({ ...automation, reconcileQueue: remainingQueue,
+        dismissedReconcileIds: remainingDismissed, failedMessageIds: remainingFailed,
+        ingestEvents: { ...automation.ingestEvents, [externalId]: event },
+        processedMessageIds: { ...automation.processedMessageIds,
+          ...Object.fromEntries(item.receiptKeys.map(key => [key, linked.id])) } },
+        { at: now, status: 'matched', txId: linked.id });
+      return {
+        data: { ...current, ...merged, lastUpdated: new Date(Math.max(Date.now(), (Date.parse(current.lastUpdated || '') || 0) + 1)).toISOString(),
+          updatedBy: 'PARSER_EMAIL', bankAutomation: updated },
+        result: { status: 'matched', tx: linked },
+      };
+    });
+  }
+  const item = (await CloudDbManager.getFamilyData(familyCode)).bankAutomation?.reconcileQueue?.[externalId];
+  if (!item) throw Error('Không tìm thấy khoản cần đối chiếu.');
+  if (!item.amount || !item.direction || !item.walletId) {
+    throw Error('Thư này chưa đủ thông tin để tạo giao dịch, hãy nhập tay hoặc bấm Bỏ qua.');
+  }
+  // Gỡ dấu đã đưa vào Hộp Chờ trước để ingestBankAlert ghi được giao dịch mới.
+  await CloudDbManager.updateFamilyData(familyCode, current => {
+    const automation = current.bankAutomation || {};
+    const receipts = { ...automation.processedMessageIds };
+    for (const key of item.receiptKeys) if (receipts[key] === `reconcile:${externalId}`) delete receipts[key];
+    const { [externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+    return { data: { ...current, bankAutomation: { ...automation, processedMessageIds: receipts, reconcileQueue: remainingQueue } },
+      result: undefined };
+  });
+  const alert: BankAlert = { bankCode: item.bankCode || 'MB', last4: item.last4 || '', walletType: undefined,
+    direction: item.direction, amount: item.amount, currency: item.currency || 'VND',
+    merchantOrNote: item.note, occurredAt: item.occurredAt };
+  const created = await ingestBankAlert(familyCode, { receipt: { externalId, keys: item.receiptKeys },
+    alert, source: 'PARSER_EMAIL', mode: 'manual', skipManualMatch: true });
+  if (created.tx) return { status: created.status, tx: created.tx };
+  if (created.status === 'duplicate') {
+    const data = await CloudDbManager.getFamilyData(familyCode);
+    const tx = data.transactions.find(row => row.externalId === externalId);
+    if (tx) return { status: 'duplicate', tx };
+  }
+  throw Error('Chưa tạo được giao dịch từ thư này.');
 }
