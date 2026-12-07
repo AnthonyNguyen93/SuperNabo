@@ -31,7 +31,7 @@ function load(filename) {
 const { calculateCreditCardCycle } = load('src/lib/utils/formatters.ts');
 const { householdMoney } = load('src/lib/utils/financeFlows.ts');
 const { parseBankAlert, parseBankAlertWithReason, matchAlertWallet, describeAlertWalletMismatch } = load('src/lib/email-parsers/index.ts');
-const { groupGmailLogs, explainGmailLogStatus } = load('src/lib/utils/gmailLogs.ts');
+const { groupGmailLogs, explainGmailLogStatus, appendGmailLog } = load('src/lib/utils/gmailLogs.ts');
 const { WalletType } = load('src/types/index.ts');
 
 const card = (overrides) => ({
@@ -192,6 +192,35 @@ const now = new Date('2026-12-07T01:00:00+07:00');
   assert.match(explainGmailLogStatus('unmatched'), /không khớp ví/);
   assert.match(explainGmailLogStatus('sync_error'), /quét lại sau/);
   console.log('PASS Gmail logs: 10 dòng lỗi lặp gộp thành 2 dòng + số lần, giải thích tiếng Việt dễ hiểu');
+}
+
+// --- Gmail F2: ghi log không lặp — cùng một lỗi mỗi phút chỉ giữ 1 dòng ---
+{
+  const err = (at, reason) => ({ at, status: 'sync_error', reason });
+  // Cùng lỗi sync_error lặp mỗi phút: chỉ giữ 1 dòng, cập nhật thời gian mới nhất.
+  let logs = [];
+  for (let i = 0; i < 5; i++) logs = appendGmailLog(logs, err(`2026-12-07T02:0${i}:00+07:00`, 'mất mạng'));
+  assert.equal(logs.length, 1, 'cùng lỗi lặp 5 lần chỉ giữ 1 dòng');
+  assert.equal(logs[0].at, '2026-12-07T02:04:00+07:00', 'dòng lỗi lặp cập nhật thời gian mới nhất');
+  // Lý do khác nhau thì giữ dòng riêng.
+  logs = appendGmailLog(logs, err('2026-12-07T02:05:00+07:00', 'Gmail chưa cho kết nối'));
+  assert.equal(logs.length, 2, 'lý do khác nhau thì giữ 2 dòng riêng');
+  // Lỗi unmatched lặp cũng chỉ giữ 1 dòng.
+  let unmatched = [];
+  for (let i = 0; i < 3; i++) unmatched = appendGmailLog(unmatched,
+    { at: `2026-12-07T02:1${i}:00+07:00`, status: 'unmatched', bankCode: 'MB', reason: 'không khớp 4 số cuối 2615' });
+  assert.equal(unmatched.length, 1);
+  // Dòng thành công/chờ xác nhận không bị gộp: mỗi giao dịch giữ 1 dòng riêng.
+  let ok = [];
+  ok = appendGmailLog(ok, { at: '2026-12-07T02:00:00+07:00', status: 'success', bankCode: 'MB' });
+  ok = appendGmailLog(ok, { at: '2026-12-07T02:01:00+07:00', status: 'success', bankCode: 'MB' });
+  assert.equal(ok.length, 2, 'dòng success giữ nguyên từng dòng');
+  // Vẫn giữ tối đa 10 dòng.
+  let many = [];
+  for (let i = 0; i < 12; i++) many = appendGmailLog(many,
+    { at: `2026-12-07T02:${String(i).padStart(2, '0')}:00+07:00`, status: 'success', bankCode: 'MB' });
+  assert.equal(many.length, 10, 'log chỉ giữ tối đa 10 dòng');
+  console.log('PASS Gmail F2: lỗi lặp mỗi phút chỉ giữ 1 dòng, dòng success giữ riêng, tối đa 10 dòng');
 }
 
 // --- Đợt 2: thẻ chưa cấu hình ngày chốt/trả vẫn có hạn mức qua creditCapacity ---
