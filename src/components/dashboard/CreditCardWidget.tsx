@@ -59,7 +59,11 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               </div>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                 ✨ Miễn lãi tối đa <strong className="text-emerald-600 dark:text-emerald-400">{bestCardRec.daysFree} ngày</strong>
-                {bestCardRec.hasAmountOwed ? ` (hạn trả: ${bestCardRec.dueDateFormatted})` : ' · Không có khoản phải trả'}
+                {bestCardRec.hasAmountOwed
+                  ? ` (hạn trả: ${bestCardRec.dueDateFormatted})`
+                  : bestCardRec.debtAlert
+                    ? ` · ⚠️ ${bestCardRec.debtAlert.cardName} còn nợ ${formatVND(bestCardRec.debtAlert.amount)}, hạn trả ${bestCardRec.debtAlert.dueDateFormatted}`
+                    : ' · Không có khoản phải trả'}
               </p>
             </div>
           </div>

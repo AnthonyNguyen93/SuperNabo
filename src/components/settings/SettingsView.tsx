@@ -115,6 +115,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   const [isMembersExpanded, setIsMembersExpanded] = useState(false);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
+  const [memberToDelete, setMemberToDelete] = useState<MemberProfile | null>(null);
 
   // Web Push Notifications state
   const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>('default');
@@ -316,6 +317,18 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
           confirmLabel="Xóa danh mục"
           onCancel={() => setCategoryToDelete(null)}
           onConfirm={() => { deleteCategory(categoryToDelete.id); setCategoryToDelete(null); }}/>;
+      })()}
+      {memberToDelete && (() => {
+        const usedBy = transactions.filter(tx => tx.member === memberToDelete.id).length;
+        const note = usedBy > 0
+          ? `Thành viên đang có ${usedBy} giao dịch — các giao dịch này vẫn giữ nguyên số tiền, chỉ không còn tên thành viên.`
+          : 'Thành viên chưa có giao dịch nào.';
+        return <ConfirmDialog
+          title={`Xóa thành viên "${memberToDelete.name}"?`}
+          message={note}
+          confirmLabel="Xóa thành viên"
+          onCancel={() => setMemberToDelete(null)}
+          onConfirm={() => { deleteMember(memberToDelete.id); setMemberToDelete(null); }}/>;
       })()}
 
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
@@ -681,11 +694,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                     {!mem.isDefault && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Bạn có chắc muốn xóa thành viên "${mem.name}"?`)) {
-                            deleteMember(mem.id);
-                          }
-                        }}
+                        onClick={() => setMemberToDelete(mem)}
                         className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                         title="Xóa thành viên"
                       >
