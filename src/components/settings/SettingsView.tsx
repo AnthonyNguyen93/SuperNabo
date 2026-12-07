@@ -1,6 +1,6 @@
 'use client';
 
-import type { Transaction } from '@/types';
+import type { Category, Transaction } from '@/types';
 import { GmailSettings } from './GmailSettings';
 import { matchesStoredFamily } from '@/lib/utils/familyStorage';
 
@@ -114,6 +114,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
   const [isMembersExpanded, setIsMembersExpanded] = useState(false);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
 
   // Web Push Notifications state
   const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>('default');
@@ -302,6 +303,20 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
             setConfirmation(null); setNotice('Đã hoàn tất. Điểm khôi phục đã lưu trên thiết bị.');
           } catch { return 'Chưa hoàn tất thao tác. Hãy kiểm tra dung lượng lưu trữ và thử lại.'; }
         }}/>}
+      {categoryToDelete && (() => {
+        const usedBy = transactions.filter(tx => tx.categoryId === categoryToDelete.id).length;
+        const fallback = categories.find(c => c.type === categoryToDelete.type &&
+          c.id === (categoryToDelete.type === 'INCOME' ? 'cat-other-inc' : 'cat-other-exp'));
+        const note = usedBy > 0
+          ? `Danh mục đang có ${usedBy} giao dịch — các giao dịch này sẽ chuyển sang "${categoryDisplayName(fallback, members) || 'danh mục mặc định'}".`
+          : 'Danh mục chưa có giao dịch nào.';
+        return <ConfirmDialog
+          title={`Xóa danh mục "${categoryDisplayName(categoryToDelete, members) || categoryToDelete.name}"?`}
+          message={note}
+          confirmLabel="Xóa danh mục"
+          onCancel={() => setCategoryToDelete(null)}
+          onConfirm={() => { deleteCategory(categoryToDelete.id); setCategoryToDelete(null); }}/>;
+      })()}
 
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
@@ -756,17 +771,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                   <KeywordEditor key={JSON.stringify(category.keywords)} name={categoryDisplayName(category, members) || category.name} keywords={category.keywords || []}
                     onSave={keywords => updateCategory(category.id, { keywords })}/>
                   {!category.isDefault && <button type="button" className="mt-2 text-xs text-rose-600"
-                    onClick={() => {
-                      const usedBy = transactions.filter(tx => tx.categoryId === category.id).length;
-                      const fallback = categories.find(c => c.type === category.type &&
-                        c.id === (category.type === 'INCOME' ? 'cat-other-inc' : 'cat-other-exp'));
-                      const note = usedBy > 0
-                        ? ` Danh mục đang có ${usedBy} giao dịch — các giao dịch này sẽ chuyển sang "${categoryDisplayName(fallback, members) || 'danh mục mặc định'}".`
-                        : '';
-                      if (confirm(`Xóa danh mục "${categoryDisplayName(category, members) || category.name}"?${note}`)) {
-                        deleteCategory(category.id);
-                      }
-                    }}>Xóa danh mục</button>}
+                    onClick={() => setCategoryToDelete(category)}>Xóa danh mục</button>}
                 </details>
               ))}
             </div>
@@ -966,5 +971,25 @@ function ReplacementDialog({ action, onCancel, onConfirm }: { action: string; on
         <button disabled={code !== 'XAC NHAN'} className="rounded-lg bg-rose-700 px-3 py-2 font-bold text-white disabled:opacity-50">Xác nhận</button>
       </div>
     </form>
+  </dialog>;
+}
+
+// Hộp xác nhận trong app (không dùng window.confirm để trình duyệt nhúng
+// và PWA nào cũng hiện được, và để test tự động bấm được).
+function ConfirmDialog({ title, message, confirmLabel, onCancel, onConfirm }: {
+  title: string; message: string; confirmLabel: string; onCancel: () => void; onConfirm: () => void;
+}) {
+  const modal = useRef<HTMLDialogElement>(null);
+  useEffect(() => { modal.current?.showModal(); }, []);
+  return <dialog ref={modal} aria-label={title} onCancel={onCancel}
+    className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
+    <div className="space-y-4">
+      <h2 className="font-bold">{title}</h2>
+      <p className="text-sm">{message}</p>
+      <div className="flex justify-end gap-2">
+        <button type="button" className="rounded-lg border px-3 py-2" onClick={onCancel}>Hủy</button>
+        <button type="button" className="rounded-lg bg-rose-700 px-3 py-2 font-bold text-white" onClick={onConfirm}>{confirmLabel}</button>
+      </div>
+    </div>
   </dialog>;
 }
