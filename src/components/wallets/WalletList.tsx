@@ -1030,7 +1030,12 @@ export const WalletList: React.FC<WalletListProps> = ({
       {deletingWallet && <WalletDialog title="Xóa ví" onClose={() => setDeletingWallet(undefined)}>
         <div className="mt-4 space-y-4">
           <p className="break-words font-semibold">{deletingWallet.name}</p>
-          <p className="text-sm">Xóa ví và các giao dịch dùng ví này. Số dư các ví đối ứng sẽ được tính lại.</p>
+          <p className="text-sm">{(() => {
+            const usedBy = transactions.filter(tx => tx.walletId === deletingWallet.id || tx.toWalletId === deletingWallet.id).length;
+            return usedBy > 0
+              ? `Ví đang có ${usedBy} giao dịch — các giao dịch này sẽ bị xóa cùng ví. Số dư các ví đối ứng sẽ được tính lại.`
+              : 'Ví chưa có giao dịch nào.';
+          })()}</p>
           {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className="min-h-11 rounded-xl border px-4" onClick={() => setDeletingWallet(undefined)}>Hủy</button>
