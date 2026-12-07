@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND, getMemberLabel, calculateCreditCardCycle, formatDisplayDate } from '@/lib/utils/formatters';
+import { getWalletBranding } from '@/lib/constants/bankBranding';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { CardManagementPanel } from './CardManagementPanel';
 import {
@@ -60,6 +61,8 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   const activeWallet = wallets.find((w) => w.id === wallet.id) || wallet;
   const isCredit = activeWallet.type === WalletType.CREDIT;
   const cycle = isCredit ? calculateCreditCardCycle(activeWallet, undefined, wallets) : null;
+  const branding = getWalletBranding(activeWallet);
+  const bankBrand = branding && branding.id !== 'OTHER' ? branding : null;
 
   // Lọc các giao dịch liên quan đến ví này
   const walletTransactions = transactions
@@ -141,12 +144,21 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
           </button>
 
           <div className="flex items-center space-x-3.5 pr-10">
-            <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-inner shrink-0">
-              {getWalletIcon()}
+            <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-inner shrink-0 overflow-hidden">
+              {bankBrand?.logoUrl ? (
+                <span className="flex h-12 w-12 items-center justify-center bg-white p-1.5">
+                  <img src={bankBrand.logoUrl} alt={`Logo ${bankBrand.name}`} className="max-h-full max-w-full object-contain" />
+                </span>
+              ) : getWalletIcon()}
             </div>
             <div>
               <div className="flex items-center space-x-2 flex-wrap">
                 <h3 className="text-lg font-semibold tracking-tight">{activeWallet.name}</h3>
+                {bankBrand && (
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-white/20 text-white backdrop-blur-sm">
+                    {bankBrand.name}
+                  </span>
+                )}
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-white/20 text-white backdrop-blur-sm">
                   {walletHolderName(activeWallet.cardHolder, activeWallet.owner, members)}
                 </span>

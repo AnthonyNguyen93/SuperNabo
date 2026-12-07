@@ -69,6 +69,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
     addCategory,
     updateCategory,
     deleteCategory,
+    transactions,
     members,
     addMember,
     updateMember,
@@ -750,10 +751,22 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               {categories.map(category => (
                 <details key={category.id} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
                   <summary className="cursor-pointer text-sm font-semibold">{categoryDisplayName(category, members)}</summary>
+                  {!category.isDefault && <CategoryNameEditor name={category.name}
+                    onSave={name => updateCategory(category.id, { name })} />}
                   <KeywordEditor key={JSON.stringify(category.keywords)} name={categoryDisplayName(category, members) || category.name} keywords={category.keywords || []}
                     onSave={keywords => updateCategory(category.id, { keywords })}/>
                   {!category.isDefault && <button type="button" className="mt-2 text-xs text-rose-600"
-                    onClick={() => deleteCategory(category.id)}>Xóa danh mục</button>}
+                    onClick={() => {
+                      const usedBy = transactions.filter(tx => tx.categoryId === category.id).length;
+                      const fallback = categories.find(c => c.type === category.type &&
+                        c.id === (category.type === 'INCOME' ? 'cat-other-inc' : 'cat-other-exp'));
+                      const note = usedBy > 0
+                        ? ` Danh mục đang có ${usedBy} giao dịch — các giao dịch này sẽ chuyển sang "${categoryDisplayName(fallback, members) || 'danh mục mặc định'}".`
+                        : '';
+                      if (confirm(`Xóa danh mục "${categoryDisplayName(category, members) || category.name}"?${note}`)) {
+                        deleteCategory(category.id);
+                      }
+                    }}>Xóa danh mục</button>}
                 </details>
               ))}
             </div>
@@ -898,6 +911,22 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
     </div>
   );
 };
+
+function CategoryNameEditor({ name, onSave }: { name: string; onSave: (name: string) => void }) {
+  const [value, setValue] = useState(name);
+  return <form className="mt-2 space-y-2" onSubmit={event => {
+    event.preventDefault();
+    const trimmed = value.trim();
+    if (trimmed) onSave(trimmed);
+  }}>
+    <label className="block text-xs font-semibold">
+      Tên danh mục
+      <input className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
+        value={value} onChange={event => setValue(event.target.value)} />
+    </label>
+    <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Lưu tên</button>
+  </form>;
+}
 
 function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: string[]; onSave: (keywords: string[]) => void }) {
   const [value, setValue] = useState(keywords.join(', '));
