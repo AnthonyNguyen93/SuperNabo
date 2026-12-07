@@ -174,6 +174,10 @@ const now = new Date('2026-12-07T01:00:00+07:00');
   assert.equal(mbMail.direction, 'DEBIT');
   assert.equal(mbMail.walletType, WalletType.CHECKING);
   assert.equal(matchAlertWallet(mbMail, wallets)?.id, 'w-mb');
+  // Tài khoản đích "Người thụ hưởng ... - 101006XX3685" không có trong app nên
+  // lần chuyển này tính là chi tiêu, không phải chuyển tiền nội bộ.
+  assert.equal(mbMail.counterLast4, '3685', 'thư MB phải đọc được tài khoản đích (người thụ hưởng)');
+  assert.equal(mbMail.isTransfer, true, 'thư MB chuyển tiền phải đánh dấu isTransfer');
 
   // Thư VIB: "Từ tài khoản ... / Đến tài khoản ... / Số tiền ..." và giờ ghi trước ngày
   // ("20:54 07/12/2026"). Tiền đi khỏi tài khoản nguồn nên chiều là DEBIT dù diễn giải
@@ -188,6 +192,31 @@ const now = new Date('2026-12-07T01:00:00+07:00');
   assert.equal(vibMail.direction, 'DEBIT');
   assert.equal(vibMail.walletType, WalletType.CHECKING);
   assert.equal(matchAlertWallet(vibMail, wallets)?.id, 'w-vib');
+  // Tài khoản đích 0889012345 là ví MB trong app → lần chuyển này phải ghi
+  // thành 1 lần chuyển tiền nội bộ VIB → MB, không tách chi/thu rời nhau.
+  assert.equal(vibMail.counterLast4, '2345', 'thư VIB phải đọc được tài khoản đích (đến tài khoản)');
+  assert.equal(vibMail.isTransfer, true, 'thư VIB chuyển tiền phải đánh dấu isTransfer');
+
+  // Thư MB tiền đến của cùng lần chuyển: "Tài khoản ghi có" + người chuyển là
+  // tài khoản đối ứng (0987000001) → chiều CREDIT, isTransfer đúng.
+  const mbIncoming = parseBankAlert({ subject: 'Thong bao giao dich thanh cong',
+    plainText: 'Cảm ơn Quý khách đã sử dụng dịch vụ MB eBanking.\nMB xin thông báo giao dịch của Quý khách đã được thực hiện như sau:\nNgày,\n giờ giao dịch\n07-12-2026 20:54:31\nTài\n khoản ghi có\nNGUYEN THANH NAM - 0889012345 (VND)\nNgười\n chuyển\nNGUYEN THANH NAM - 0987000001\nSố\n tiền giao dịch\n(VND) 1,000,000.00\nNội\n dung chuyển tiền\nNGUYEN THANH NAM chuyen tien\nTình\n trạng\nGiao dịch thành công' });
+  assert.ok(mbIncoming, 'thư MB tiền đến phải đọc được');
+  assert.equal(mbIncoming.direction, 'CREDIT');
+  assert.equal(mbIncoming.last4, '2345');
+  assert.equal(mbIncoming.amount, 1_000_000);
+  assert.equal(mbIncoming.counterLast4, '0001', 'thư tiền đến phải đọc được người chuyển làm tài khoản đối ứng');
+  assert.equal(mbIncoming.isTransfer, true);
+
+  // Rút tiền mặt tại ATM: tiền đi từ tài khoản sang Ví Tiền Mặt.
+  const atmMail = parseBankAlert({ subject: 'Thong bao giao dich thanh cong',
+    plainText: 'Cảm ơn Quý khách đã sử dụng dịch vụ MB eBanking.\nTK 0889012345\nGD: -2.000.000 VND\nNội dung: Rut tien mat tai ATM MB\nSố dư: 7.880.000 VND' });
+  assert.ok(atmMail, 'thư rút tiền ATM phải đọc được');
+  assert.equal(atmMail.direction, 'DEBIT');
+  assert.equal(atmMail.last4, '2345');
+  assert.equal(atmMail.amount, 2_000_000);
+  assert.equal(atmMail.isAtmWithdrawal, true, 'thư rút tiền mặt tại ATM phải đánh dấu isAtmWithdrawal');
+  assert.equal(atmMail.isTransfer, false, 'rút tiền ATM không phải chuyển khoản');
   console.log('PASS Gmail MB/VIB 07/12: thư MB nhãn ngắt dòng + thư VIB "Từ/Đến tài khoản" đều đọc được, đúng chiều và ghép đúng ví');
 }
 

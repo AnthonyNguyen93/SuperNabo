@@ -14,6 +14,14 @@ export interface BankAlert {
   merchantOrNote: string;
   occurredAt: string;
   reportedBalance?: number;
+  // Tài khoản đích của lần chuyển tiền (vd "Đến tài khoản 0889082668" trong
+  // thư VIB, "Người thụ hưởng ... - 101006XX3685" trong thư MB). Có nó thì
+  // ingest mới biết ví đích để ghi chuyển tiền nội bộ thay vì 1 dòng chi.
+  counterLast4?: string;
+  // Thư ghi chuyển tiền sang tài khoản khác (có tài khoản đích + từ chuyển tiền).
+  isTransfer?: boolean;
+  // Rút tiền mặt (vd "Rút tiền mặt tại ATM") — tiền đi từ tài khoản sang tiền mặt.
+  isAtmWithdrawal?: boolean;
 }
 
 type Plugin = { identity: RegExp; amount: string; balance: string };
@@ -135,7 +143,10 @@ function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   const walletType = /^(?:the|card)/.test(accountLabel) ?
     (accountLabel === 'the ghi no' ? WalletType.CHECKING : accountLabel === 'the tin dung' ? WalletType.CREDIT : undefined) : WalletType.CHECKING;
   // Giữa nhãn số tiền và con số có thể có mã tiền trong ngoặc ("(VND) 1.253.648,00").
-  const amountExpression = new RegExp(`\\b(?:${plugin.amount}|so tien(?: giao dich)?|transaction amount|amount)\\b[ :\\t]*(?:\\([^)]*\\)[ :\\t]*)?${money}`, 'i');
+  // Nhãn có thể dính vào con số đứng trước khi mailparser rút text từ bảng HTML
+  // ("0123452668so tien 1,000,000") nên không dùng \b ở đầu mà chỉ chặn chữ
+  // cái đứng trước (để "xso tien" không khớp, còn "0123452668so tien" thì có).
+  const amountExpression = new RegExp(`(?<![A-Za-zÀ-ỹ])(?:${plugin.amount}|so tien(?: giao dich)?|transaction amount|amount)\\b[ :\\t]*(?:\\([^)]*\\)[ :\\t]*)?${money}`, 'i');
   const signedAmount = new RegExp(`(?:^|[\\s:])(?=[+−-])${money}`, 'i');
   // 'phat sinh giao dich' / 'bien dong' là từ trung tính, không cho biết chiều;
   // lấy từ có chiều đầu tiên trong thư thay vì chỉ lấy từ đầu tiên tìm được.
@@ -173,10 +184,26 @@ function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   // ("Winmart05/12/2026") nên cắt phần ngày dính ở cuối ghi chú, để còn khớp
   // danh mục tự động ("Winmart" → "Đi chợ & Siêu thị").
   const merchantOrNote = rawNote.replace(/\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?\s*$/, '').trim() || rawNote;
+  // Tài khoản đích của lần chuyển tiền, để ingest ghi chuyển tiền nội bộ khi
+  // ví đích có trong app (thay vì 1 dòng chi + 1 dòng thu rời nhau).
+  const destMatch = flat.match(/(?<![A-Za-zÀ-ỹ])den\s+(?:tai\s+khoan|tk|stk)\b[^0-9*×x•…]{0,40}?([*×x•…]?\d[\d \t]{3,18}\d|\d{4,19})/i);
+  // "Người thụ hưởng NGUYEN THANH NAM - 101006XX3685": tên người nhận chen giữa
+  // nhãn và số, nên phải tìm token đầu tiên có chứa chữ số (không lấy nhầm tên).
+  // "Người chuyển NGUYEN THANH NAM - 098795861": thư tiền đến thì người chuyển
+  // chính là tài khoản đối ứng.
+  // Nhãn có thể dính vào con số đứng trước khi mailparser rút text từ bảng HTML
+  // ("0123452668nguoi thu huong") nên dùng chặn chữ cái thay cho \b ở đầu.
+  const beneMatch = !destMatch ? flat.match(/(?<![A-Za-zÀ-ỹ])(?:nguoi\s+thu\s+huong|nguoi\s+chuyen(?:\s+tien)?)\b[\s\S]{0,80}?([0-9A-Za-z*×x•…]*\d[0-9A-Za-z*×x•…]*)/i) : undefined;
+  const counterDigits = (destMatch?.[1] || beneMatch?.[1] || '').replace(/\D/g, '');
+  const counterLast4 = counterDigits.length >= 4 ? counterDigits.slice(-4) : undefined;
+  const isTransfer = Boolean(counterLast4) && /chuyen tien|chuyen khoan|transfer/i.test(flat);
+  const isAtmWithdrawal = /\brut tien mat\b|\brut atm\b/i.test(flat) ||
+    (/\brut tien\b/i.test(flat) && /\batm\b/i.test(flat));
   return { alert: {
     bankCode, last4, walletType, direction, amount: Math.abs(parsed.value), currency: parsed.currency,
     merchantOrNote: merchantOrNote.slice(0, 240), occurredAt: alertDate(text, input.receivedAt || new Date()),
     reportedBalance: balance && balance.currency === parsed.currency && Number.isFinite(balance.value) ? balance.value : undefined,
+    counterLast4, isTransfer, isAtmWithdrawal,
   } };
 }
 

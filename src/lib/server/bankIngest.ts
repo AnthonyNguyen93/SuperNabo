@@ -82,7 +82,7 @@ export const digest = (text: string) => createHash('sha256').update(text).digest
 
 // Tăng số này mỗi khi sửa parser/ghép ví Gmail: thư từng lỗi sẽ được thử lại
 // một lần với parser mới, thay vì bị bỏ qua vĩnh viễn.
-export const GMAIL_PARSER_VERSION = 2;
+export const GMAIL_PARSER_VERSION = 3;
 
 export function normalizeMessageId(value?: string) {
   const clean = value?.trim().replace(/^<\s*|\s*>$/g, '').trim().toLowerCase();
@@ -226,6 +226,17 @@ function familyCategory(current: FamilyData, wallet: Wallet, alert: BankAlert, t
 }
 
 type IngestResult = { status: EventStatus | 'lock_lost'; tx?: Transaction; wallet?: Wallet; balanceAfter?: number; queued?: boolean };
+// Ví đích của lần chuyển tiền: khớp duy nhất theo 4 số cuối tài khoản (không
+// cần biết ngân hàng đích, vì thư thường không ghi rõ). Nhiều ví cùng 4 số
+// cuối hoặc không ví nào khớp thì trả undefined để giữ cách xử lý cũ.
+function matchCounterWallet(alert: BankAlert, wallets: Wallet[], source: Wallet): Wallet | undefined {
+  if (!alert.counterLast4) return undefined;
+  const matches = wallets.filter(wallet => !wallet.isArchived && wallet.id !== source.id &&
+    (wallet.currency || 'VND') === (source.currency || 'VND') &&
+    wallet.accountNumber?.replace(/\D/g, '').slice(-4) === alert.counterLast4);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export async function ingestBankAlert(familyCode: string, options: {
   receipt: Receipt;
   alert?: BankAlert;
@@ -358,19 +369,69 @@ export async function ingestBankAlert(familyCode: string, options: {
         return { data: { ...current, bankAutomation: updated }, result: { status: 'pending', queued: true } };
       }
     }
-    const type = alert.direction === 'DEBIT' ? TransactionType.EXPENSE : TransactionType.INCOME;
-    const phonePurchase = source === 'PARSER_EMAIL' && type === TransactionType.EXPENSE && alert.currency === 'VND' &&
-      isVndPurchaseWallet(wallet) && marketplacePhone(alert.merchantOrNote);
-    const category = phonePurchase ? undefined : familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold);
-    const status = phonePurchase || category ? 'success' : 'pending';
-    const tx: Transaction = {
-      id, externalId: receipt.externalId, type, source, amount: alert.amount, walletId: wallet.id,
-      date: vietnamDate(new Date(alert.occurredAt)), note: alert.merchantOrNote, member: wallet.owner || Member.FAMILY,
-      categoryId: category?.id, isAutoCategorized: Boolean(category),
-      flowType: phonePurchase ? 'RESALE' : category ? 'FAMILY' : undefined, triageStatus: status === 'success' ? 'CONFIRMED' : 'PENDING_TRIAGE',
-      createdAt: now, updatedAt: now,
-    };
-    const merged = mergeFullState(current, { transactions: [tx] });
+    // Chuyển tiền tự động (người dùng yêu cầu 07/12): thư ghi rõ tài khoản đích.
+    // - Ví đích có trong app → ghi 1 lần chuyển tiền nội bộ (CONFIRMED), không
+    //   tách thành 1 dòng chi + 1 dòng thu rời nhau.
+    // - Rút tiền mặt tại ATM → chuyển sang Ví Tiền Mặt (nếu có).
+    // - Ví đích không có trong app → chi tiêu (xem externalTransfer bên dưới).
+    const transferDate = vietnamDate(new Date(alert.occurredAt)).slice(0, 10);
+    const counter = alert.isTransfer && alert.counterLast4 ? matchCounterWallet(alert, current.wallets, wallet) : undefined;
+    const cashWallet = alert.isAtmWithdrawal && alert.direction === 'DEBIT' && wallet.type !== WalletType.CASH ?
+      current.wallets.find(row => row.type === WalletType.CASH && !row.isArchived) : undefined;
+    const transferTarget = counter || cashWallet;
+    let tx: Transaction;
+    let merged: FamilyData;
+    let status: 'success' | 'pending';
+    if (transferTarget) {
+      // Thư đến sau của cùng lần chuyển đã ghi (thư ngân hàng bên kia gửi sau)
+      // thì bỏ qua, không ghi dòng mới để khỏi trùng tiền.
+      const existingTransfer = current.transactions.find(row => row.type === TransactionType.TRANSFER && row.amount === alert.amount &&
+        row.date.slice(0, 10) === transferDate &&
+        ((alert.direction === 'DEBIT' && row.walletId === wallet.id && row.toWalletId === transferTarget.id) ||
+          (alert.direction === 'CREDIT' && row.walletId === transferTarget.id && row.toWalletId === wallet.id)));
+      if (existingTransfer) {
+        const newKeys = receipt.keys.filter(key => !Object.hasOwn(receipts, key));
+        return record('duplicate', { ...automation, processedMessageIds: {
+          ...receipts, ...Object.fromEntries(newKeys.map(key => [key, existingTransfer.id])),
+        } });
+      }
+      const from = alert.direction === 'DEBIT' ? wallet : transferTarget;
+      const to = alert.direction === 'DEBIT' ? transferTarget : wallet;
+      tx = { id, externalId: receipt.externalId, type: TransactionType.TRANSFER, source, amount: alert.amount,
+        walletId: from.id, toWalletId: to.id, date: vietnamDate(new Date(alert.occurredAt)), note: alert.merchantOrNote,
+        member: from.owner || Member.FAMILY, categoryId: undefined, isAutoCategorized: true,
+        flowType: 'INTERNAL', triageStatus: 'CONFIRMED', createdAt: now, updatedAt: now };
+      merged = mergeFullState(current, { transactions: [tx] });
+      // Dòng đối ứng đã ghi trước đó bằng code cũ (1 dòng chi/thu rời, chưa xác
+      // nhận) thì xóa đi, để lần chuyển này chỉ còn 1 dòng TRANSFER duy nhất.
+      const counterpart = current.transactions.find(row => row.id !== id && row.walletId === transferTarget.id &&
+        row.type === (alert.direction === 'DEBIT' ? TransactionType.INCOME : TransactionType.EXPENSE) &&
+        row.triageStatus === 'PENDING_TRIAGE' && !row.phoneTradeId && row.amount === alert.amount &&
+        row.date.slice(0, 10) === transferDate);
+      if (counterpart) {
+        merged = { ...merged, transactions: merged.transactions.filter(row => row.id !== counterpart.id),
+          deletedTxIds: { ...(merged.deletedTxIds || {}), [counterpart.id]: now } };
+      }
+      status = 'success';
+    } else {
+      const type = alert.direction === 'DEBIT' ? TransactionType.EXPENSE : TransactionType.INCOME;
+      const phonePurchase = source === 'PARSER_EMAIL' && type === TransactionType.EXPENSE && alert.currency === 'VND' &&
+        isVndPurchaseWallet(wallet) && marketplacePhone(alert.merchantOrNote);
+      // Chuyển ra tài khoản/thẻ không có trong app thì tính là chi tiêu.
+      const externalTransfer = alert.isTransfer && alert.counterLast4;
+      const fallbackExpense = externalTransfer ?
+        current.categories.find(row => row.id === 'cat-other-exp' && row.type === TransactionType.EXPENSE) : undefined;
+      const category = fallbackExpense || (phonePurchase ? undefined : familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold));
+      status = fallbackExpense || phonePurchase || category ? 'success' : 'pending';
+      tx = {
+        id, externalId: receipt.externalId, type, source, amount: alert.amount, walletId: wallet.id,
+        date: vietnamDate(new Date(alert.occurredAt)), note: alert.merchantOrNote, member: wallet.owner || Member.FAMILY,
+        categoryId: category?.id, isAutoCategorized: Boolean(category),
+        flowType: phonePurchase ? 'RESALE' : category ? 'FAMILY' : undefined, triageStatus: status === 'success' ? 'CONFIRMED' : 'PENDING_TRIAGE',
+        createdAt: now, updatedAt: now,
+      };
+      merged = mergeFullState(current, { transactions: [tx] });
+    }
     const balanceAfter = merged.wallets.find(row => row.id === wallet.id)!.balance;
     const event: IngestEvent = {
       ...log(status), externalId: receipt.externalId, txId: tx.id, walletId: wallet.id, amount: tx.amount,
@@ -399,7 +460,9 @@ export async function ingestBankAlert(familyCode: string, options: {
 export async function pushBankAlert(familyCode: string, result: IngestResult) {
   const { tx, wallet } = result;
   if (!tx || !wallet) return;
-  const signed = tx.type === TransactionType.EXPENSE ? '-' : '+';
+  // TRANSFER: dấu theo ví của thư — tiền đi khỏi ví này thì '-', tiền đến thì '+'.
+  const signed = tx.type === TransactionType.TRANSFER ? (tx.walletId === wallet.id ? '-' : '+') :
+    tx.type === TransactionType.EXPENSE ? '-' : '+';
   const masked = wallet.accountNumber?.replace(/\D/g, '').slice(-4);
   const amount = (wallet.currency || 'VND') === 'VND' ? formatVND(tx.amount) :
     new Intl.NumberFormat('vi-VN', {style: 'currency', currency: wallet.currency}).format(tx.amount);

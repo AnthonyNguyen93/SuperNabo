@@ -433,6 +433,58 @@ async function checkNewCreditCard(cron) {
   console.log('PASS: outgoing MB transfer, new MB card charge and its shared credit limit');
 }
 
+async function checkAutoTransfer(cron) {
+  // Chuyển tiền tự động (người dùng yêu cầu 07/12): thư VIB → MB có cả 2 ví
+  // trong app thì ghi 1 lần TRANSFER, thư MB tiền đến của cùng lần chuyển
+  // (gửi sau) thì bỏ qua không ghi trùng; chuyển ra tài khoản ngoài app thì
+  // tính chi tiêu "Chi tiêu khác"; rút tiền ATM thì chuyển sang Ví Tiền Mặt.
+  const vib = wallet('VIB account', 'CHECKING', 'VIB', '098795861', 5_000_000);
+  const mb = wallet('MB account', 'CHECKING', 'MB', '0123452668', 10_000_000);
+  const cash = wallet('Cash', 'CASH', undefined, undefined, 900_000);
+  saved.set('familyfin_' + family, JSON.stringify({
+    wallets: [vib, mb, cash], transactions: [], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS,
+  }));
+  mailRows.clear();
+  secondaryMailRows.clear();
+  receivedDates.clear();
+  gmailInternalIds.clear();
+  mime(80, { 7: ['Từ tài khoản 098795861', 'Đến tài khoản 0123452668', 'Số tiền 1,000,000 ₫',
+    'Diễn giải NGUYEN THANH NAM chuyen tien den NGUYEN THANH NAM - 0123452668', 'Ngân hàng điện tử VIB'] },
+    'alerts@vib.com.vn', '<vib-out@mbbank.com.vn>');
+  mime(81, { 7: ['Tài khoản ghi có NGUYEN THANH NAM - 0123452668', 'Người chuyển NGUYEN THANH NAM - 098795861',
+    'Số tiền giao dịch (VND) 1,000,000.00', 'Nội dung chuyển tiền NGUYEN THANH NAM chuyen tien'] },
+    'alerts@mbbank.com.vn', '<mb-in@mbbank.com.vn>');
+  mime(82, { 7: ['Tài khoản trích nợ NGUYEN THANH NAM - 0123452668', 'Người thụ hưởng NGUYEN THANH NAM - 101006XX3685',
+    'Số tiền giao dịch (VND) 1,253,648.00', 'Nội dung chuyển tiền NGUYEN THANH NAM chuyen tien'] },
+    'alerts@mbbank.com.vn', '<mb-out@mbbank.com.vn>');
+  mime(83, { 7: ['TK 0123452668', 'GD: -2.000.000 VND', 'Nội dung: Rut tien mat tai ATM MB', 'Số dư: 7.880.000 VND'] },
+    'alerts@mbbank.com.vn', '<mb-atm@mbbank.com.vn>');
+  assert.equal((await (await gmailApi.POST(request(gmailPath, 'POST', cron))).json()).added, 3,
+    'thêm 3 giao dịch: TRANSFER VIB→MB, chi tiêu MB ra ngoài, TRANSFER MB→tiền mặt; thư MB tiền đến trùng thì bỏ qua');
+  const after = await ledger();
+  assert.equal(after.transactions.length, 3, 'thư tiền đến của cùng lần chuyển không tạo dòng thứ 4');
+  const transfer = after.transactions.find(tx => tx.type === 'TRANSFER' && tx.walletId === vib.id);
+  assert.ok(transfer, 'chuyển VIB→MB phải ghi 1 lần TRANSFER');
+  assert.equal(transfer.toWalletId, mb.id, 'TRANSFER VIB→MB đúng ví đích');
+  assert.equal(transfer.amount, 1_000_000);
+  assert.equal(transfer.flowType, 'INTERNAL', 'chuyển nội bộ không tính thu/chi');
+  assert.equal(transfer.triageStatus, 'CONFIRMED', 'chuyển nội bộ 2 ví trong app tự xác nhận, không chờ Hộp Chờ');
+  assert.equal(transfer.categoryId, undefined);
+  const external = after.transactions.find(tx => tx.type === 'EXPENSE' && tx.amount === 1_253_648);
+  assert.ok(external, 'chuyển ra tài khoản ngoài app phải ghi chi tiêu');
+  assert.equal(external.walletId, mb.id);
+  assert.equal(external.categoryId, 'cat-other-exp', 'chuyển ra ngoài tính là chi tiêu (Chi tiêu khác)');
+  assert.equal(external.triageStatus, 'CONFIRMED');
+  const atm = after.transactions.find(tx => tx.type === 'TRANSFER' && tx.walletId === mb.id && tx.toWalletId === cash.id);
+  assert.ok(atm, 'rút tiền ATM phải ghi TRANSFER sang Ví Tiền Mặt');
+  assert.equal(atm.amount, 2_000_000);
+  assert.equal(atm.triageStatus, 'CONFIRMED');
+  assert.equal(balance(after, vib.id), 4_000_000, 'VIB trừ 1tr chuyển đi');
+  assert.equal(balance(after, mb.id), 7_746_352, 'MB cộng 1tr chuyển đến, trừ 1.253.648đ chuyển ra ngoài, trừ 2tr rút ATM');
+  assert.equal(balance(after, cash.id), 2_900_000, 'Ví Tiền Mặt cộng 2tr rút ATM');
+  console.log('PASS: chuyển tiền tự động — VIB→MB thành 1 TRANSFER, thư đến sau không trùng, chuyển ra ngoài tính chi tiêu, rút ATM sang tiền mặt');
+}
+
 async function main() {
   for (const [index, [bankCode, last4, direction, amount, merchantOrNote, reportedBalance, subject, lines]] of fixtures.entries()) {
     for (const representation of [{ plainText: [...lines, fixtureDate].join('\n') }, { html: toHtml(lines) }]) {
@@ -441,6 +493,7 @@ async function main() {
       assert.deepEqual({ ...parsed, walletType: undefined }, {
         bankCode, last4, direction, amount, merchantOrNote, reportedBalance, currency: 'VND',
         occurredAt: '2026-12-05T01:09:10.000Z', walletType: undefined,
+        counterLast4: undefined, isTransfer: false, isAtmWithdrawal: false,
       });
       assert.equal(matchAlertWallet(parsed, wallets)?.id, wallets[index].id);
       assert.equal(matchAlertWallet(parsed, wallets.filter(row => row !== wallets[index])), undefined);
@@ -691,6 +744,7 @@ async function main() {
   await checkImportStart(pin, cron);
   await checkMarketplacePurchase(cron);
   await checkNewCreditCard(cron);
+  await checkAutoTransfer(cron);
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
