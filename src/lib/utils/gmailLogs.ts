@@ -48,6 +48,24 @@ export function groupGmailLogs(logs: GmailLogEntry[]): GroupedGmailLog[] {
   return groups;
 }
 
+// Ghi một dòng log mới vào đầu danh sách (giữ tối đa 10 dòng). Một lỗi lặp
+// (cùng trạng thái, ngân hàng, lý do, bước lỗi) mà dòng mới nhất đã ghi rồi
+// thì chỉ cập nhật thời gian của dòng đó, không thêm dòng mới — cron quét mỗi
+// phút không còn làm ngập 10 dòng log bằng cùng một lỗi. Chỉ áp dụng cho các
+// lỗi lặp được gộp ở giao diện (MERGEABLE); các dòng thành công/chờ xác nhận
+// giữ nguyên từng dòng để không mất chi tiết từng giao dịch.
+export function appendGmailLog<T extends GmailLogEntry>(logs: T[], log: T): T[] {
+  const first = logs[0];
+  if (first && MERGEABLE.has(log.status) && sameLogLine(first, log)) return [log, ...logs.slice(1)];
+  return [log, ...logs].slice(0, 10);
+}
+
+function sameLogLine(a: GmailLogEntry, b: GmailLogEntry): boolean {
+  const scanKey = (log: GmailLogEntry) => (log.scanErrors || []).map(error => `${error.slot}:${error.stage}`).join(',');
+  return a.status === b.status && (a.bankCode || '') === (b.bankCode || '') &&
+    (a.reason || '') === (b.reason || '') && scanKey(a) === scanKey(b);
+}
+
 // Giải thích lỗi bằng tiếng Việt dễ hiểu, thay cho nhãn kỹ thuật.
 export function explainGmailLogStatus(status: string): string {
   switch (status) {
@@ -57,8 +75,6 @@ export function explainGmailLogStatus(status: string): string {
       return 'Thư đã đọc, đang chờ xác nhận trong Hộp Chờ.';
     case 'duplicate':
       return 'Thư này đã lưu trước đó nên bỏ qua, không tạo giao dịch trùng.';
-    case 'matched':
-      return 'Đã khớp thư với giao dịch nhập tay trước đó, giữ nguyên ghi chú và danh mục.';
     case 'scan_complete':
       return 'Đã quét xong.';
     case 'unmatched':
