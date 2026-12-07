@@ -8,7 +8,7 @@ import { useFinanceStore } from '@/store/useFinanceStore';
 import { CashbackTag, Transaction, TransactionType, WalletType } from '@/types';
 import { fallbackCategory, internalPurpose, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
-import { defaultWallet, sourceWallets, transferPair } from '@/lib/parser/walletMatching';
+import { defaultWallet, keepPurposeTarget, sourceWallets, transferPair } from '@/lib/parser/walletMatching';
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression } from '@/lib/utils/calculator';
@@ -175,7 +175,11 @@ function OpenTransactionForm({
     setType(TransactionType.TRANSFER);
     setManualCategory(null);
     chooseWallet(pair.walletId);
-    setToWalletId(pair.toWalletId);
+    // Giữ ví đích đã chọn sẵn (vd mở từ nút "Trả nợ" của một thẻ cụ thể) khi
+    // nó đã đúng loại của mục đích; chỉ chọn lại khi ví đích hiện tại không hợp.
+    // Trước đây bấm chip "Trả nợ thẻ" luôn đổi đích về thẻ tín dụng đầu tiên
+    // trong danh sách nên dễ trả nhầm thẻ.
+    setToWalletId(keepPurposeTarget(purpose, toWalletId, wallets) ? toWalletId : pair.toWalletId);
     setError('');
   }
 

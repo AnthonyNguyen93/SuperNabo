@@ -58,3 +58,21 @@ export function transferPair(wallets: Wallet[], purpose: 'saving' | 'card' | 'ca
     defaultWallet(sourceOptions, target?.owner) || sourceOptions[0];
   return { walletId: source?.id || '', toWalletId: target?.id || targets.find(wallet => wallet.id !== source?.id)?.id || '' };
 }
+
+// Giữ ví đích đã chọn sẵn khi bấm chip mục đích chuyển tiền (vd mở form từ
+// nút "Trả nợ" của một thẻ cụ thể): chỉ đổi đích khi ví đích hiện tại không
+// đúng loại của mục đích. Trước đây bấm chip "Trả nợ thẻ" luôn đổi đích về
+// thẻ tín dụng đầu tiên trong danh sách nên dễ trả nhầm thẻ.
+export function keepPurposeTarget(
+  purpose: 'saving' | 'card' | 'cash' | 'internal',
+  currentToWalletId: string,
+  wallets: Wallet[],
+): boolean {
+  if (!currentToWalletId) return false;
+  const target = wallets.find(wallet => wallet.id === currentToWalletId);
+  if (!target) return false;
+  if (purpose === 'card') return target.type === WalletType.CREDIT;
+  if (purpose === 'saving') return target.type === WalletType.SAVINGS;
+  if (purpose === 'cash') return target.type === WalletType.CASH;
+  return true; // internal: giữ mọi ví đích đã chọn
+}
