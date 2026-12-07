@@ -9,6 +9,8 @@ import React, { useState, useEffect } from 'react';
 import { PasscodeGate } from '@/components/navigation/PasscodeGate';
 import { WalletDialog } from '@/components/wallets/WalletDialog';
 import { formatVND } from '@/lib/utils/formatters';
+import { monthlyCategorySpending } from '@/lib/utils/reportMetrics';
+import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { Header } from '@/components/navigation/Header';
 import { BottomNav, NavTab } from '@/components/navigation/BottomNav';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
@@ -61,9 +63,13 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [addModalSourceWalletId, setAddModalSourceWalletId] = useState<string | undefined>();
   const [addModalTargetWalletId, setAddModalTargetWalletId] = useState<string | undefined>();
 
-  const { wallets, transactions, categories, deleteTransaction, deletePhoneEntries, fetchFromCloud } = useFinanceStore();
+  const { wallets, transactions, categories, members, selectedMonth, selectedYear, includeResale, deleteTransaction, deletePhoneEntries, fetchFromCloud } = useFinanceStore();
   const deleting = transactions.find(transaction => transaction.id === deletingId);
   const budgets = categories.filter(category => category.type === TransactionType.EXPENSE && (category.monthlyBudget || 0) > 0);
+  // Chi tiêu tháng đã chọn theo từng danh mục có hạn mức (cùng cách tính với
+  // trang Báo cáo) để Tổng quan hiện cảnh báo vượt ngân sách, không chỉ đếm
+  // số danh mục đã đặt hạn mức.
+  const budgetSpentByCategory = monthlyCategorySpending(transactions, selectedYear, selectedMonth, includeResale);
   const negativeWallets = wallets.filter(wallet => !wallet.isArchived && wallet.type !== WalletType.CREDIT && wallet.balance < 0);
 
   useEffect(() => {
@@ -211,7 +217,23 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
               </details>
               <section className="rounded-2xl border p-3 lg:p-4">
                 <h2 className="font-bold">Ngân sách tháng</h2>
-                <p className="text-sm">Đã đặt hạn mức cho {budgets.length} danh mục.</p>
+                {budgets.length === 0 ? (
+                  <p className="text-sm">Chưa đặt hạn mức cho danh mục nào.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {budgets.map(category => {
+                      const spent = budgetSpentByCategory.get(category.id) || 0;
+                      const limit = category.monthlyBudget || 0;
+                      const overspent = spent > limit;
+                      return (
+                        <li key={category.id} className={overspent ? 'font-semibold text-rose-600 dark:text-rose-400' : ''}>
+                          {categoryDisplayName(category, members)}: {formatVND(spent)} / {formatVND(limit)}
+                          {overspent ? ` · Vượt ${formatVND(spent - limit)}` : ''}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
                 <button type="button" className="mt-2 text-sm underline" onClick={() => setActiveTab('reports')}>Mở Báo cáo và Hạn mức ngân sách</button>
               </section>
             </aside>
