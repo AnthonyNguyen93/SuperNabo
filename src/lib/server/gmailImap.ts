@@ -15,6 +15,7 @@ const defaults: Record<BankCode, string[]> = {
   BIDV: ['@bidv.com.vn'],
   VPBANK: ['@vpbank.com.vn'],
   HSBC: ['@hsbc.com.vn', '@hsbc.com'],
+  VIB: ['@vib.com.vn', '@myvib.vib.com.vn', '@promotion.vib.com.vn'],
 };
 
 type MailboxSlot = 1 | 2;
@@ -82,7 +83,7 @@ export function manualGmailMailboxProgress(automation: BankAutomation | undefine
 
 export function gmailSenders(value = process.env.GMAIL_BANK_SENDERS) {
   if (!value?.trim()) return defaults;
-  const rules: Record<BankCode, string[]> = { MB: [], BIDV: [], VPBANK: [], HSBC: [] };
+  const rules: Record<BankCode, string[]> = { MB: [], BIDV: [], VPBANK: [], HSBC: [], VIB: [] };
   for (const item of value.split(/[;,]/)) {
     const [bank, from, extra] = item.trim().toLowerCase().split('=');
     const code = bank?.trim().toUpperCase() as BankCode;
