@@ -1,4 +1,4 @@
-import type { Category } from '@/types';
+import type { Category, Transaction } from '@/types';
 
 export function normalizeVi(text: string): string {
   return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
@@ -33,6 +33,15 @@ export function matchCategory(text: string, type: Category['type'], categories: 
 
 export function fallbackCategory(type: Category['type'], categories: Category[]) {
   return categories.find(category => category.type === type && category.id === (type === 'INCOME' ? 'cat-other-inc' : 'cat-other-exp'));
+}
+
+// Xóa danh mục: giao dịch đang dùng danh mục đó phải chuyển sang danh mục
+// mặc định cùng loại (Chi tiêu khác / Thu nhập khác), không được bỏ trống
+// danh mục như trước (hộp xác nhận đã hứa chuyển, nhưng store chỉ xóa
+// danh mục nên giao dịch bị treo categoryId đã xóa).
+export function reassignCategoryTransactions(transactions: Transaction[], categoryId: string, fallbackId?: string) {
+  if (!fallbackId) return transactions;
+  return transactions.map(tx => tx.categoryId === categoryId ? { ...tx, categoryId: fallbackId } : tx);
 }
 
 export function internalPurpose(note: string): 'saving' | 'card' | 'cash' | 'internal' | undefined {

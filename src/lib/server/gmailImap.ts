@@ -69,6 +69,7 @@ export function gmailMailboxSettings(automation?: BankAutomation) {
   return { configured: mailboxes.some(mailbox => mailbox.state === 'ready'), mailboxes,
     importFrom: cutoff == null ? undefined : new Date(cutoff).toISOString(), invalidImportFrom: cutoff === null,
     manualLastAt: manualDone.flatMap(progress => progress.lastManualAt || []).sort().at(-1),
+    manualChecked: manualDone.reduce((sum, progress) => sum + (progress.checked ?? 0), 0),
     manualAdded: manualDone.reduce((sum, progress) => sum + (progress.added ?? 0), 0),
     manualMatched: manualDone.reduce((sum, progress) => sum + (progress.matched ?? 0), 0),
     manualNeedsReview: manualDone.reduce((sum, progress) => sum + (progress.needsReview ?? 0), 0),

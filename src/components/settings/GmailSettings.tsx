@@ -14,6 +14,7 @@ interface GmailSettingsData {
   invalidImportFrom?: boolean;
   lastAttemptAt?: string;
   manualLastAt?: string;
+  manualChecked?: number;
   manualAdded?: number;
   manualMatched?: number;
   manualNeedsReview?: number;
@@ -158,8 +159,14 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
   // "2 tài khoản đã kết nối · Quét gần nhất 00:58 · 0 thư lưu".
   const connectedCount = data?.mailboxes.filter(mailbox => mailbox.state === 'ready' && mailbox.lastConnectedAt).length ?? 0;
   const scannedMailboxes = data?.mailboxes.filter(mailbox => mailbox.checked !== undefined) ?? [];
-  const totalChecked = scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.checked ?? 0), 0);
-  const totalAdded = scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.added ?? 0), 0);
+  // Dòng trạng thái phải phản ánh lần quét mới nhất: quét tay vừa lưu giao
+  // dịch nhưng dòng này chỉ cộng số của lịch tự động thì sẽ báo "lưu 0" sai.
+  const cronLastAt = data?.mailboxes.flatMap(mailbox => mailbox.lastConnectedAt || []).sort().at(-1);
+  const manualIsLatest = Boolean(data?.manualLastAt) && (!cronLastAt || (data?.manualLastAt ?? '') >= cronLastAt);
+  const totalChecked = manualIsLatest ? (data?.manualChecked ?? 0)
+    : scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.checked ?? 0), 0);
+  const totalAdded = manualIsLatest ? (data?.manualAdded ?? 0)
+    : scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.added ?? 0), 0);
   const hasScanError = data?.mailboxes.some(mailbox => mailbox.lastScanStatus === 'error');
   const collapsedSummary = !data ? 'Quét Gmail tự động từ hộp thư ngân hàng'
     : connectedCount === 0 ? 'Chưa kết nối tài khoản Gmail nào'
@@ -201,7 +208,7 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
         </div> : <p className="text-sm">{message ? 'Trạng thái kết nối chưa có' : 'Đang tải trạng thái Gmail…'}</p>}
         {data?.importFrom && <p className="text-sm">Nhận thư từ {date(data.importFrom)} (giờ Việt Nam)</p>}
         {data?.invalidImportFrom && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy sửa trong Vercel để quét Gmail.</p>}
-        {data && <p className="text-sm">{data.lastAttemptAt ? `Quét gần nhất ${date(data.lastAttemptAt)}` : 'Chưa quét lần nào'}{scannedMailboxes.length ? ` · Đã đọc ${totalChecked} thư, lưu ${totalAdded} giao dịch mới` : ''}</p>}
+        {data && <p className="text-sm">{data.lastAttemptAt ? `Quét gần nhất ${date(data.lastAttemptAt)}` : 'Chưa quét lần nào'}{(manualIsLatest || scannedMailboxes.length) ? ` · Đã đọc ${totalChecked} thư, lưu ${totalAdded} giao dịch mới` : ''}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={control} disabled={Boolean(busy) || !data?.configured || data.invalidImportFrom} onClick={() => void runManual()}>{busy === 'manual' ? 'Đang cập nhật…' : 'Cập nhật giao dịch'}</button>
           <button type="button" className={control} disabled={Boolean(busy) || !data?.configured} onClick={() => void run('check')}>Kiểm tra kết nối IMAP</button>

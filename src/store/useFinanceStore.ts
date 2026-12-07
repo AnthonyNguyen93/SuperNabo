@@ -10,6 +10,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { Category, Member, MemberProfile, MonthlyFinancialSummary, Transaction, TransactionType, Wallet, WalletType } from '@/types';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS, DEMO_SAMPLE_TRANSACTIONS } from '@/lib/constants/seedData';
 import { migrateCategories, keywordVersion } from '@/lib/utils/categoryDefaults';
+import { fallbackCategory, reassignCategoryTransactions } from '@/lib/utils/autoCategorize';
 import { parseISO, getYear, getMonth } from 'date-fns';
 import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, sortWallets, type SyncPayload } from '@/lib/sync/merger';
 
@@ -648,10 +649,15 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         deleteCategory: (id) => {
-          set((state) => ({
-            categories: state.categories.filter((c) => c.id !== id),
-            deletedCategoryIds: { ...state.deletedCategoryIds, [id]: deletionTime(state.categories.find(category => category.id === id)?.updatedAt) },
-          }));
+          set((state) => {
+            const category = state.categories.find(c => c.id === id);
+            const fallback = category ? fallbackCategory(category.type, state.categories) : undefined;
+            return {
+              categories: state.categories.filter((c) => c.id !== id),
+              transactions: reassignCategoryTransactions(state.transactions, id, fallback?.id),
+              deletedCategoryIds: { ...state.deletedCategoryIds, [id]: deletionTime(category?.updatedAt) },
+            };
+          });
           broadcastChange();
           get().pushToCloud();
         },

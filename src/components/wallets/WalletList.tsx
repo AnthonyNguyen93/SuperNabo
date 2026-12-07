@@ -125,7 +125,9 @@ export const WalletList: React.FC<WalletListProps> = ({
       color,
       bankId:
         type === WalletType.CHECKING || type === WalletType.CREDIT
-          ? bankId
+          // Chưa chọn ngân hàng mà tên có nhắc ngân hàng (vd "MB •4433") thì
+          // lấy theo tên, để thư Gmail còn tự khớp được với ví/thẻ này.
+          ? getBankBranding(bankId, name.trim()).id
           : undefined,
       icon:
         type === WalletType.CREDIT
@@ -183,7 +185,8 @@ export const WalletList: React.FC<WalletListProps> = ({
     const finalBal = editingWallet.type === WalletType.CREDIT || editBalance.startsWith('-') ? -balanceNum : balanceNum;
     const displayedBalance = editingWallet.type === WalletType.CREDIT ? Math.abs(editingWallet.balance) : editingWallet.balance;
     const balanceChanged = editBalance !== balanceInput(displayedBalance) && finalBal !== editingWallet.balance;
-    const bankChanged = editBankId !== (getWalletBranding(editingWallet)?.id || 'OTHER');
+    const effectiveEditBankId = getBankBranding(editBankId, editName.trim()).id;
+    const bankChanged = effectiveEditBankId !== (getWalletBranding(editingWallet)?.id || 'OTHER');
     const limitNum =
       editingWallet.type === WalletType.CREDIT && editCreditLimit !== '' ? parseNumberInput(editCreditLimit) : undefined;
     const stmtDayNum =
@@ -202,7 +205,7 @@ export const WalletList: React.FC<WalletListProps> = ({
       statementDay: stmtDayNum,
       dueDay: dueDayNum,
       color: editColor,
-      ...(bankChanged ? { bankId: editBankId } : {}),
+      ...(bankChanged ? { bankId: effectiveEditBankId } : {}),
       accountNumber:
         editingWallet.type === WalletType.CASH || editingWallet.type === WalletType.SAVINGS
           ? undefined
@@ -627,9 +630,13 @@ export const WalletList: React.FC<WalletListProps> = ({
                       </option>
                     ))}
                   </select>
-                  {bankId !== 'OTHER' && (
+                  {bankId !== 'OTHER' ? (
                     <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                       Thẻ sẽ tự dùng màu và dấu nhận diện của {getBankBranding(bankId).name}.
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                      Chưa chọn ngân hàng — thư ngân hàng sẽ không tự khớp được với thẻ này. Chọn ngân hàng hoặc ghi tên ngân hàng vào tên thẻ.
                     </p>
                   )}
                 </div>
