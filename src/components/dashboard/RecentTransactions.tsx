@@ -385,7 +385,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
 
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-normal truncate mt-0.5">
                       {isTransfer
-                        ? `${fromWallet?.name || 'Ví'} ➔ ${toWallet?.name || 'Ví'}`
+                        ? `${fromWallet?.name || 'Ví'} ➔ ${toWallet?.name || 'Ví'}${tx.note ? ` · ${tx.note}` : ''}`
                         : tx.note || 'Không có ghi chú'}
                     </p>
 
@@ -407,7 +407,11 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                           : 'text-blue-600 dark:text-blue-400'
                       }`}
                     >
-                      {isExpense ? `-${formatVND(tx.amount)}` : `+${formatVND(tx.amount)}`}
+                      {isTransfer
+                        ? formatVND(tx.amount)
+                        : isExpense
+                        ? `-${formatVND(tx.amount)}`
+                        : `+${formatVND(tx.amount)}`}
                     </div>
                     <span className="text-[10px] uppercase font-semibold text-slate-400 block">
                       {tx.phoneTradeRole === 'profit' ? 'LÃI ĐÃ CHỐT' : isExpense ? 'CHI TIÊU' : isIncome ? 'THU NHẬP' : 'CHUYỂN KHOẢN'}

@@ -638,7 +638,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                               : 'text-indigo-600 dark:text-indigo-400'
                           }`}
                         >
-                          {isExpense ? `-${formatVND(tx.amount)}` : `+${formatVND(tx.amount)}`}
+                          {isTransfer
+                            ? formatVND(tx.amount)
+                            : isExpense
+                            ? `-${formatVND(tx.amount)}`
+                            : `+${formatVND(tx.amount)}`}
                         </span>
                       </div>
 
