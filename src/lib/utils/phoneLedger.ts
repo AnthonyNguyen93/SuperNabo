@@ -22,7 +22,7 @@ export function planPhoneLedger(phone: PhoneTrade, wallets: Wallet[], transactio
     if (requestedId && requestedId !== generatedId && !selected) throw Error('Giao dịch đã chọn chưa có trên thiết bị. Hãy đồng bộ rồi thử lại.');
     const wallet = wallets.find(candidate => candidate.id === (selected?.walletId || walletId)) ||
       (prior ? wallets.find(candidate => candidate.id === prior.walletId) : undefined);
-    const allowed = role === 'purchase' ? [WalletType.CHECKING, WalletType.CREDIT] : [WalletType.CHECKING, WalletType.CASH];
+    const allowed = role === 'purchase' ? [WalletType.CHECKING, WalletType.CASH, WalletType.CREDIT] : [WalletType.CHECKING, WalletType.CASH];
     if (!wallet || wallet.isArchived || !allowed.includes(wallet.type)) throw Error(`${verb}: chọn ví đang sử dụng.`);
     if (role === 'purchase') plan.purchaseWalletId = wallet.id;
     else plan.saleWalletId = wallet.id;
