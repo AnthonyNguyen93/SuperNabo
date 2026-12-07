@@ -46,7 +46,7 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
   const negative = purchaseLink ? transactionWarnings(wallets,
     [{type: TransactionType.EXPENSE, amount: Number(cost), walletId: buyWallet}], priorPurchase).negative : [];
   const deficitKey = balanceConfirmationKey(negative);
-  const purchaseWallets = wallets.filter(wallet => !wallet.isArchived && [WalletType.CHECKING, WalletType.CREDIT].includes(wallet.type));
+  const purchaseWallets = wallets.filter(wallet => !wallet.isArchived && [WalletType.CHECKING, WalletType.CASH, WalletType.CREDIT].includes(wallet.type));
   const saleWallets = wallets.filter(wallet => !wallet.isArchived && [WalletType.CHECKING, WalletType.CASH].includes(wallet.type));
   const saleRequired = Boolean((initial?.saleTransactionId && !missingSale) || initial?.profitTransactionId);
 
