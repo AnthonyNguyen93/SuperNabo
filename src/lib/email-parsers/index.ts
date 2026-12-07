@@ -2,7 +2,7 @@ import { getWalletBranding } from '@/lib/constants/bankBranding';
 import { normalizeVi } from '@/lib/utils/autoCategorize';
 import { WalletType, type Wallet } from '@/types';
 
-export const bankCodes = ['MB', 'BIDV', 'VPBANK', 'HSBC'] as const;
+export const bankCodes = ['MB', 'BIDV', 'VPBANK', 'HSBC', 'VIB'] as const;
 export type BankCode = typeof bankCodes[number];
 export interface BankAlert {
   bankCode: BankCode;
@@ -26,6 +26,8 @@ const plugins: Record<BankCode, Plugin> = {
   BIDV: { identity: /\bbidv\b/i, amount: 'bien dong|so tien bien dong|so tien giao dich|thanh toan', balance: 'so du kha dung|so du sau gd' },
   VPBANK: { identity: /\b(?:vp\s*bank|vpb)\b/i, amount: 'gia tri giao dich|gia tri gd|so tien giao dich|bien dong|thanh toan', balance: 'so du kha dung|so du sau gd' },
   HSBC: { identity: /\bhsbc\b/i, amount: 'transaction amount|purchase amount|amount charged', balance: 'available balance|new balance|balance after transaction' },
+  // Thư VIB thường ghi "Từ tài khoản 0987... / Đến tài khoản ... / Số tiền 1.000.000 ₫".
+  VIB: { identity: /\bvib\b/i, amount: 'so tien|so tien giao dich', balance: 'so du' },
 };
 
 interface AlertInput {
@@ -62,9 +64,14 @@ function monetaryValue(match: RegExpMatchArray, fallbackCurrency: string) {
 }
 
 function alertDate(body: string, fallback: Date) {
-  const match = body.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\b/);
-  const iso = body.match(/\b(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?\b/);
-  const fields = iso || (match && [match[0], match[3], match[2], match[1], match[4], match[5], match[6]]);
+  // (?<![\d]) thay cho \b ở đầu: ngày/giờ có thể dính vào chữ đứng trước khi
+  // mail dạng bảng bị rút text ("Winmart05/12/2026"). [\sT]+ giữa ngày và giờ
+  // để bắt được giờ nằm ở dòng sau ngày.
+  const match = body.match(/(?<![\d])(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\b/);
+  const iso = body.match(/(?<![\d])(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?\b/);
+  // Thư VIB ghi giờ trước ngày ("20:54 07/12/2026").
+  const timeFirst = body.match(/(?<![\d])(\d{1,2}):(\d{2})(?::(\d{2}))?[ T]+(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/);
+  const fields = iso || (timeFirst && [timeFirst[0], timeFirst[6], timeFirst[5], timeFirst[4], timeFirst[1], timeFirst[2], timeFirst[3]]) || (match && [match[0], match[3], match[2], match[1], match[4], match[5], match[6]]);
   if (fields) {
     const [, year, month, day, hour = '00', minute = '00', second = '00', zone = '+07:00'] = fields;
     const date = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
@@ -89,44 +96,83 @@ function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   if (!bankCode) return { reason: 'không xác định được ngân hàng gửi thư' };
   const plugin = plugins[bankCode];
 
+  // Thư HTML của ngân hàng thường ngắt nhãn ra nhiều dòng ("Tài\nkhoản trích nợ",
+  // "Số\ntiền giao dịch") nên các mẫu chữ có khoảng trắng đơn không khớp. Gộp mọi
+  // khoảng trắng thành một dấu cách trước khi khớp các mẫu.
+  const flat = plain.replace(/\s+/g, ' ');
+
   // Số tài khoản/thẻ có thể in thành nhóm 4 số ("0123 4567 2668"); nhánh đầu
   // chỉ khớp số liền nhau và không được theo sau bởi nhóm số khác, để tránh
   // lấy nhầm 4 số đầu của số tài khoản dài hoặc của số tiền ngay sau đó.
   // Tên ngân hàng có thể nằm giữa nhãn và số ("Thẻ tín dụng MB *4433",
   // "Thẻ MB *4433") nên phải cho phép một từ tên ngân hàng ở giữa.
-  const account = plain.match(/\b(the(?:\s+(?:tin dung|ghi no))?|card|tk|stk|tai khoan|account)(?:(?:\s+(?:so|no\.?|number|ending(?:\s+in)?|ending\s+with|duoi|cuoi))|[:\s#-]|(?:\s+(?:mb|mbbank|bidv|vpbank|vpb|hsbc|vietinbank|vietcombank|vcb|techcombank|tcb|tpbank|vib|acb|sacombank|hdbank|msb|ocb|shb|seabank)))*((?:\d{1,19}[ \t]*)?[*x•…](?:[*x•…]|[ \t](?=[*x•…]))*[ \t]*\d{4}|\d{4,19}(?![ \t]*\d)|\d{4}(?:[ \t]+\d{4}){1,3}(?![\da-z]))(?![\da-z])/i);
-  const last4 = account?.[2].replace(/\D/g, '').slice(-4);
-  if (last4?.length !== 4 || !account) return { reason: 'không tìm thấy 4 số cuối tài khoản/thẻ trong thư' };
-  const walletType = /^(?:the|card)/.test(account[1]) ?
-    (account[1] === 'the ghi no' ? WalletType.CHECKING : account[1] === 'the tin dung' ? WalletType.CREDIT : undefined) : WalletType.CHECKING;
-  const amountExpression = new RegExp(`\\b(?:${plugin.amount}|so tien(?: giao dich)?|transaction amount|amount)\\b[ :\\t]*${money}`, 'i');
+  const account = flat.match(/\b(the(?:\s+(?:tin dung|ghi no))?|card|tk|stk|tai khoan|account)(?:(?:\s+(?:so|no\.?|number|ending(?:\s+in)?|ending\s+with|duoi|cuoi))|[:\s#-]|(?:\s+(?:mb|mbbank|bidv|vpbank|vpb|hsbc|vietinbank|vietcombank|vcb|techcombank|tcb|tpbank|vib|acb|sacombank|hdbank|msb|ocb|shb|seabank)))*((?:\d{1,19}[ \t]*)?[*x•…](?:[*x•…]|[ \t](?=[*x•…]))*[ \t]*\d{4}|\d{4,19}(?![ \t]*\d)|\d{4}(?:[ \t]+\d{4}){1,3}(?![\da-z]))(?![\da-z])/i);
+  let last4 = account?.[2].replace(/\D/g, '').slice(-4);
+  // Nhãn tài khoản có thể chen tên chủ tài khoản và dấu gạch ngang trước số
+  // ("Tài khoản trích nợ NGUYEN THANH NAM - 0889082668"): mẫu chặt ở trên
+  // không khớp. Dự phòng: lấy dãy số dài đầu tiên sau nhãn (ít nhất 6 chữ số,
+  // để không lấy nhầm năm "2026" hay từng nhóm số của số tiền có dấu phẩy).
+  let fallbackLabel: string | undefined;
+  let fallbackLabelAt: number | undefined;
+  if (last4?.length !== 4 || !account) {
+    const label = flat.match(/\b((?:the(?:\s+(?:tin\s+dung|ghi\s+no))?|card|tk|stk|tai\s+khoan|account))\b/i);
+    if (label?.index !== undefined) {
+      fallbackLabel = label[1];
+      fallbackLabelAt = label.index;
+      // Bỏ ngày/giờ khỏi cửa sổ trước khi tìm số: mail dạng bảng khi mailparser
+      // rút text thường dính các ô lại ("...2450gia tri... 05/12/2026 08:09:10")
+      // nên "2026 08" của ngày giờ có thể bị lấy nhầm làm số tài khoản.
+      const window = flat.slice(label.index, label.index + 160)
+        .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ')
+        .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
+      const digits = window.match(/\d(?:[ \t]?\d){5,18}(?!\d)/);
+      const cleaned = digits?.[0].replace(/\D/g, '');
+      if (cleaned && cleaned.length >= 6) last4 = cleaned.slice(-4);
+    }
+  }
+  if (last4?.length !== 4) return { reason: 'không tìm thấy 4 số cuối tài khoản/thẻ trong thư' };
+  const accountLabel = account?.[1] ?? fallbackLabel ?? '';
+  const walletType = /^(?:the|card)/.test(accountLabel) ?
+    (accountLabel === 'the ghi no' ? WalletType.CHECKING : accountLabel === 'the tin dung' ? WalletType.CREDIT : undefined) : WalletType.CHECKING;
+  // Giữa nhãn số tiền và con số có thể có mã tiền trong ngoặc ("(VND) 1.253.648,00").
+  const amountExpression = new RegExp(`\\b(?:${plugin.amount}|so tien(?: giao dich)?|transaction amount|amount)\\b[ :\\t]*(?:\\([^)]*\\)[ :\\t]*)?${money}`, 'i');
   const signedAmount = new RegExp(`(?:^|[\\s:])(?=[+−-])${money}`, 'i');
   // 'phat sinh giao dich' / 'bien dong' là từ trung tính, không cho biết chiều;
   // lấy từ có chiều đầu tiên trong thư thay vì chỉ lấy từ đầu tiên tìm được.
   const movementWords: string[] = [];
-  const movementMatcher = /\b(ghi co|ghi no|tang|giam|nhan tien|chuyen tien den|chuyen tien di|da chi tieu|da chi|da chuyen|da nhan|rut tien|thanh toan|bien dong|phat sinh giao dich|credited|debited|debit(?!\s+card)|credit(?!\s+card)|purchase(?:d)?|refund(?:ed)?|payment received|card payment|thanh toan tai|giao dich mua sam)\b/g;
+  const movementMatcher = /\b(ghi co|ghi no|trich no|tang|giam|nhan tien|chuyen tien den|chuyen tien di|da chi tieu|da chi|da chuyen|da nhan|rut tien|thanh toan|bien dong|phat sinh giao dich|credited|debited|debit(?!\s+card)|credit(?!\s+card)|purchase(?:d)?|refund(?:ed)?|payment received|card payment|thanh toan tai|giao dich mua sam)\b/g;
   let movementMatch: RegExpExecArray | null;
-  while ((movementMatch = movementMatcher.exec(plain))) movementWords.push(movementMatch[1]);
+  while ((movementMatch = movementMatcher.exec(flat))) movementWords.push(movementMatch[1]);
   const movementAmount = new RegExp(`\\b(?:ghi co|ghi no|tang|giam|da chi tieu|da chi|da chuyen|da nhan|nhan tien|chuyen tien den|chuyen tien di|thanh toan|da thanh toan|bien dong|credited|debited|purchase(?:d)?|refund(?:ed)?)[ :\\t]*${money}`, 'i');
   const balanceLine = /\b(?:so du|sd|available balance|new balance|balance after transaction)\b[^\n;]*/gi;
-  const amount = text.match(amountExpression) ||
+  const amount = flat.match(amountExpression) ||
     // The labels are matched on accent-normalized text, with currency recovered from the original where possible.
-    plain.match(amountExpression) || plain.match(movementAmount) || plain.replace(balanceLine, '').match(signedAmount);
+    flat.match(movementAmount) || plain.replace(balanceLine, '').match(signedAmount);
   if (!amount) return { reason: 'không đọc được số tiền giao dịch' };
   const parsed = monetaryValue(amount, 'VND');
   if (!(parsed.value && Number.isFinite(parsed.value) && Math.abs(parsed.value) <= Number.MAX_SAFE_INTEGER)) return { reason: 'không đọc được số tiền giao dịch' };
-  const debitPattern = /^(ghi no|giam|da chi|da chuyen|chuyen tien di|rut tien|debit|purchase|thanh toan|thanh toan tai|giao dich mua sam)/;
+  const debitPattern = /^(trich no|ghi no|giam|da chi|da chuyen|chuyen tien di|rut tien|debit|purchase|thanh toan|thanh toan tai|giao dich mua sam)/;
   const creditPattern = /^(ghi co|tang|da nhan|nhan tien|chuyen tien den|credited|credit|refund|payment received|card payment)/;
   const word = movementWords.find(candidate => debitPattern.test(candidate) || creditPattern.test(candidate)) || '';
   const debit = debitPattern.test(word);
   const credit = creditPattern.test(word);
-  const direction = parsed.sign === '-' ? 'DEBIT' : parsed.sign === '+' ? 'CREDIT' : debit ? 'DEBIT' : credit ? 'CREDIT' : undefined;
+  // "Từ tài khoản" (tiền đi) / "Đến tài khoản" (tiền đến) đứng ngay trước nhãn tài
+  // khoản là tín hiệu chiều mạnh hơn từ ngữ trong nội dung thư (ví dụ thư VIB ghi
+  // "chuyen tien den" trong diễn giải nhưng tiền thực ra đi khỏi tài khoản nguồn).
+  const accountLabelAt = account?.index ?? fallbackLabelAt;
+  const beforeLabel = accountLabelAt !== undefined ? flat.slice(0, accountLabelAt).match(/(?:^|\s)(tu|den)\s*$/)?.[1] : undefined;
+  const direction = beforeLabel === 'tu' ? 'DEBIT' : beforeLabel === 'den' ? 'CREDIT' :
+    parsed.sign === '-' ? 'DEBIT' : parsed.sign === '+' ? 'CREDIT' : debit ? 'DEBIT' : credit ? 'CREDIT' : undefined;
   if (!direction) return { reason: 'không xác định được chiều giao dịch (ghi nợ/ghi có)' };
-  const reported = plain.match(new RegExp(`\\b(?:${plugin.balance}|so du(?: sau giao dich)?|balance)[ :\\t]*${money}`, 'i'));
+  const reported = flat.match(new RegExp(`\\b(?:${plugin.balance}|so du(?: sau giao dich)?|balance)[ :\\t]*${money}`, 'i'));
   const balance = reported && monetaryValue(reported, parsed.currency);
   const noteLabel = /(?:nội dung(?: giao dịch)?|noi dung(?: giao dich)?|đơn vị chấp nhận thẻ|don vi chap nhan the|đơn vị|merchant(?: name)?|description|details|ghi chú|memo|\bnd(?=[ \t]*:))[ \t]*[:：-]?[ \t]*([^;\n]+)/i;
-  const merchantOrNote = text.match(noteLabel)?.[1].trim() ||
+  const rawNote = text.match(noteLabel)?.[1].trim() ||
     text.match(/(?:\btại|\btai|\bat)\s+([^;\n]+)/i)?.[1].trim() || input.subject?.trim() || bankCode;
+  // Mail dạng bảng khi mailparser rút text thường dính ngày vào cuối nội dung
+  // ("Winmart05/12/2026") nên cắt phần ngày dính ở cuối ghi chú, để còn khớp
+  // danh mục tự động ("Winmart" → "Đi chợ & Siêu thị").
+  const merchantOrNote = rawNote.replace(/\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?\s*$/, '').trim() || rawNote;
   return { alert: {
     bankCode, last4, walletType, direction, amount: Math.abs(parsed.value), currency: parsed.currency,
     merchantOrNote: merchantOrNote.slice(0, 240), occurredAt: alertDate(text, input.receivedAt || new Date()),

@@ -154,6 +154,43 @@ const now = new Date('2026-12-07T01:00:00+07:00');
   console.log('PASS Gmail: thư MB không dấu đọc được, số tài khoản theo nhóm đúng, ghép ví theo bankId, thư lỗi có lý do');
 }
 
+// --- Gmail: thư MB/VIB thật ngày 07/12/2026 — nhãn ngắt dòng, tên chủ tài khoản chen giữa, VIB ---
+// (Số tài khoản trong test là số giả nhưng giữ đúng định dạng thư thật, để không lộ số thật.)
+{
+  const wallets = [
+    { id: 'w-mb', name: 'Tài khoản MB', type: WalletType.CHECKING, owner: 'HUSBAND', balance: 0, currency: 'VND', accountNumber: '0889012345' },
+    { id: 'w-vib', name: 'Tài khoản VIB', type: WalletType.CHECKING, owner: 'HUSBAND', balance: 0, currency: 'VND', bankId: 'VIB', accountNumber: '0987000001' },
+  ];
+
+  // Thư MB eBanking: nhãn HTML ngắt dòng ("Tài\nkhoản trích nợ"), tên chủ tài khoản
+  // chen giữa nhãn và số, số tiền có "(VND)" đứng trước. Trước fix, thư này rớt với
+  // lý do "không tìm thấy 4 số cuối tài khoản/thẻ trong thư" và nằm trong Hộp Chờ.
+  const mbMail = parseBankAlert({ subject: 'Thong bao giao dich thanh cong',
+    plainText: 'Cảm ơn Quý khách đã sử dụng dịch vụ MB eBanking.\nMB xin thông báo giao dịch của Quý khách đã được thực hiện như sau:\nNgày,\n giờ giao dịch\n07-12-2026 14:03:22\nLoại\n giao dịch\nChuyển tiền nhanh ngoài MB\nSố\n tham chiếu\n26120714034195340\nTài\n khoản trích nợ\nNGUYEN THANH NAM - 0889012345 (VND)\nNgười\n thụ hưởng\nNGUYEN THANH NAM - 101006XX3685\nSố\n tiền giao dịch\n(VND) 1,253,648.00\nNội\n dung chuyển tiền\nNGUYEN THANH NAM chuyen tien\nTình\n trạng\nGiao dịch thành công' });
+  assert.ok(mbMail, 'thư MB nhãn ngắt dòng phải đọc được');
+  assert.equal(mbMail.bankCode, 'MB');
+  assert.equal(mbMail.last4, '2345');
+  assert.equal(mbMail.amount, 1_253_648);
+  assert.equal(mbMail.direction, 'DEBIT');
+  assert.equal(mbMail.walletType, WalletType.CHECKING);
+  assert.equal(matchAlertWallet(mbMail, wallets)?.id, 'w-mb');
+
+  // Thư VIB: "Từ tài khoản ... / Đến tài khoản ... / Số tiền ..." và giờ ghi trước ngày
+  // ("20:54 07/12/2026"). Tiền đi khỏi tài khoản nguồn nên chiều là DEBIT dù diễn giải
+  // ghi "chuyen tien den". Trước fix, VIB chưa có trong danh sách ngân hàng nên thư rớt
+  // với lý do "không xác định được ngân hàng gửi thư".
+  const vibMail = parseBankAlert({ subject: 'Chuyển tiền nhanh đến tài khoản ngân hàng nội địa thành công',
+    plainText: 'Chuyển tiền nhanh đến tài khoản ngân hàng nội địa thành công\nKính gửi NGUYỄN THÀNH NAM\nGiao dịch của bạn đã được thực hiện thành công với chi tiết như sau:\nSố hoá đơn 6341VNIB02S9L9FA\nTrạng thái giao dịch Thành công\nNgày giao dịch 20:54 07/12/2026\nTừ tài khoản 0987000001\nĐến tài khoản 0889012345 - NGUYEN THANH NAM\nTại ngân hàng Quân đội\nSố tiền 1,000,000 ₫\nPhí (bao gồm VAT) 0 ₫\nDiễn giải NGUYỄN THÀNH NAM chuyen tien den NGUYEN THANH NAM - 0889012345\nCảm ơn Quý khách đã sử dụng dịch vụ Ngân hàng điện tử VIB.' });
+  assert.ok(vibMail, 'thư VIB phải đọc được');
+  assert.equal(vibMail.bankCode, 'VIB');
+  assert.equal(vibMail.last4, '0001');
+  assert.equal(vibMail.amount, 1_000_000);
+  assert.equal(vibMail.direction, 'DEBIT');
+  assert.equal(vibMail.walletType, WalletType.CHECKING);
+  assert.equal(matchAlertWallet(vibMail, wallets)?.id, 'w-vib');
+  console.log('PASS Gmail MB/VIB 07/12: thư MB nhãn ngắt dòng + thư VIB "Từ/Đến tài khoản" đều đọc được, đúng chiều và ghép đúng ví');
+}
+
 // --- Gmail: gộp log lỗi lặp + giải thích tiếng Việt dễ hiểu (audit đợt 2) ---
 {
   // 10 log như production 07/12: 5 cặp "MB · Không tìm thấy ví phù hợp" + "Lỗi đọc hoặc phân tích thư".
