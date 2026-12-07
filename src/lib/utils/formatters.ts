@@ -197,6 +197,9 @@ export interface BestCardRecommendation {
   // Thẻ được gợi ý có còn khoản phải trả không. Thẻ nợ 0đ thì banner
   // không được hiện hạn trả dự kiến (cùng lỗi KB3, chỉ khác mặt hiển thị).
   hasAmountOwed: boolean;
+  // Thẻ KHÁC đang nợ gần hạn nhất (khi thẻ gợi ý không nợ): banner không
+  // được ghi "Không có khoản phải trả" trong khi nhà còn nợ thẻ khác (KB27).
+  debtAlert?: { cardName: string; amount: number; dueDateFormatted: string } | null;
 }
 
 /**
@@ -213,6 +216,7 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), t
   const [year, month] = today.split('-').map(Number);
 
   let bestCard: Wallet | null = null;
+  let bestCardId = '';
   let maxDaysFree = -1;
   let bestDueDateStr = '';
   let bestReason = '';
@@ -239,6 +243,7 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), t
       bestRank = rank;
       maxDaysFree = daysFree;
       bestCard = card;
+      bestCardId = card.id;
       bestDueDateStr = formatDisplayDate(dueDate);
       // Chỉ báo hạn trả khi thẻ gợi ý thực sự còn khoản phải trả. Thẻ nợ 0đ
       // mà hiện "Hạn trả dự kiến ..." gây hiểu nhầm như vẫn còn nợ (KB3).
@@ -256,12 +261,29 @@ export function getBestCreditCardForToday(wallets: Wallet[], now = new Date(), t
 
   if (!bestCard) return null;
 
+  // Thẻ gợi ý không nợ nhưng thẻ khác đang nợ: tìm thẻ nợ gần hạn nhất để
+  // banner cảnh báo, tránh câu "Không có khoản phải trả" gây hiểu nhầm.
+  let debtAlert: BestCardRecommendation['debtAlert'] = null;
+  if (!bestHasAmountOwed) {
+    let nearestDue = Infinity;
+    creditCards.forEach((card) => {
+      if (card.id === bestCardId) return;
+      const cycle = calculateCreditCardCycle(card, now, wallets);
+      if (!cycle?.hasAmountOwed) return;
+      if (cycle.daysUntilDue < nearestDue) {
+        nearestDue = cycle.daysUntilDue;
+        debtAlert = { cardName: card.name, amount: cycle.currentDebt, dueDateFormatted: cycle.dueDateFormatted };
+      }
+    });
+  }
+
   return {
     bestCard,
     daysFree: maxDaysFree,
     dueDateFormatted: bestDueDateStr,
     reason: bestReason,
     hasAmountOwed: bestHasAmountOwed,
+    debtAlert,
   };
 }
 
