@@ -34,7 +34,7 @@ const { getBankBranding } = load('src/lib/constants/bankBranding.ts');
 const { matchAlertWallet, describeAlertWalletMismatch } = load('src/lib/email-parsers/index.ts');
 const { shouldQueueItem } = load('src/lib/utils/manualGmailReconcile.ts');
 const { gmailMailboxSettings } = load('src/lib/server/gmailImap.ts');
-const { fallbackCategory } = load('src/lib/utils/autoCategorize.ts');
+const { fallbackCategory, reassignCategoryTransactions } = load('src/lib/utils/autoCategorize.ts');
 
 let passed = 0;
 function check(name, fn) {
@@ -106,6 +106,20 @@ check('KB15: fallback danh mục chi là "Chi tiêu khác", thu là "Thu nhập 
   ];
   assert.equal(fallbackCategory('EXPENSE', categories)?.id, 'cat-other-exp');
   assert.equal(fallbackCategory('INCOME', categories)?.id, 'cat-other-inc');
+});
+check('KB15: xóa danh mục chuyển GD sang danh mục mặc định, GD khác không đổi', () => {
+  const txs = [
+    { id: 'tx-1', categoryId: 'cat-food', amount: 30000 },
+    { id: 'tx-2', categoryId: 'cat-food', amount: 50000 },
+    { id: 'tx-3', categoryId: 'cat-other-exp', amount: 10000 },
+  ];
+  const moved = reassignCategoryTransactions(txs, 'cat-food', 'cat-other-exp');
+  assert.equal(moved.find(tx => tx.id === 'tx-1')?.categoryId, 'cat-other-exp');
+  assert.equal(moved.find(tx => tx.id === 'tx-2')?.categoryId, 'cat-other-exp');
+  assert.equal(moved.find(tx => tx.id === 'tx-3')?.categoryId, 'cat-other-exp');
+  assert.equal(moved.find(tx => tx.id === 'tx-1')?.amount, 30000);
+  // Không có danh mục đích thì giữ nguyên, không bỏ trống.
+  assert.deepEqual(reassignCategoryTransactions(txs, 'cat-food', undefined), txs);
 });
 
 console.log(`\n${passed} nhóm PASS`);
