@@ -104,6 +104,13 @@ export function planPhoneDeletion(phone: PhoneTrade, transactions: Transaction[]
   if (roles.includes('sale')) {
     delete next.saleWalletId;
     delete next.saleTransactionId;
+    // Xóa giao dịch bán phải gỡ cả trạng thái đã bán: nếu chỉ gỡ liên kết mà
+    // giữ status 'sold' + sale, phoneNetProfit vẫn tính lãi và Sổ máy vẫn ghi
+    // máy đã bán (KB36). Đưa máy về 'holding', bán = 0, ngày bán trống thì
+    // validTrade vẫn đúng (nhánh chưa bán) và lãi ròng tháng về 0.
+    next.status = 'holding';
+    next.sold = '';
+    next.sale = 0;
   }
   if (roles.includes('profit')) delete next.profitTransactionId;
   return { ids, phone: next };
