@@ -615,7 +615,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       <div className="min-w-0">
                         <div className="flex items-center space-x-1.5">
                           <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                            {isTransfer ? 'Chuyển tiền / Trả nợ thẻ' : categoryDisplayName(category, members) || 'Chi tiêu khác'}
+                            {isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Chi tiêu khác'}
                           </span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600">
                             {getMemberLabel(tx.member, members).name}
