@@ -411,7 +411,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                           ? 'text-rose-600 dark:text-rose-400'
                           : isIncome
                           ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-blue-600 dark:text-blue-400'
+                          : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
                       {isTransfer

@@ -59,7 +59,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     ? 'text-emerald-600 dark:text-emerald-400'
     : isExpense
     ? 'text-rose-600 dark:text-rose-400'
-    : 'text-indigo-600 dark:text-indigo-400';
+    : 'text-rose-600 dark:text-rose-400';
 
   const rows: { label: string; value: string }[] = [
     { label: 'Loại', value: typeLabel },

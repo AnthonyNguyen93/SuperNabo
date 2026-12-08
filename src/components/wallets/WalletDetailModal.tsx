@@ -383,7 +383,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : isExpense
                             ? 'text-slate-900 dark:text-white'
-                            : 'text-indigo-600 dark:text-indigo-400'
+                            : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
                         {isIncome || isIncomingTransfer ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
