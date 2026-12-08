@@ -128,10 +128,10 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs animate-fade-in">
       <div className="min-h-full flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-hidden flex flex-col max-h-[calc(100svh-3.5rem)] my-auto animate-scale-up">
+      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-y-auto flex flex-col max-h-[calc(100svh-3.5rem)] my-auto animate-scale-up">
         {/* Header Ví (Solid Flat) */}
         <div
-          className="p-5 sm:p-6 text-white relative overflow-hidden shrink-0"
+          className="p-5 sm:p-6 text-white sticky top-0 z-10 overflow-hidden shrink-0"
           style={{
             backgroundColor: activeWallet.color || (isCredit ? '#1e3a8a' : '#2563eb'),
           }}
@@ -227,7 +227,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
           )}
         </div>
 
-        {isCredit && <div className="overflow-y-auto shrink-0 max-h-[32vh] sm:max-h-[40vh]"><CardManagementPanel key={activeWallet.id} wallet={activeWallet} /></div>}
+        {isCredit && <div className="shrink-0"><CardManagementPanel key={activeWallet.id} wallet={activeWallet} /></div>}
 
         {/* Quick Actions & Summary */}
         <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
@@ -317,7 +317,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
         </div>
 
         {/* Transaction History List */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-5 divide-y divide-slate-100 dark:divide-slate-800 space-y-1">
+        <div className="px-5 pb-5 divide-y divide-slate-100 dark:divide-slate-800 space-y-1">
           {walletTransactions.length === 0 ? (
             <div className="py-12 text-center text-slate-400">
               <CreditCard className="w-10 h-10 mx-auto mb-2 opacity-40 text-indigo-400" />
