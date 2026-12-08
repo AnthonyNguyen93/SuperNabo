@@ -485,6 +485,64 @@ async function checkAutoTransfer(cron) {
   console.log('PASS: chuyển tiền tự động — VIB→MB thành 1 TRANSFER, thư đến sau không trùng, chuyển ra ngoài tính chi tiêu, rút ATM sang tiền mặt');
 }
 
+async function checkAutoOtherExpense(cron) {
+  // Chi tiêu nhỏ không rõ danh mục thì tự ghi "Chi tiêu khác" (người dùng yêu
+  // cầu 08/12): thư mới không có từ khóa danh mục, không gợi ý nội bộ, dưới
+  // 2tr thì CONFIRMED luôn thay vì chờ Hộp Chờ; khoản gợi ý nội bộ, khoản
+  // lớn và khoản đã khớp từ khóa vẫn giữ hành vi cũ. Các giao dịch chờ từ
+  // trước (Hộp Chờ) cũng được xử lý lại theo cùng quy tắc trong lần quét.
+  const mb = wallet('MB account', 'CHECKING', 'MB', '0123452668', 10_000_000);
+  const pendingGeneric = { id: 'pending-generic', type: 'EXPENSE', source: 'PARSER_EMAIL', amount: 111_000,
+    walletId: mb.id, date: '2026-12-07', note: 'NGUYEN VAN A', member: 'HUSBAND', categoryId: undefined,
+    isAutoCategorized: false, flowType: undefined, triageStatus: 'PENDING_TRIAGE', createdAt: now, updatedAt: now };
+  const pendingInternal = { id: 'pending-internal', type: 'EXPENSE', source: 'PARSER_EMAIL', amount: 1_253_648,
+    walletId: mb.id, date: '2026-12-07', note: 'NGUYEN THANH NAM chuyen tien', member: 'HUSBAND',
+    categoryId: undefined, isAutoCategorized: false, flowType: undefined, triageStatus: 'PENDING_TRIAGE',
+    createdAt: now, updatedAt: now };
+  saved.set('familyfin_' + family, JSON.stringify({
+    wallets: [mb], transactions: [pendingGeneric, pendingInternal], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS,
+  }));
+  mailRows.clear();
+  secondaryMailRows.clear();
+  receivedDates.clear();
+  gmailInternalIds.clear();
+  mime(90, { 7: ['Tài khoản trích nợ NGUYEN THANH NAM - 0123452668', 'Số tiền giao dịch (VND) 155,000.00',
+    'Nội dung: NGUYEN VAN A'] }, 'alerts@mbbank.com.vn', '<mb-other-155k@mbbank.com.vn>');
+  mime(91, { 7: ['Tài khoản trích nợ NGUYEN THANH NAM - 0123452668', 'Số tiền giao dịch (VND) 50,000.00',
+    'Nội dung chuyển tiền NGUYEN THANH NAM chuyen tien'] }, 'alerts@mbbank.com.vn', '<mb-internal-50k@mbbank.com.vn>');
+  mime(92, { 7: ['Tài khoản trích nợ NGUYEN THANH NAM - 0123452668', 'Số tiền giao dịch (VND) 2,500,000.00',
+    'Nội dung: NGUYEN VAN B'] }, 'alerts@mbbank.com.vn', '<mb-big-25tr@mbbank.com.vn>');
+  mime(93, { 7: ['Tài khoản trích nợ NGUYEN THANH NAM - 0123452668', 'Số tiền giao dịch (VND) 500,000.00',
+    'Nội dung: Winmart'] }, 'alerts@mbbank.com.vn', '<mb-market-500k@mbbank.com.vn>');
+  assert.equal((await (await gmailApi.POST(request(gmailPath, 'POST', cron))).json()).added, 4,
+    '4 thư mới đều ghi giao dịch (2 tự xác nhận, 2 chờ Hộp Chờ)');
+  const after = await ledger();
+  const byAmount = amount => after.transactions.find(tx => tx.amount === amount && tx.walletId === mb.id);
+  const other155 = byAmount(155_000);
+  assert.ok(other155, 'chi tiêu nhỏ không rõ danh mục phải được ghi');
+  assert.equal(other155.categoryId, 'cat-other-exp', 'chi tiêu nhỏ không rõ danh mục tự ghi Chi tiêu khác');
+  assert.equal(other155.triageStatus, 'CONFIRMED', 'chi tiêu nhỏ không rõ danh mục tự xác nhận, không chờ Hộp Chờ');
+  assert.equal(other155.flowType, 'FAMILY');
+  const internal50 = byAmount(50_000);
+  assert.ok(internal50, 'khoản gợi ý chuyển tiền phải được ghi');
+  assert.equal(internal50.triageStatus, 'PENDING_TRIAGE', 'khoản gợi ý chuyển nội bộ vẫn chờ Hộp Chờ để người dùng quyết');
+  assert.equal(internal50.categoryId, undefined);
+  const big25 = byAmount(2_500_000);
+  assert.ok(big25, 'khoản lớn không rõ danh mục phải được ghi');
+  assert.equal(big25.triageStatus, 'PENDING_TRIAGE', 'khoản lớn (>= 2tr) vẫn chờ Hộp Chờ');
+  const market500 = byAmount(500_000);
+  assert.ok(market500, 'khoản khớp từ khóa phải được ghi');
+  assert.equal(market500.categoryId, 'cat-market', 'từ khóa danh mục vẫn thắng, không bị ghi đè thành Chi tiêu khác');
+  assert.equal(market500.triageStatus, 'CONFIRMED');
+  const reprocessed = after.transactions.find(tx => tx.id === 'pending-generic');
+  assert.equal(reprocessed.triageStatus, 'CONFIRMED', 'giao dịch chờ từ trước được xử lý lại thành Chi tiêu khác');
+  assert.equal(reprocessed.categoryId, 'cat-other-exp');
+  const kept = after.transactions.find(tx => tx.id === 'pending-internal');
+  assert.equal(kept.triageStatus, 'PENDING_TRIAGE', 'giao dịch chờ gợi ý nội bộ không bị tự xác nhận');
+  assert.equal(balance(after, mb.id), 6_795_000, 'MB trừ 4 khoản mới (155k + 50k + 2,5tr + 500k); 2 khoản chờ cũ vốn đã trừ');
+  console.log('PASS: chi tiêu khác tự động — chi nhỏ không rõ danh mục tự xác nhận, khoản nội bộ/khoản lớn/khớp từ khóa giữ nguyên, Hộp Chờ cũ được xử lý lại');
+}
+
 async function main() {
   for (const [index, [bankCode, last4, direction, amount, merchantOrNote, reportedBalance, subject, lines]] of fixtures.entries()) {
     for (const representation of [{ plainText: [...lines, fixtureDate].join('\n') }, { html: toHtml(lines) }]) {
@@ -745,6 +803,7 @@ async function main() {
   await checkMarketplacePurchase(cron);
   await checkNewCreditCard(cron);
   await checkAutoTransfer(cron);
+  await checkAutoOtherExpense(cron);
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
