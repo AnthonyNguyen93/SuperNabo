@@ -419,9 +419,18 @@ export async function ingestBankAlert(familyCode: string, options: {
         isVndPurchaseWallet(wallet) && marketplacePhone(alert.merchantOrNote);
       // Chuyển ra tài khoản/thẻ không có trong app thì tính là chi tiêu.
       const externalTransfer = alert.isTransfer && alert.counterLast4;
-      const fallbackExpense = externalTransfer ?
+      const baseCategory = phonePurchase ? undefined : familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold);
+      // Chi tiêu nhỏ không rõ danh mục (nội dung thư không gợi ý chuyển nội bộ
+      // hay trả thẻ) thì tự ghi "Chi tiêu khác" thay vì chờ Hộp Chờ: tiền đã
+      // ra khỏi tài khoản thì chắc chắn là chi tiêu, người dùng sửa lại sau
+      // nếu cần. Khoản lớn (>= ngưỡng Hộp Chờ) và khoản gợi ý nội bộ vẫn chờ.
+      const internalNote = suggestsInternal(alert.merchantOrNote) || ['chuyen khoan', 'chuyen tien', 'card payment', 'payment received', 'transfer', 'repayment']
+        .some(phrase => containsPhrase(alert.merchantOrNote, phrase));
+      const smallUncategorizedExpense = type === TransactionType.EXPENSE && alert.currency === 'VND' && !baseCategory && !internalNote &&
+        alert.amount < Math.min(automation.triageThreshold ?? defaultTriageThreshold, 2_000_000);
+      const fallbackExpense = (externalTransfer || smallUncategorizedExpense) ?
         current.categories.find(row => row.id === 'cat-other-exp' && row.type === TransactionType.EXPENSE) : undefined;
-      const category = fallbackExpense || (phonePurchase ? undefined : familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold));
+      const category = fallbackExpense || baseCategory;
       status = fallbackExpense || phonePurchase || category ? 'success' : 'pending';
       tx = {
         id, externalId: receipt.externalId, type, source, amount: alert.amount, walletId: wallet.id,
@@ -455,6 +464,41 @@ export async function ingestBankAlert(familyCode: string, options: {
       result: { status, tx, wallet, balanceAfter },
     };
   });
+}
+
+// Xử lý lại các giao dịch Gmail đang chờ ở Hộp Chờ bằng đúng quy tắc hiện
+// tại (quy tắc 4): khoản chi nhỏ, không rõ danh mục, nội dung thư không gợi
+// ý chuyển nội bộ hay trả thẻ thì tự xác nhận "Chi tiêu khác". Chỉ đổi trạng
+// thái/danh mục, không đổi số tiền hay số dư (khoản chờ vốn đã trừ vào số dư).
+// Khoản gợi ý nội bộ, khoản lớn và khoản mua máy vẫn chờ người dùng quyết.
+export async function reprocessPendingTriage(familyCode: string): Promise<number> {
+  const otherExpense = (current: FamilyData) =>
+    current.categories.find(row => row.id === 'cat-other-exp' && row.type === TransactionType.EXPENSE);
+  const result = await CloudDbManager.updateFamilyData<{ confirmed: number }>(familyCode, current => {
+    const fallback = otherExpense(current);
+    if (!fallback) return { result: { confirmed: 0 } };
+    const threshold = Math.min(current.bankAutomation?.triageThreshold ?? defaultTriageThreshold, 2_000_000);
+    const now = new Date().toISOString();
+    let confirmed = 0;
+    const transactions: Transaction[] = current.transactions.map(tx => {
+      if (tx.triageStatus !== 'PENDING_TRIAGE' || tx.source !== 'PARSER_EMAIL' || tx.type !== TransactionType.EXPENSE ||
+        tx.phoneTradeId || tx.categoryId) return tx;
+      const wallet = current.wallets.find(row => row.id === tx.walletId);
+      if (!wallet || (wallet.currency || 'VND') !== 'VND' || tx.amount >= threshold) return tx;
+      const note = tx.note || '';
+      const internal = suggestsInternal(note) || ['chuyen khoan', 'chuyen tien', 'card payment', 'payment received', 'transfer', 'repayment']
+        .some(phrase => containsPhrase(note, phrase));
+      if (internal) return tx;
+      confirmed++;
+      const updated: Transaction = { ...tx, categoryId: fallback.id, isAutoCategorized: true, flowType: 'FAMILY', triageStatus: 'CONFIRMED', updatedAt: now };
+      return updated;
+    });
+    if (!confirmed) return { result: { confirmed: 0 } };
+    return { data: { ...current, transactions,
+        lastUpdated: new Date(Math.max(Date.now(), (Date.parse(current.lastUpdated || '') || 0) + 1)).toISOString() },
+      result: { confirmed } };
+  });
+  return result.confirmed;
 }
 
 export async function pushBankAlert(familyCode: string, result: IngestResult) {

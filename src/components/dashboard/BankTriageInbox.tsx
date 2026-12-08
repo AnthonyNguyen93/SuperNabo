@@ -97,6 +97,9 @@ export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) 
                 <button type="button" className={buttonClass} onClick={() => open(tx, 'FAMILY')}>🏠 Chi gia đình</button>
                 <button type="button" className={buttonClass} onClick={() => confirm(tx, { flow: 'RESALE' })}>📱 Mua / pass máy</button>
                 <button type="button" className={buttonClass} onClick={() => open(tx, 'INTERNAL')}>🔄 Nội bộ / Trả thẻ</button>
+                {tx.type === TransactionType.EXPENSE && (
+                  <button type="button" className={buttonClass} onClick={() => confirm(tx, { flow: 'FAMILY', categoryId: 'cat-other-exp' })}>💸 Chi tiêu khác</button>
+                )}
               </div>
             </li>
           );

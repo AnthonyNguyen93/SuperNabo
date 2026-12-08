@@ -3,7 +3,7 @@ import { simpleParser, type ParsedMail } from 'mailparser';
 import { bankCodes, parseBankAlertWithReason, type BankCode } from '@/lib/email-parsers';
 import { calendarDay } from '@/lib/utils/calendar';
 import { acquireGmailSync, digest, finishGmailSync, finishManualGmailSync, gmailMailboxProgress, gmailReceipt,
-  ingestBankAlert, pushBankAlert, recordGmailConnections, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
+  ingestBankAlert, pushBankAlert, recordGmailConnections, reprocessPendingTriage, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
 import { cronScanStart, manualScanWindow, type ManualMailboxProgress } from '@/lib/utils/manualGmailReconcile';
 import { CloudDbManager } from './cloudDb';
 import { bankAutomationDisabled } from './bankAuth';
@@ -293,6 +293,9 @@ export async function syncGmail(familyCode: string) {
     accounts.forEach((account, index) => {
       if (results[index].progress.lastScanStatus === 'error') failedMailboxes.push(account.slot);
     });
+    // Xử lý lại các giao dịch Gmail đang chờ ở Hộp Chờ bằng quy tắc hiện tại
+    // (chi tiêu nhỏ không rõ danh mục → "Chi tiêu khác" tự xác nhận).
+    await reprocessPendingTriage(familyCode);
     await finishGmailSync(familyCode, lock, {
       mailboxes: Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
       migratedPrimary: accounts.some(account => account.slot === 1),
@@ -361,6 +364,9 @@ export async function syncGmailManual(familyCode: string) {
     const partial = results.some(result => result.progress.lastScanStatus === 'partial');
     const hasError = results.some(result => result.progress.lastScanStatus === 'error');
     if (hasError) mailboxes.forEach(mailbox => { if (mailbox.status === 'error') failedMailboxes.push(mailbox.slot); });
+    // Xử lý lại các giao dịch Gmail đang chờ ở Hộp Chờ bằng quy tắc hiện tại
+    // (chi tiêu nhỏ không rõ danh mục → "Chi tiêu khác" tự xác nhận).
+    await reprocessPendingTriage(familyCode);
     await finishManualGmailSync(familyCode, lock,
       Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
       hasError, partial);
