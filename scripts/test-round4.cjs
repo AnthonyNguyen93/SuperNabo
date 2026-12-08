@@ -543,6 +543,77 @@ async function checkAutoOtherExpense(cron) {
   console.log('PASS: chi tiêu khác tự động — chi nhỏ không rõ danh mục tự xác nhận, khoản nội bộ/khoản lớn/khớp từ khóa giữ nguyên, Hộp Chờ cũ được xử lý lại');
 }
 
+async function checkReconcileReprocess(cron) {
+  // Thư kẹt trong Hộp Chờ đối chiếu ("Cần đối chiếu") phải được quét lại bằng
+  // parser mới (người dùng báo 08/12: VIB chuyển 1tr về MB mà số dư VIB vẫn
+  // thừa 1tr): thư từng lỗi parser cũ được đánh dấu reconcile:<id> nên các
+  // lần quét sau bỏ qua trước cả bước thử lại. Thư chuyển tiền đọc được thì
+  // ghi 1 TRANSFER nội bộ và rời hàng đợi; thư không khớp ví nào và thư
+  // không phải biến động (không có số tiền) thì vẫn ở lại hàng đợi, không
+  // bị ép thành giao dịch.
+  const vib = wallet('VIB account', 'CHECKING', 'VIB', '098795861', 5_000_000);
+  const mb = wallet('MB account', 'CHECKING', 'MB', '0123452668', 10_000_000);
+  const cash = wallet('Cash', 'CASH', undefined, undefined, 900_000);
+  const stuckReceipt = gmailReceipt(env.GMAIL_USER, 18n, 90, '<vib-stuck-1tr@vib.com.vn>');
+  const stuckId = stuckReceipt.externalId;
+  const noWalletReceipt = gmailReceipt(env.GMAIL_USER, 18n, 91, '<vib-stuck-0448@vib.com.vn>');
+  const noWalletId = noWalletReceipt.externalId;
+  const noAmountReceipt = gmailReceipt(env.GMAIL_USER, 18n, 92, '<vib-stuck-reg@vib.com.vn>');
+  const noAmountId = noAmountReceipt.externalId;
+  const queueItem = (externalId, receipt, reason, note) => ({ externalId, receiptKeys: receipt.keys,
+    bankCode: 'VIB', occurredAt: '2026-12-07T13:54:00.000Z', note, candidateTxIds: [], reason, at: now });
+  saved.set('familyfin_' + family, JSON.stringify({
+    wallets: [vib, mb, cash], transactions: [], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS,
+    bankAutomation: {
+      reconcileQueue: {
+        [stuckId]: queueItem(stuckId, stuckReceipt, 'parse_error', 'không tìm thấy 4 số cuối tài khoản/thẻ trong thư'),
+        [noWalletId]: queueItem(noWalletId, noWalletReceipt, 'unmatched', 'không tìm thấy 4 số cuối tài khoản/thẻ trong thư'),
+        [noAmountId]: queueItem(noAmountId, noAmountReceipt, 'parse_error', 'không đọc được nội dung thư hoặc thư không phải biến động ngân hàng'),
+      },
+      failedMessageIds: {
+        [stuckId]: { status: 'parse_error', reason: 'không tìm thấy 4 số cuối tài khoản/thẻ trong thư', at: now, parser: 2 },
+        [noWalletId]: { status: 'unmatched', reason: 'không tìm thấy 4 số cuối tài khoản/thẻ trong thư', at: now, parser: 2 },
+        [noAmountId]: { status: 'parse_error', reason: 'không đọc được nội dung thư hoặc thư không phải biến động ngân hàng', at: now, parser: 2 },
+      },
+      processedMessageIds: {
+        ...Object.fromEntries(stuckReceipt.keys.map(key => [key, `reconcile:${stuckId}`])),
+        ...Object.fromEntries(noWalletReceipt.keys.map(key => [key, `reconcile:${noWalletId}`])),
+        ...Object.fromEntries(noAmountReceipt.keys.map(key => [key, `reconcile:${noAmountId}`])),
+      },
+    },
+  }));
+  mailRows.clear();
+  secondaryMailRows.clear();
+  receivedDates.clear();
+  gmailInternalIds.clear();
+  mime(90, { 7: ['Từ tài khoản 098795861', 'Đến tài khoản 0123452668', 'Số tiền 1,000,000 ₫',
+    'Diễn giải NGUYEN THANH NAM chuyen tien den NGUYEN THANH NAM - 0123452668', 'Ngân hàng điện tử VIB'] },
+    'alerts@vib.com.vn', '<vib-stuck-1tr@vib.com.vn>');
+  mime(91, { 7: ['Từ tài khoản 098790448', 'Đến tài khoản 0123452668', 'Số tiền 4 ₫',
+    'Diễn giải NGUYEN THANH NAM chuyen tien', 'Ngân hàng điện tử VIB'] },
+    'alerts@vib.com.vn', '<vib-stuck-0448@vib.com.vn>');
+  mime(92, { 7: ['Tài khoản 098795861', 'Thông báo kết quả đăng ký tính năng Siêu tài khoản', 'Ngân hàng điện tử VIB'] },
+    'alerts@vib.com.vn', '<vib-stuck-reg@vib.com.vn>');
+  assert.equal((await (await gmailApi.POST(request(gmailPath, 'POST', cron))).json()).added, 1,
+    'chỉ thư chuyển tiền kẹt tạo giao dịch mới; 2 thư còn lại không tạo giao dịch');
+  const after = await ledger();
+  assert.equal(after.transactions.length, 1, 'không ghi trùng thư đã kẹt');
+  const transfer = after.transactions[0];
+  assert.equal(transfer.type, 'TRANSFER');
+  assert.equal(transfer.walletId, vib.id, 'TRANSFER VIB→MB: VIB là ví nguồn');
+  assert.equal(transfer.toWalletId, mb.id);
+  assert.equal(transfer.amount, 1_000_000);
+  assert.equal(transfer.flowType, 'INTERNAL');
+  assert.equal(transfer.triageStatus, 'CONFIRMED');
+  assert.equal(after.bankAutomation.reconcileQueue?.[stuckId], undefined, 'thư chuyển tiền đã ghi thì rời hàng đợi đối chiếu');
+  assert.ok(after.bankAutomation.reconcileQueue?.[noWalletId], 'thư không khớp ví nào vẫn ở lại hàng đợi, không bị ép thành giao dịch');
+  assert.ok(after.bankAutomation.reconcileQueue?.[noAmountId], 'thư không phải biến động vẫn ở lại hàng đợi, không bị ép thành giao dịch');
+  assert.equal(after.bankAutomation.failedMessageIds?.[stuckId], undefined, 'thư đã ghi thì xóa lỗi cũ');
+  assert.equal(balance(after, vib.id), 4_000_000, 'VIB trừ 1tr chuyển đi');
+  assert.equal(balance(after, mb.id), 11_000_000, 'MB cộng 1tr chuyển đến');
+  console.log('PASS: xử lý lại hàng đợi đối chiếu — thư chuyển tiền kẹt thành 1 TRANSFER, thư không khớp ví và thư không có số tiền vẫn ở lại hàng đợi');
+}
+
 async function main() {
   for (const [index, [bankCode, last4, direction, amount, merchantOrNote, reportedBalance, subject, lines]] of fixtures.entries()) {
     for (const representation of [{ plainText: [...lines, fixtureDate].join('\n') }, { html: toHtml(lines) }]) {
@@ -804,6 +875,7 @@ async function main() {
   await checkNewCreditCard(cron);
   await checkAutoTransfer(cron);
   await checkAutoOtherExpense(cron);
+  await checkReconcileReprocess(cron);
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

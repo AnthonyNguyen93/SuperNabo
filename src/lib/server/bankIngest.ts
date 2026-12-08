@@ -285,7 +285,10 @@ export async function ingestBankAlert(familyCode: string, options: {
     };
     const id = `bank:${digest(receipt.externalId)}`;
     const receipts = automation.processedMessageIds || {};
-    const existing = receipt.keys.map(key => receipts[key]).find(Boolean) ||
+    // Dấu "reconcile:<id>" chỉ nghĩa là thư từng vào Hộp Chờ đối chiếu,
+    // chưa phải giao dịch đã ghi: không được tính là "đã có" để trả trùng
+    // lặp, nếu không thư kẹt sẽ không bao giờ được thử lại bằng parser mới.
+    const existing = receipt.keys.map(key => receipts[key]).find(value => Boolean(value) && !String(value).startsWith('reconcile:')) ||
       current.transactions.find(tx => tx.externalId === receipt.externalId)?.id ||
       (receipt.legacyGmailId && current.transactions.find(tx => tx.source === 'WEBHOOK' &&
         tx.rawMessage?.match(/^ID: ([\da-f]{1,16})\r?\n/i)?.[1].toLowerCase() === receipt.legacyGmailId)?.id) ||

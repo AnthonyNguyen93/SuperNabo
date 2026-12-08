@@ -13,10 +13,11 @@ import { getDaysInMonth, startOfMonth, getDay } from 'date-fns';
 interface RecentTransactionsProps {
   onOpenAddModal: () => void;
   onEditTransaction?: (tx: Transaction) => void;
+  onViewTransaction?: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
 }
 
-export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAddModal, onEditTransaction, onDeleteTransaction }) => {
+export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAddModal, onEditTransaction, onViewTransaction, onDeleteTransaction }) => {
   const {
     transactions,
     categories,
@@ -342,7 +343,13 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             return (
               <div
                 key={tx.id}
-                className="flat-card rounded-xl p-3.5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 hover:border-indigo-400 transition-all flex items-center justify-between group shadow-2xs"
+                className="flat-card rounded-xl p-3.5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 hover:border-indigo-400 transition-all flex items-center justify-between group shadow-2xs cursor-pointer"
+                role="button"
+                tabIndex={0}
+                onClick={() => onViewTransaction?.(tx)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewTransaction?.(tx); }
+                }}
               >
                 {/* Left: Compact Icon & Clean Text */}
                 <div className="flex items-center space-x-3 flex-1 min-w-0 pr-3">
@@ -422,7 +429,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                     {onEditTransaction && (
                       <button
                         type="button"
-                        onClick={() => onEditTransaction(tx)}
+                        onClick={(e) => { e.stopPropagation(); onEditTransaction(tx); }}
                         className="w-8 h-8 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center justify-center cursor-pointer transition-colors"
                         title="Sửa giao dịch"
                       >
@@ -431,7 +438,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                     )}
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         onDeleteTransaction(tx.id);
                       }}
                       className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer transition-colors"

@@ -3,7 +3,7 @@ import { simpleParser, type ParsedMail } from 'mailparser';
 import { bankCodes, parseBankAlertWithReason, type BankCode } from '@/lib/email-parsers';
 import { calendarDay } from '@/lib/utils/calendar';
 import { acquireGmailSync, digest, finishGmailSync, finishManualGmailSync, gmailMailboxProgress, gmailReceipt,
-  ingestBankAlert, pushBankAlert, recordGmailConnections, reprocessPendingTriage, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
+  GMAIL_PARSER_VERSION, ingestBankAlert, pushBankAlert, recordGmailConnections, reprocessPendingTriage, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
 import { cronScanStart, manualScanWindow, type ManualMailboxProgress } from '@/lib/utils/manualGmailReconcile';
 import { CloudDbManager } from './cloudDb';
 import { bankAutomationDisabled } from './bankAuth';
@@ -184,7 +184,23 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
       for (const uid of uids) {
         if (scanned >= 30 || Date.now() - started > 28_000) break;
         const uidReceipt = gmailReceipt(account.user, uidValidity, uid);
-        if (automation?.processedMessageIds?.[uidReceipt.externalId]) {
+        const processedValue = automation?.processedMessageIds?.[uidReceipt.externalId];
+        // Thư từng vào Hộp Chờ đối chiếu ("reconcile:<id>") chưa phải đã ghi
+        // xong: cho quét lại bằng parser mới khi lý do kẹt là lỗi đọc thư
+        // hoặc chưa khớp ví (parser mới có thể đọc được), để thư chuyển tiền
+        // kẹt không bị bỏ qua mãi. Dấu reconcile mang sẵn id thư trong giá
+        // trị, vì hàng đợi ghi theo id thư sau khi đọc (gmail:<hash>) còn
+        // lúc chưa đọc thư chỉ có khóa uid. Thư chờ người dùng chọn (nhiều
+        // ứng viên, lệch số tiền, thiếu thông tin) thì vẫn bỏ qua như cũ.
+        // Lịch tự động chỉ thử lại khi parser đã đổi bản; quét tay thử lại luôn.
+        const queuedExternalId = typeof processedValue === 'string' && processedValue.startsWith('reconcile:') ?
+          processedValue.slice('reconcile:'.length) : undefined;
+        const queuedItem = queuedExternalId ? automation?.reconcileQueue?.[queuedExternalId] : undefined;
+        const retryableQueue = queuedItem?.reason === 'parse_error' || queuedItem?.reason === 'unmatched';
+        const failedParser = queuedExternalId ? automation?.failedMessageIds?.[queuedExternalId]?.parser : undefined;
+        const shouldReattempt = Boolean(queuedExternalId && retryableQueue &&
+          (mode === 'manual' || failedParser === undefined || failedParser !== GMAIL_PARSER_VERSION));
+        if (processedValue && !shouldReattempt) {
           if (!loggedDuplicate) {
             scanErrorStage = 'save';
             const duplicate = await ingestBankAlert(familyCode, { receipt: uidReceipt, source: 'PARSER_EMAIL', gmailLock: lock });
