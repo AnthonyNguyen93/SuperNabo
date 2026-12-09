@@ -6,6 +6,7 @@ import { balanceDifference, reconciliationTransaction, type ReconciliationKind }
 import { vietnamDate } from '@/lib/utils/calendar';
 import { maxManualTransactionVnd, parseWholeVnd } from '@/lib/utils/vndInput';
 import { formatVND } from '@/lib/utils/formatters';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { WalletDialog } from './WalletDialog';
 
 const button = 'min-h-10 rounded-lg border px-3 py-2 text-sm font-semibold dark:border-slate-700';
@@ -20,7 +21,7 @@ export function BalanceReconciliationDialog({ walletId, onClose }: { walletId: s
   if (!wallet) return null;
   const actual = parseWholeVnd(value);
   const delta = Number.isSafeInteger(actual) ? balanceDifference(actual, wallet.balance) : undefined;
-  const counters = wallets.filter(row => !row.isArchived && row.id !== wallet.id &&
+  const counters = wallets.filter(row => !row.isArchived && !RETIRED_WALLET_IDS.includes(row.id) && row.id !== wallet.id &&
     (row.currency || 'VND') === (wallet.currency || 'VND'));
 
   const choices: [ReconciliationKind, string][] = delta !== undefined && delta > 0 ?

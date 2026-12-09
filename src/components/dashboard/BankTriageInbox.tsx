@@ -8,6 +8,7 @@ import { formatVND } from '@/lib/utils/formatters';
 import { reconcileReasonText, type ReconcileItem } from '@/lib/utils/manualGmailReconcile';
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { TransactionType, type Transaction } from '@/types';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 
 async function loadReconcileQueue(): Promise<ReconcileItem[]> {
   const response = await fetch('/api/sync/gmail/reconcile', { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
@@ -74,7 +75,7 @@ export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) 
   }
 
   const from = wallets.find(wallet => wallet.id === active?.walletId);
-  const candidates = wallets.filter(wallet => !wallet.isArchived && wallet.id !== from?.id &&
+  const candidates = wallets.filter(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) && wallet.id !== from?.id &&
     (wallet.currency || 'VND') === (from?.currency || 'VND'));
   const matching = active && choice && selection?.flow === 'INTERNAL' ? pairedBankAlerts(active, choice, transactions) : [];
 

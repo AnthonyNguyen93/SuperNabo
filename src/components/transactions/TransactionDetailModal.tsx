@@ -48,14 +48,23 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
   const isExpense = tx.type === TransactionType.EXPENSE;
   const isIncome = tx.type === TransactionType.INCOME;
   const isTransfer = tx.type === TransactionType.TRANSFER;
-  const title = isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Giao dịch';
-  const typeLabel = isExpense ? 'Chi tiêu' : isIncome ? 'Thu nhập' : 'Chuyển khoản';
-  const amountText = isTransfer
+  // Giao dịch quỹ: nạp/rút Quỹ tiết kiệm chung (không chạm ví nào).
+  const isFund = Boolean(tx.fundOnly);
+  const fundIn = tx.fundFlow === 'IN';
+  const title = isFund
+    ? fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung'
+    : isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Giao dịch';
+  const typeLabel = isFund ? 'Quỹ tiết kiệm chung' : isExpense ? 'Chi tiêu' : isIncome ? 'Thu nhập' : 'Chuyển khoản';
+  const amountText = isFund
+    ? fundIn ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`
+    : isTransfer
     ? formatVND(tx.amount)
     : isExpense
     ? `-${formatVND(tx.amount)}`
     : `+${formatVND(tx.amount)}`;
-  const amountColor = isIncome
+  const amountColor = isFund
+    ? fundIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+    : isIncome
     ? 'text-emerald-600 dark:text-emerald-400'
     : isExpense
     ? 'text-rose-600 dark:text-rose-400'
@@ -63,14 +72,15 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
 
   const rows: { label: string; value: string }[] = [
     { label: 'Loại', value: typeLabel },
-    { label: 'Danh mục', value: isTransfer ? 'Chuyển tiền nội bộ' : categoryDisplayName(category, members) || 'Chưa phân loại' },
-    { label: 'Ví', value: isTransfer ? `${fromWallet?.name || 'Ví'} ➔ ${toWallet?.name || 'Ví'}` : fromWallet?.name || 'Ví' },
+    { label: 'Danh mục', value: isFund ? 'Quỹ tiết kiệm chung' : isTransfer ? 'Chuyển tiền nội bộ' : categoryDisplayName(category, members) || 'Chưa phân loại' },
+    { label: 'Ví', value: isFund ? 'Quỹ tiết kiệm chung' : isTransfer ? `${fromWallet?.name || 'Ví'} ➔ ${toWallet?.name || 'Ví'}` : fromWallet?.name || 'Ví' },
     { label: 'Thành viên', value: getMemberLabel(tx.member, members).name },
     { label: 'Ngày', value: formatDisplayDate(tx.date) },
     { label: 'Ghi chú', value: tx.note || 'Không có ghi chú' },
     { label: 'Trạng thái', value: tx.triageStatus === 'PENDING_TRIAGE' ? 'Đang chờ xác nhận' : 'Đã xác nhận' },
     { label: 'Nguồn', value: sourceLabel(tx.source) },
   ];
+  if (tx.fundFlow && !isFund) rows.push({ label: 'Quỹ tiết kiệm chung', value: tx.fundFlow === 'IN' ? 'Cho vào Quỹ' : 'Rút từ Quỹ' });
   if (tx.flowType === 'RESALE') rows.push({ label: 'Sổ máy', value: 'Giao dịch mua / pass máy' });
   if (tx.isAutoCategorized) rows.push({ label: 'Phân loại', value: 'Tự động' });
 

@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { inTransactionHistory } from '@/lib/utils/transactionHistory';
 import { inFinancialReport } from '@/lib/utils/financeFlows';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { FlowScopeToggle } from '@/components/dashboard/FlowScopeToggle';
 import { CashflowTrendChart } from '@/components/dashboard/CashflowTrendChart';
 
@@ -565,7 +566,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           <select value={historyWalletId} onChange={event => setHistoryWalletId(event.target.value)}
             className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 dark:bg-slate-900">
             <option value="ALL">Tất cả ví và thẻ</option>
-            {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+            {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select>
         </label>
 

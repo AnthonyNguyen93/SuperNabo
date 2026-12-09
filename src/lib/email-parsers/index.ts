@@ -165,6 +165,49 @@ function parseMbCardMail(input: AlertInput, text: string, flat: string): BankAle
   } };
 }
 
+// Thư tạo mã rút tiền ATM của MB (mbebanking@mbbank.com.vn, tiêu đề "Giao
+// dich tao ma rut tien tai ATM MB thanh cong"): dạng bảng với các nhãn "Loại
+// giao dịch" (Tạo mã rút tiền), "Tài khoản trích nợ", "Số tiền giao dịch",
+// "Ngày, giờ giao dịch". Tạo mã xong thường là sẽ rút tiền (không ai tạo mã
+// cho vui) nên ghi thành giao dịch rút tiền: TRANSFER từ tài khoản sang Ví
+// Tiền Mặt (ingest xử lý qua isAtmWithdrawal). Đọc riêng vì parser thường
+// lấy ghi chú xấu ("ATM MB thanh cong") và có thể lấy nhầm số (mã rút tiền,
+// số điện thoại người nhận) làm số tài khoản. Trả undefined nếu không phải
+// thư tạo mã để parser thường xử lý tiếp.
+function parseMbAtmCodeMail(input: AlertInput, text: string, flat: string): BankAlertParseResult | undefined {
+  if (input.bankCode !== 'MB') return undefined;
+  const subjectNorm = normalizeVi(input.subject || '');
+  if (!/tao ma rut tien/i.test(subjectNorm) && !/loai giao dich\s*:?\s*tao ma rut tien/i.test(flat)) return undefined;
+  // Tài khoản trích nợ: "NGUYEN THANH NAM -0889082668 (VND)" — tên chủ chen
+  // giữa nhãn và số nên tìm dãy số dài đầu tiên sau nhãn, nhưng chỉ trong
+  // đoạn trước nhãn "Số tiền giao dịch" để không lấy nhầm số tiền làm số
+  // tài khoản khi thư thiếu số tài khoản.
+  const labelAt = flat.search(/tai khoan trich no\b/i);
+  if (labelAt < 0) return { reason: 'không tìm thấy tài khoản trích nợ trong thư tạo mã rút tiền MB' };
+  const window = flat.slice(labelAt, labelAt + 120)
+    .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
+  const amountLabelAt = window.search(/so tien giao dich/i);
+  const accountWindow = amountLabelAt >= 0 ? window.slice(0, amountLabelAt) : window;
+  const digits = accountWindow.match(/\d(?:[ \t]?\d){5,18}(?!\d)/);
+  const cleaned = digits?.[0].replace(/\D/g, '');
+  const last4 = cleaned && cleaned.length >= 6 ? cleaned.slice(-4) : undefined;
+  if (!last4) return { reason: 'không tìm thấy 4 số cuối tài khoản trong thư tạo mã rút tiền MB' };
+  const amountMatch = flat.match(new RegExp(`so tien giao dich[ :\\t]*(?:\\([^)]*\\)[ :\\t]*)?${money}`, 'i'));
+  if (!amountMatch) return { reason: 'không đọc được số tiền trong thư tạo mã rút tiền MB' };
+  const parsed = monetaryValue(amountMatch, 'VND');
+  if (!(parsed.value && Number.isFinite(parsed.value) && Math.abs(parsed.value) <= Number.MAX_SAFE_INTEGER)) {
+    return { reason: 'không đọc được số tiền trong thư tạo mã rút tiền MB' };
+  }
+  // Ngày giao dịch trong thư, không dùng thời điểm thư đến.
+  const occurredAt = alertDate(text, input.receivedAt || new Date());
+  return { alert: {
+    bankCode: 'MB', last4, walletType: WalletType.CHECKING, direction: 'DEBIT',
+    amount: Math.abs(parsed.value), currency: parsed.currency,
+    merchantOrNote: 'Tạo mã rút tiền ATM MB', occurredAt, isAtmWithdrawal: true,
+  } };
+}
+
 function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   const text = `${input.subject || ''}\n${body}`.normalize('NFC').replace(/\r/g, '');
   const plain = normalizeVi(text);
@@ -183,6 +226,10 @@ function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   // Thư giao dịch thẻ MB đọc riêng theo mẫu thư thẻ (xem parseMbCardMail).
   const cardMail = parseMbCardMail(input, text, flat);
   if (cardMail) return cardMail;
+
+  // Thư tạo mã rút tiền ATM MB đọc riêng (xem parseMbAtmCodeMail).
+  const atmCodeMail = parseMbAtmCodeMail(input, text, flat);
+  if (atmCodeMail) return atmCodeMail;
 
   // Số tài khoản/thẻ có thể in thành nhóm 4 số ("0123 4567 2668"); nhánh đầu
   // chỉ khớp số liền nhau và không được theo sau bởi nhóm số khác, để tránh

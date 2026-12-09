@@ -17,7 +17,7 @@ export interface SyncPayload {
 /**
  * Tính toán số dư chuẩn xác cho từng ví dựa trên initialBalance + tất cả giao dịch thực tế
  */
-export type BalanceMovement = Pick<Transaction, 'walletId' | 'toWalletId' | 'amount' | 'type' | 'member' | 'categoryId' | 'note' | 'phoneTradeRole'>;
+export type BalanceMovement = Pick<Transaction, 'walletId' | 'toWalletId' | 'amount' | 'type' | 'member' | 'categoryId' | 'note' | 'phoneTradeRole' | 'fundFlow' | 'fundOnly'>;
 
 export function recalculateWalletBalances(
   wallets: Wallet[] = [],
@@ -29,6 +29,9 @@ export function recalculateWalletBalances(
   for (const tx of transactions) {
     // Profit recognition classifies proceeds already received; it must never post a second cash movement.
     if (!tx || !tx.amount || tx.phoneTradeRole === 'profit') continue;
+    // Giao dịch quỹ thuần túy (nạp/rút Quỹ tiết kiệm chung) chỉ đổi số quỹ,
+    // không chạm số dư ví — tiền đã nằm trong tài khoản, chỉ đổi cách phân bổ.
+    if (tx.fundOnly) continue;
     const amountNum = typeof tx.amount === 'number' ? tx.amount : parseFloat(tx.amount) || 0;
     if (amountNum <= 0) continue;
 
@@ -77,13 +80,29 @@ export function recalculateWalletBalances(
   });
 }
 
+/**
+ * Ví đã nghỉ hưu: "Quỹ Tiết Kiệm Chung" (w-saving) không còn là ví từ
+ * 09/12/2026 — quỹ tiết kiệm chung là số tiền khái niệm, chỉ đổi bằng giao
+ * dịch nạp/rút (fundFlow). Giữ ví lại thì vẫn sửa tay được số quỹ (tính trùng
+ * với tiền đã nằm trong VIB / Siêu lãi MB) và gây nhầm với số quỹ thật, nên
+ * mọi đường nạp dữ liệu đều phải loại ví này và ghi tombstone để đồng bộ
+ * không bao giờ hợp nhất nó trở lại.
+ */
+export const RETIRED_WALLET_IDS = ['w-saving'];
+
+export function dropRetiredWallets<T extends { id: string }>(wallets: T[]): T[] {
+  if (!wallets.some(wallet => wallet && RETIRED_WALLET_IDS.includes(wallet.id))) return wallets;
+  return wallets.filter(wallet => wallet && !RETIRED_WALLET_IDS.includes(wallet.id));
+}
+
 // Older exports may have a current balance but no base balance. Derive the base
 // exactly once from that copy's own transactions before merging newer entries.
 export function migrateWalletBalances(wallets: Wallet[], transactions: Transaction[]): Wallet[] {
-  const legacy = wallets.filter(wallet => wallet && wallet.initialBalance == null && Number.isFinite(wallet.balance));
-  if (!legacy.length) return wallets;
+  const kept = dropRetiredWallets(wallets);
+  const legacy = kept.filter(wallet => wallet && wallet.initialBalance == null && Number.isFinite(wallet.balance));
+  if (!legacy.length) return kept;
   const deltas = new Map(recalculateWalletBalances(legacy, transactions).map(wallet => [wallet.id, wallet.balance]));
-  return wallets.map(wallet => deltas.has(wallet?.id) ?
+  return kept.map(wallet => deltas.has(wallet?.id) ?
     { ...wallet, initialBalance: wallet.balance - (deltas.get(wallet.id) || 0) } : wallet);
 }
 
@@ -305,6 +324,17 @@ export function mergeFullState(
   const combinedDeletedWallets = mergeTombstones(local.deletedWalletIds, remote.deletedWalletIds);
   const combinedDeletedCategories = mergeTombstones(local.deletedCategoryIds, remote.deletedCategoryIds);
   const combinedDeletedMembers = mergeTombstones(local.deletedMemberIds, remote.deletedMemberIds);
+  // Ví quỹ tiết kiệm chung đã nghỉ hưu: nếu ví đó còn ở một bên thì ghi
+  // tombstone để mọi thiết bị/cloud đều loại nó và không hợp nhất nó trở
+  // lại. Không ghi khi cả hai bên đều không có ví đó để khỏi làm bẩn
+  // tombstone của dữ liệu chưa từng có ví quỹ.
+  const hadRetiredWallet = [...(local.wallets || []), ...(remote.wallets || [])]
+    .some(wallet => wallet && RETIRED_WALLET_IDS.includes(wallet.id));
+  if (hadRetiredWallet) {
+    for (const id of RETIRED_WALLET_IDS) {
+      if (!combinedDeletedWallets[id]) combinedDeletedWallets[id] = new Date().toISOString();
+    }
+  }
 
   let mergedTxs = mergeTransactions(
     local.transactions || [],

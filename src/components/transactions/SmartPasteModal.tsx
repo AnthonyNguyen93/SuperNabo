@@ -6,6 +6,7 @@ import { SmartMultiParser, ParsedItem } from '@/lib/parser/smartMultiParser';
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { TransactionType, WalletType } from '@/types';
 import { sourceWallets, transferPair } from '@/lib/parser/walletMatching';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { fallbackCategory, matchCategory } from '@/lib/utils/autoCategorize';
 import { formatVND } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
@@ -381,7 +382,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                           >
                             <option value="">Chọn…</option>
                             {it.type === TransactionType.TRANSFER ?
-                              wallets.filter(wallet => !wallet.isArchived && wallet.id !== it.walletId).map(wallet =>
+                              wallets.filter(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) && wallet.id !== it.walletId).map(wallet =>
                                 <option key={wallet.id} value={wallet.id}>{wallet.name}</option>) :
                               categories.filter(category => category.type === it.type).map(category =>
                                 <option key={category.id} value={category.id}>{categoryDisplayName(category, members)}</option>)}

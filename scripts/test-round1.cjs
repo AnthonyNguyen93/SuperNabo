@@ -87,7 +87,10 @@ function load(file) {
   assert.equal(unmarked.date, '2026-12-04');
   assert.notEqual(unmarked.walletId, 'w-saving');
   assert.equal(saving.type, 'TRANSFER');
-  assert.equal(saving.toWalletId, 'w-saving');
+  // Quỹ tiết kiệm chung không còn là ví nên "gửi tiết kiệm" không còn ví đích
+  // mặc định — bản nháp để trống ví đích, người dùng chọn đích (vd TK Siêu
+  // lãi MB) khi duyệt; SmartPaste chặn lưu cho tới khi chọn ví đích hợp lệ.
+  assert.equal(saving.toWalletId, '');
   assert.equal(saving.amount, 1500000);
   assert.equal(card.walletId, 'w-mb-chong');
   assert.equal(card.toWalletId, 'w-cc-mb');

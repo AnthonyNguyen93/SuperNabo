@@ -53,7 +53,7 @@ const { parseBankAlertWithReason, MB_CARD_MAIL_CUTOFF_MS } = load('src/lib/email
 const { ingestBankAlert, GMAIL_PARSER_VERSION } = load('src/lib/server/bankIngest.ts');
 const { WalletType, TransactionType, Member } = load('src/types/index.ts');
 
-assert.equal(GMAIL_PARSER_VERSION, 4, 'GMAIL_PARSER_VERSION phải là 4 sau khi sửa parser thư thẻ');
+assert.equal(GMAIL_PARSER_VERSION, 5, 'GMAIL_PARSER_VERSION phải là 5 sau khi sửa parser thư tạo mã rút tiền ATM');
 assert.equal(new Date(MB_CARD_MAIL_CUTOFF_MS).toISOString(), '2026-12-09T17:00:00.000Z',
   'mốc cắt chống trùng là 2026-12-10T00:00:00+07:00');
 

@@ -1,5 +1,6 @@
 import { TransactionType, Wallet, WalletType } from '@/types';
 import { containsPhrase, normalizeVi } from '@/lib/utils/autoCategorize';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 
 const banks = [
   ['mb', 'mbbank', 'quân đội'], ['bidv'], ['vpb', 'vpbank'],
@@ -7,7 +8,7 @@ const banks = [
 ];
 
 export function sourceWallets(wallets: Wallet[], type: TransactionType) {
-  return wallets.filter(wallet => !wallet.isArchived &&
+  return wallets.filter(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) &&
     (type !== TransactionType.TRANSFER || wallet.type !== WalletType.CREDIT) &&
     (type !== TransactionType.EXPENSE || wallet.type !== WalletType.SAVINGS));
 }
@@ -44,7 +45,9 @@ export function defaultWallet(wallets: Wallet[], member?: string) {
 }
 
 export function transferPair(wallets: Wallet[], purpose: 'saving' | 'card' | 'cash' | 'internal', walletId = '', note = '') {
-  const active = wallets.filter(wallet => !wallet.isArchived);
+  // Ví quỹ đã nghỉ hưu không bao giờ được chọn làm đích (kể cả mục đích
+  // "gửi tiết kiệm" suy từ ghi chú — đích tiết kiệm giờ là Siêu lãi MB).
+  const active = wallets.filter(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id));
   const sources = sourceWallets(active, TransactionType.TRANSFER);
   const targetType = purpose === 'saving' ? WalletType.SAVINGS : purpose === 'card' ? WalletType.CREDIT :
     purpose === 'cash' ? WalletType.CASH : undefined;
@@ -70,7 +73,7 @@ export function keepPurposeTarget(
 ): boolean {
   if (!currentToWalletId) return false;
   const target = wallets.find(wallet => wallet.id === currentToWalletId);
-  if (!target) return false;
+  if (!target || RETIRED_WALLET_IDS.includes(target.id)) return false;
   if (purpose === 'card') return target.type === WalletType.CREDIT;
   if (purpose === 'saving') return target.type === WalletType.SAVINGS;
   if (purpose === 'cash') return target.type === WalletType.CASH;

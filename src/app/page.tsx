@@ -26,6 +26,7 @@ import { TransactionDetailModal } from '@/components/transactions/TransactionDet
 import { SmartPasteModal } from '@/components/transactions/SmartPasteModal';
 import { WithdrawCashModal } from '@/components/transactions/WithdrawCashModal';
 import { Transaction, TransactionType, Wallet, WalletType } from '@/types';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { setupGlobalTapSounds, unlockAudioEngine } from '@/lib/utils/soundAndHaptics';
 import { registerPushServiceWorker, autoSyncSubscriptionIfNeeded } from '@/lib/utils/pushClient';
@@ -72,7 +73,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   // trang Báo cáo) để Tổng quan hiện cảnh báo vượt ngân sách, không chỉ đếm
   // số danh mục đã đặt hạn mức.
   const budgetSpentByCategory = monthlyCategorySpending(transactions, selectedYear, selectedMonth, includeResale);
-  const negativeWallets = wallets.filter(wallet => !wallet.isArchived && wallet.type !== WalletType.CREDIT && wallet.balance < 0);
+  const negativeWallets = wallets.filter(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) && wallet.type !== WalletType.CREDIT && wallet.balance < 0);
 
   useEffect(() => {
     setMounted(true);

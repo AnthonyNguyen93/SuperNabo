@@ -121,7 +121,18 @@ export interface Transaction {
   source: 'MANUAL' | 'WEBHOOK' | 'PARSER_EMAIL' | 'PARSER_SMS' | 'PARSER_MULTI';
   rawMessage?: string;         // Lưu lại nội dung SMS / email gốc
   isAutoCategorized?: boolean; // Đánh dấu nếu được parser tự động gán
-  
+
+  // Quỹ tiết kiệm chung (tiền khái niệm, nằm lẫn trong VIB / Siêu lãi MB):
+  // - fundFlow 'IN': tiền vào quỹ (thu nhập gắn "Cho vào Quỹ", hoặc giao dịch
+  //   "Nạp vào Quỹ tiết kiệm chung"). fundFlow 'OUT': tiền ra khỏi quỹ (chi
+  //   tiêu gắn "Rút từ Quỹ", hoặc giao dịch "Rút từ Quỹ tiết kiệm chung").
+  //   Số quỹ = 5.000.000đ ban đầu + tổng IN − tổng OUT (xem commonSavingsFund).
+  // - fundOnly: giao dịch chỉ đổi số quỹ, không chạm số dư ví (nạp/rút quỹ
+  //   thuần túy — tiền đã nằm trong tài khoản, chỉ đổi cách phân bổ). Bắt buộc
+  //   kèm fundFlow; recalculateWalletBalances bỏ qua các giao dịch này.
+  fundFlow?: 'IN' | 'OUT';
+  fundOnly?: boolean;
+
   createdAt: string;
   updatedAt: string;
 }
