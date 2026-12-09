@@ -18,7 +18,7 @@ const maxGmailMessageId = BigInt('0xffffffffffffffff');
 
 export type GmailScanStage = 'connect' | 'search' | 'read' | 'save';
 
-type EventStatus = 'success' | 'duplicate' | 'pending' | 'parse_error' | 'unmatched' | 'sync_error' | 'scan_complete' | 'matched';
+type EventStatus = 'success' | 'duplicate' | 'pending' | 'parse_error' | 'unmatched' | 'sync_error' | 'scan_complete' | 'matched' | 'skipped';
 
 interface IngestLog {
   at: string;
@@ -82,7 +82,7 @@ export const digest = (text: string) => createHash('sha256').update(text).digest
 
 // Tăng số này mỗi khi sửa parser/ghép ví Gmail: thư từng lỗi sẽ được thử lại
 // một lần với parser mới, thay vì bị bỏ qua vĩnh viễn.
-export const GMAIL_PARSER_VERSION = 3;
+export const GMAIL_PARSER_VERSION = 4;
 
 export function normalizeMessageId(value?: string) {
   const clean = value?.trim().replace(/^<\s*|\s*>$/g, '').trim().toLowerCase();
@@ -255,8 +255,12 @@ export async function ingestBankAlert(familyCode: string, options: {
   // Bỏ qua bước đối chiếu với giao dịch nhập tay (dùng khi người dùng đã chọn
   // "Tạo giao dịch mới" trong Hộp Chờ).
   skipManualMatch?: boolean;
+  // Thư cũ bỏ qua theo quyết định của parser (vd thư giao dịch thẻ MB trước
+  // 2026-12-10 đã nằm trong số dư thẻ chỉnh tay): đánh dấu đã xử lý, không
+  // tạo giao dịch và không đưa vào Hộp Chờ.
+  skip?: boolean;
 }): Promise<IngestResult> {
-  const { receipt, alert, parseReason, source, gmailLock, mode = 'cron', bankCode, receivedAt, skipManualMatch } = options;
+  const { receipt, alert, parseReason, source, gmailLock, mode = 'cron', bankCode, receivedAt, skipManualMatch, skip } = options;
   return CloudDbManager.updateFamilyData<IngestResult>(familyCode, current => {
     const automation = current.bankAutomation || {};
     const now = new Date().toISOString();
@@ -300,6 +304,18 @@ export async function ingestBankAlert(familyCode: string, options: {
       return record('duplicate', { ...automation, processedMessageIds: {
         ...receipts, ...Object.fromEntries(newKeys.map(key => [key, existing])),
       } });
+    }
+    // Thư cũ bỏ qua theo quyết định của parser (vd thư giao dịch thẻ MB trước
+    // 2026-12-10 đã nằm trong số dư thẻ chỉnh tay): đánh dấu đã xử lý để lần
+    // quét sau không thử lại, ghi log, không tạo giao dịch và không đưa vào
+    // Hộp Chờ.
+    if (skip) {
+      const { [receipt.externalId]: _failed, ...remainingFailed } = automation.failedMessageIds || {};
+      const { [receipt.externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+      return record('skipped', { ...automation, failedMessageIds: remainingFailed, reconcileQueue: remainingQueue,
+        processedMessageIds: { ...receipts,
+          ...Object.fromEntries(receipt.keys.map(key => [key, 'skipped:mb-card-mail-cutoff'])) } },
+        parseReason || 'thư cũ đã nằm trong số dư chỉnh tay nên bỏ qua');
     }
     // Thư từng lỗi với parser hiện tại thì lịch tự động bỏ qua, không ghi log
     // trùng mỗi lần quét. Parser mới (tăng GMAIL_PARSER_VERSION) sẽ thử lại thư
@@ -371,6 +387,29 @@ export async function ingestBankAlert(familyCode: string, options: {
         }, log('pending'));
         return { data: { ...current, bankAutomation: updated }, result: { status: 'pending', queued: true } };
       }
+    }
+    // Thư cần xem lại (vd hoàn hạn mức do thanh toán sao kê thẻ: không biết
+    // tiền trả từ tài khoản nào nên không tự ghi được, ghi vào sẽ lệch nợ
+    // thẻ và có thể trùng với thư chuyển tiền phía tài khoản nguồn). Quét tay
+    // đưa vào Hộp Chờ để người dùng xem lại; lịch tự động chỉ ghi lỗi để
+    // quét tay thử lại.
+    if (alert.reviewReason) {
+      const reason = alert.reviewReason;
+      if (mode === 'manual') {
+        const item = buildReconcileItem({ externalId: receipt.externalId, receiptKeys: receipt.keys,
+          alert, walletId: wallet.id, occurredAt: alert.occurredAt, note: alert.merchantOrNote,
+          candidateTxIds: [], reason: 'card_payment', reasonDetail: reason, at: now });
+        if (!shouldQueueItem(item.externalId, automation.dismissedReconcileIds)) {
+          return { result: { status: 'duplicate' } };
+        }
+        const updated = withLog({
+          ...automation,
+          reconcileQueue: { ...automation.reconcileQueue, [item.externalId]: item },
+          processedMessageIds: { ...receipts, ...Object.fromEntries(receipt.keys.map(key => [key, `reconcile:${receipt.externalId}`])) },
+        }, log('pending', reason));
+        return { data: { ...current, bankAutomation: updated }, result: { status: 'pending', queued: true } };
+      }
+      return recordFailure('unmatched', reason);
     }
     // Chuyển tiền tự động (người dùng yêu cầu 07/12): thư ghi rõ tài khoản đích.
     // - Ví đích có trong app → ghi 1 lần chuyển tiền nội bộ (CONFIRMED), không

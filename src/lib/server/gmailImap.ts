@@ -227,6 +227,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         let receipt = uidReceipt;
         let alert;
         let parseReason: string | undefined;
+        let skip: boolean | undefined;
         let bankCode: ReturnType<typeof trustedSender>;
         if (row && row.source && row.size !== undefined && row.size <= maximumSourceSize) {
           try {
@@ -240,6 +241,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
               });
               alert = parsed.alert;
               parseReason = parsed.reason;
+              skip = parsed.skip;
             } else {
               parseReason = 'người gửi không nằm trong danh sách ngân hàng tin cậy hoặc xác thực DMARC không đạt';
             }
@@ -249,7 +251,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         }
         scanErrorStage = 'save';
         const result = await ingestBankAlert(familyCode, { receipt, alert, parseReason, source: 'PARSER_EMAIL',
-          gmailLock: lock, mode, bankCode,
+          gmailLock: lock, mode, bankCode, skip,
           receivedAt: row && row.internalDate ? new Date(row.internalDate).toISOString() : undefined });
         if (result.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
         if (result.status === 'matched') {

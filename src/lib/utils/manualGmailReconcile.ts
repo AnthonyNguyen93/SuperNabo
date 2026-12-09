@@ -108,7 +108,7 @@ export function linkManualTx(tx: Transaction, externalId: string, now: string): 
   return { ...tx, externalId, triageStatus: 'CONFIRMED', updatedAt: now };
 }
 
-export type ReconcileReason = 'multiple' | 'amount_mismatch' | 'missing_info' | 'unmatched' | 'parse_error';
+export type ReconcileReason = 'multiple' | 'amount_mismatch' | 'missing_info' | 'unmatched' | 'parse_error' | 'card_payment';
 
 export interface ReconcileItem {
   externalId: string;
@@ -172,6 +172,8 @@ export function reconcileReasonText(item: Pick<ReconcileItem, 'reason' | 'reason
         : 'Không tìm thấy ví/thẻ phù hợp cho thư này.');
     case 'parse_error':
       return item.reasonDetail || 'Không đọc được số tiền hoặc tài khoản trong thư.';
+    case 'card_payment':
+      return item.reasonDetail || 'Thư hoàn hạn mức do thanh toán sao kê thẻ: chưa biết tiền trả từ tài khoản nào nên cần xem lại trước khi ghi.';
   }
 }
 
