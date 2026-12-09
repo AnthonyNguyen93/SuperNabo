@@ -19,7 +19,13 @@ async function loadReconcileQueue(): Promise<ReconcileItem[]> {
 const buttonClass = 'min-h-10 rounded-lg border px-3 py-2 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800';
 const selectClass = 'block w-full rounded-lg border bg-white p-2 dark:border-slate-700 dark:bg-slate-950';
 
-export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) => void }) {
+export function BankTriageInbox({
+  onNotebook,
+  onOpenCardPayment,
+}: {
+  onNotebook: (tx: Transaction) => void;
+  onOpenCardPayment?: (cardWalletId: string, amount: number, date?: string, note?: string) => void;
+}) {
   const { transactions, wallets, categories, members, confirmBankTransaction, fetchFromCloud } = useFinanceStore();
   const pending = transactions.filter(tx => tx.triageStatus === 'PENDING_TRIAGE');
   const [selection, setSelection] = useState<{ id: string; flow: 'FAMILY' | 'INTERNAL' }>();
@@ -125,9 +131,18 @@ export function BankTriageInbox({ onNotebook }: { onNotebook: (tx: Transaction) 
                       Khớp với: {tx.note} · {formatVND(tx.amount)} · {tx.date.slice(0, 10)}
                     </button>
                   ))}
-                  {item.amount !== undefined && item.walletId && (
+                  {item.reason === 'card_payment' && item.amount !== undefined && item.walletId ? (
+                    <button
+                      type="button"
+                      className={buttonClass}
+                      disabled={Boolean(queueBusy)}
+                      onClick={() => onOpenCardPayment?.(item.walletId!, item.amount!, item.occurredAt.slice(0, 10), item.note)}
+                    >
+                      💳 Ghi trả nợ thẻ
+                    </button>
+                  ) : item.amount !== undefined && item.walletId ? (
                     <button type="button" className={buttonClass} disabled={Boolean(queueBusy)} onClick={() => void resolveQueue(item, 'create')}>Tạo giao dịch mới</button>
-                  )}
+                  ) : null}
                   <button type="button" className={buttonClass} disabled={Boolean(queueBusy)} onClick={() => void resolveQueue(item, 'dismiss')}>Bỏ qua</button>
                 </div>
               </div>

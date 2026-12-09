@@ -25,6 +25,9 @@ interface TransactionFormModalProps {
   initialType?: TransactionType;
   initialSourceWalletId?: string;
   initialTargetWalletId?: string;
+  initialAmount?: number;
+  initialDate?: string;
+  initialNote?: string;
   editingTransaction?: Transaction | null;
   onDeleteTransaction?: (id: string) => void;
 }
@@ -97,14 +100,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export function TransactionFormModal(props: TransactionFormModalProps) {
   if (!props.isOpen) return null;
-  return <OpenTransactionForm key={props.editingTransaction?.id || 'new'} {...props} />;
+  const formKey = props.editingTransaction?.id ||
+    `new:${props.initialType ?? ''}:${props.initialTargetWalletId ?? ''}:${props.initialAmount ?? ''}:${props.initialDate ?? ''}`;
+  return <OpenTransactionForm key={formKey} {...props} />;
 }
 
 function OpenTransactionForm({
   onClose, initialType = TransactionType.EXPENSE,
-  initialSourceWalletId, initialTargetWalletId, editingTransaction, onDeleteTransaction,
+  initialSourceWalletId, initialTargetWalletId, initialAmount, initialDate, initialNote, editingTransaction, onDeleteTransaction,
 }: TransactionFormModalProps) {
-  const { wallets, transactions, categories, members, addTransaction, updateTransaction } = useFinanceStore();
+  const { wallets, transactions, categories, members, commonFundInitial, addTransaction, updateTransaction } = useFinanceStore();
+  const isFundOnly = Boolean(editingTransaction?.fundOnly);
   const startingType = editingTransaction?.type ?? initialType;
   const startingSources = sourceWallets(wallets, startingType);
   const defaultMember = members.find(member => member.isDefault)?.id || members[0]?.id || 'FAMILY';
@@ -112,7 +118,10 @@ function OpenTransactionForm({
   const startingWallet = specifiedWallet || (editingTransaction ? undefined :
     defaultWallet(startingSources.filter(wallet => wallet.id !== initialTargetWalletId), defaultMember));
   const [type, setType] = useState(startingType);
-  const [amountExpr, setAmountExpr] = useState(editingTransaction ? String(editingTransaction.amount) : '');
+  const [fundDirection, setFundDirection] = useState<'IN' | 'OUT'>(editingTransaction?.fundFlow === 'OUT' ? 'OUT' : 'IN');
+  const [amountExpr, setAmountExpr] = useState(
+    editingTransaction ? String(editingTransaction.amount) : (initialAmount ? String(initialAmount) : '')
+  );
   const [showCalculator, setShowCalculator] = useState(false);
   const [walletId, setWalletId] = useState(startingWallet?.id || '');
   const [toWalletId, setToWalletId] = useState(
@@ -123,8 +132,8 @@ function OpenTransactionForm({
   const [memberId, setMemberId] = useState(editingTransaction?.member || startingWallet?.owner || defaultMember);
   const [flow, setFlow] = useState<'FAMILY' | 'RESALE' | 'INTERNAL'>(editingTransaction?.flowType || 'FAMILY');
   const [tag, setTag] = useState<CashbackTag | ''>(editingTransaction?.cashbackTags?.[0] || '');
-  const [note, setNote] = useState(editingTransaction?.note || '');
-  const [date, setDate] = useState(editingTransaction?.date?.slice(0, 10) || vietnamDate());
+  const [note, setNote] = useState(editingTransaction?.note || initialNote || '');
+  const [date, setDate] = useState(editingTransaction?.date?.slice(0, 10) || initialDate?.slice(0, 10) || vietnamDate());
   const [error, setError] = useState('');
   // Gắn quỹ tiết kiệm chung: thu nhập "Cho vào Quỹ" thì quỹ tăng theo; chi
   // tiêu "Rút từ Quỹ" thì quỹ giảm theo. Chuyển khoản không đổi quỹ (tiền chỉ
@@ -133,7 +142,7 @@ function OpenTransactionForm({
     editingTransaction?.fundFlow === 'IN' && editingTransaction?.type === TransactionType.INCOME ||
     editingTransaction?.fundFlow === 'OUT' && editingTransaction?.type === TransactionType.EXPENSE,
   );
-  const commonFund = commonSavingsFund(transactions);
+  const commonFund = commonSavingsFund(transactions, commonFundInitial);
   const [approvedDeficit, setApprovedDeficit] = useState('');
   const [approvedCredit, setApprovedCredit] = useState('');
   const calc = useRef<HTMLDivElement>(null);
@@ -144,13 +153,15 @@ function OpenTransactionForm({
   const categoryType = type === TransactionType.INCOME ? 'INCOME' : 'EXPENSE';
   const matchedCategory = isTransfer ? undefined : matchCategory(note, categoryType, categories, memberId);
   const categoryId = manualCategory ?? matchedCategory?.id ?? fallbackCategory(categoryType, categories)?.id ?? '';
-  const bestCard = type === TransactionType.EXPENSE ? getBestCreditCardForToday(wallets, undefined, transactions) : null;
-  const target = isTransfer ? wallets.find(wallet => wallet.id === toWalletId) : undefined;
+  const bestCard = !isFundOnly && type === TransactionType.EXPENSE ? getBestCreditCardForToday(wallets, undefined, transactions) : null;
+  const target = !isFundOnly && isTransfer ? wallets.find(wallet => wallet.id === toWalletId) : undefined;
   const debt = target?.type === WalletType.CREDIT ? Math.max(0, -target.balance) : 0;
   const validAmount = validVndExpression(amountExpr);
   const calculated = validAmount ? evaluateExpression(amountExpr) : 0;
-  const warnings = transactionWarnings(wallets, [{ type, amount: Math.round(calculated), walletId,
-    toWalletId: isTransfer ? toWalletId : undefined }], editingTransaction || undefined);
+  const warnings = isFundOnly
+    ? { negative: [], cardCredits: [] }
+    : transactionWarnings(wallets, [{ type, amount: Math.round(calculated), walletId,
+      toWalletId: isTransfer ? toWalletId : undefined }], editingTransaction || undefined);
   const deficitKey = balanceConfirmationKey(warnings.negative);
   const creditConfirmation = warnings.cardCredits.length ? `${walletId}:${toWalletId}:${calculated}:${warnings.cardCredits[0].balance}` : '';
 
@@ -203,11 +214,33 @@ function OpenTransactionForm({
     const amount = calculated;
     if (!Number.isSafeInteger(amount) || amount <= 0) return setError('Nhập số tiền lớn hơn 0.');
     if (amount > maxManualTransactionVnd && amount !== editingTransaction?.amount) return setError(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
+    if (!date) return setError('Chọn ngày giao dịch.');
+
+    // Giao dịch Quỹ tiết kiệm chung thuần túy (fundOnly): giữ nguyên fundOnly và
+    // fundFlow, không đụng số dư ví nguồn/đích.
+    if (isFundOnly && editingTransaction) {
+      updateTransaction(editingTransaction.id, {
+        type: TransactionType.TRANSFER,
+        amount,
+        flowType: 'INTERNAL',
+        fundOnly: true,
+        fundFlow: fundDirection,
+        walletId: undefined,
+        toWalletId: undefined,
+        categoryId: undefined,
+        member: memberId,
+        date,
+        note: note.trim() || (fundDirection === 'IN' ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung'),
+      });
+      playTapSound('success');
+      onClose();
+      return;
+    }
+
     if (!sources.some(wallet => wallet.id === walletId)) return setError('Chọn ví nguồn hợp lệ.');
     if (isTransfer && (walletId === toWalletId || !wallets.some(wallet => wallet.id === toWalletId && !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id)))) {
       return setError('Chọn ví đích khác ví nguồn.');
     }
-    if (!date) return setError('Chọn ngày giao dịch.');
     if (deficitKey && approvedDeficit !== deficitKey) return setError('Xác nhận số dư âm trước khi lưu.');
     if (creditConfirmation && approvedCredit !== creditConfirmation) return setError('Hãy xác nhận số tiền ghi có vào thẻ.');
     const transaction = {
@@ -290,17 +323,35 @@ function OpenTransactionForm({
     <form role="dialog" aria-modal="true" aria-labelledby="transaction-title" onSubmit={submit}
       className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white text-slate-900 shadow-xl dark:bg-slate-900 dark:text-slate-100 sm:rounded-3xl">
       <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-        <h2 id="transaction-title" className="font-extrabold">{editingTransaction ? 'Chỉnh sửa giao dịch' : 'Thêm giao dịch mới'}</h2>
+        <h2 id="transaction-title" className="font-extrabold">
+          {isFundOnly ? 'Chỉnh sửa giao dịch Quỹ tiết kiệm chung' : editingTransaction ? 'Chỉnh sửa giao dịch' : 'Thêm giao dịch mới'}
+        </h2>
         <button type="button" aria-label="Đóng" onClick={onClose} className="grid h-10 w-10 place-items-center"><X size={20}/></button>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-        <div className="grid grid-cols-3 gap-2">
-          {([
-            [TransactionType.EXPENSE, 'Chi tiêu'], [TransactionType.INCOME, 'Thu nhập'],
-            [TransactionType.TRANSFER, 'Chuyển / Trả'],
-          ] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={type === value}
-            className={`${chip} ${type === value ? 'bg-indigo-600 text-white' : ''}`} onClick={() => changeType(value)}>{label}</button>)}
-        </div>
+        {isFundOnly ? (
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" aria-pressed={fundDirection === 'IN'}
+                className={`${chip} ${fundDirection === 'IN' ? 'bg-emerald-600 text-white border-emerald-600' : ''}`}
+                onClick={() => setFundDirection('IN')}>Nạp vào quỹ</button>
+              <button type="button" aria-pressed={fundDirection === 'OUT'}
+                className={`${chip} ${fundDirection === 'OUT' ? 'bg-amber-600 text-white border-amber-600' : ''}`}
+                onClick={() => setFundDirection('OUT')}>Rút từ quỹ</button>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Giao dịch quỹ chỉ thay đổi số Quỹ tiết kiệm chung, không chạm số dư ví.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              [TransactionType.EXPENSE, 'Chi tiêu'], [TransactionType.INCOME, 'Thu nhập'],
+              [TransactionType.TRANSFER, 'Chuyển / Trả'],
+            ] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={type === value}
+              className={`${chip} ${type === value ? 'bg-indigo-600 text-white' : ''}`} onClick={() => changeType(value)}>{label}</button>)}
+          </div>
+        )}
 
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1"><Field label="Số tiền (VNĐ)">
@@ -332,11 +383,11 @@ function OpenTransactionForm({
           }}/>
         </div>}
 
-        {isTransfer && <div className="flex flex-wrap gap-2">
+        {!isFundOnly && isTransfer && <div className="flex flex-wrap gap-2">
           {([['card', '💳 Trả nợ thẻ'], ['internal', '🔄 Chuyển nội bộ']] as const)
             .map(([purpose, label]) => <button key={purpose} type="button" className={chip} onClick={() => choosePurpose(purpose)}>{label}</button>)}
         </div>}
-        <Field label={isTransfer ? 'Từ Ví (Nguồn chuyển)' : 'Nguồn tiền (Ví / TK / Thẻ)'}>
+        {!isFundOnly && <Field label={isTransfer ? 'Từ Ví (Nguồn chuyển)' : 'Nguồn tiền (Ví / TK / Thẻ)'}>
           <select className={field} value={walletId} onChange={event => chooseWallet(event.target.value)}>
             <option value="">Chọn ví nguồn</option>
             {nonCredit.length > 0 && <optgroup label="Tài khoản & Tiền mặt">
@@ -347,10 +398,10 @@ function OpenTransactionForm({
               {credit.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
             </optgroup>}
           </select>
-        </Field>
+        </Field>}
         {bestCard && <button type="button" className="text-left text-sm font-semibold text-indigo-600 dark:text-indigo-300"
           title={bestCard.reason} onClick={() => chooseWallet(bestCard.bestCard.id)}>{bestCard.bestCard.name} · Miễn lãi tới {bestCard.daysFree} ngày</button>}
-        {isTransfer && <Field label="Sang Ví (Đích / Trả thẻ)">
+        {!isFundOnly && isTransfer && <Field label="Sang Ví (Đích / Trả thẻ)">
           <select className={field} value={toWalletId} onChange={event => setToWalletId(event.target.value)}>
             <option value="">Chọn ví đích</option>
             {wallets.filter(wallet => !wallet.isArchived && wallet.id !== walletId && !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet =>
@@ -363,20 +414,20 @@ function OpenTransactionForm({
             {members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
           </select>
         </Field>
-        {!isTransfer && <Field label={matchedCategory && manualCategory === null ? 'Danh mục · Auto' : 'Danh mục'}>
+        {!isFundOnly && !isTransfer && <Field label={matchedCategory && manualCategory === null ? 'Danh mục · Auto' : 'Danh mục'}>
           <select className={field} value={categoryId} onChange={event => setManualCategory(event.target.value)}>
             <option value="">Chọn danh mục</option>
             {categories.filter(category => category.type === categoryType).map(category =>
               <option key={category.id} value={category.id}>{categoryDisplayName(category, members)}</option>)}
           </select>
         </Field>}
-        {!isTransfer && <Field label="Dòng tiền">
+        {!isFundOnly && !isTransfer && <Field label="Dòng tiền">
           <select className={field} value={flow} onChange={event => setFlow(event.target.value as typeof flow)}>
             <option value="FAMILY">Gia đình</option><option value="RESALE">Mua bán máy</option>
             <option value="INTERNAL">Nội bộ</option>
           </select>
         </Field>}
-        {!isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-semibold text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100">
+        {!isFundOnly && !isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-semibold text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100">
           <input type="checkbox" checked={fundTag} onChange={event => setFundTag(event.target.checked)} className="mt-0.5" />
           <span>
             {type === TransactionType.INCOME
@@ -385,19 +436,19 @@ function OpenTransactionForm({
             <span className="mt-0.5 block text-xs font-normal">Tiền quỹ nằm trong VIB / Siêu lãi MB. Gắn quỹ thì Tiền được phép tiêu đổi theo, số dư ví vẫn đổi như bình thường.</span>
           </span>
         </label>}
-        {!isTransfer && type === TransactionType.EXPENSE && fundTag && calculated > commonFund && (
+        {!isFundOnly && !isTransfer && type === TransactionType.EXPENSE && fundTag && calculated > commonFund && (
           <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
             Số tiền vượt quá quỹ hiện tại ({formatVND(commonFund)}). Phần vượt sẽ làm quỹ bị âm.
           </p>
         )}
-        {type === TransactionType.EXPENSE && credit.some(wallet => wallet.id === walletId) &&
+        {!isFundOnly && type === TransactionType.EXPENSE && credit.some(wallet => wallet.id === walletId) &&
           <Field label="Nhóm chi tiêu cashback"><select className={field} value={tag}
             onChange={event => setTag(event.target.value as typeof tag)}>
             <option value="">Nhận diện từ ghi chú</option>
             {(['shopee','tiktok','dining','supermarket','online','all'] as const).map(value => <option key={value}>{value}</option>)}
           </select></Field>}
         <Field label="Ghi chú chi tiết"><input className={field} value={note} onChange={event => setNote(event.target.value)}/></Field>
-        {type === TransactionType.EXPENSE && suggestsInternal(note) &&
+        {!isFundOnly && type === TransactionType.EXPENSE && suggestsInternal(note) &&
           <button type="button" className="rounded-xl bg-amber-100 p-3 text-left text-sm font-semibold text-amber-900"
             onClick={() => choosePurpose(internalPurpose(note) || 'internal')}>
             Khoản này giống giao dịch nội bộ. Chuyển sang Chuyển / Trả để giữ báo cáo chi tiêu chính xác.

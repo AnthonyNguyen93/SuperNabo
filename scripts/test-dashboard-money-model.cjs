@@ -187,16 +187,18 @@ check('mergeFullState loại ví quỹ và ghi tombstone', () => {
   assert.ok(merged.deletedWalletIds['w-saving'], 'phải có tombstone cho ví quỹ');
 });
 
-// 10. Tiền vào quỹ (fundFlow IN) vẫn được tính là tiền tiết kiệm của tháng
-// trong báo cáo — không còn ví tiết kiệm thì báo cáo tháng vẫn đếm được.
-check('tiền vào quỹ được tính là tiết kiệm tháng', () => {
+// 10. Tiền vào/ra quỹ (fundFlow IN/OUT) được tính là tiết kiệm ròng của tháng
+// trong báo cáo; chuyển tiền vào TK Siêu lãi MB (SAVINGS) không tính là tiết kiệm.
+check('tiết kiệm tháng tính theo fundFlow (+IN / −OUT), không cộng chuyển sang Siêu lãi MB', () => {
   const walletById = new Map(prodWallets.map(w => [w.id, w]));
   const incomeToFund = { type: TransactionType.INCOME, fundFlow: 'IN', amount: 5000000 };
   assert.equal(savingsContribution(incomeToFund, walletById), 5000000);
   const fundDeposit = { type: TransactionType.TRANSFER, fundFlow: 'IN', amount: 2000000, fundOnly: true };
   assert.equal(savingsContribution(fundDeposit, walletById), 2000000);
   const fundWithdraw = { type: TransactionType.EXPENSE, fundFlow: 'OUT', amount: 3000000 };
-  assert.equal(savingsContribution(fundWithdraw, walletById), 0, 'tiền rút khỏi quỹ không tính là tiết kiệm');
+  assert.equal(savingsContribution(fundWithdraw, walletById), -3000000, 'tiền rút khỏi quỹ phải trừ khỏi tiết kiệm ròng tháng');
+  const toSieuLai = { type: TransactionType.TRANSFER, walletId: 'w-mb', toWalletId: 'w-sieulai', amount: 35000000 };
+  assert.equal(savingsContribution(toSieuLai, walletById), 0, 'chuyển tiền bán máy vào Siêu lãi MB không tính là tiết kiệm');
 });
 
 // 11. Mọi đường chọn ví trong form giao dịch đều loại ví quỹ — kể cả khi

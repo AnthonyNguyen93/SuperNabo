@@ -201,7 +201,10 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         const shouldReattempt = Boolean(queuedExternalId && retryableQueue &&
           (mode === 'manual' || failedParser === undefined || failedParser !== GMAIL_PARSER_VERSION));
         if (processedValue && !shouldReattempt) {
-          if (!loggedDuplicate) {
+          // Thư đang nằm trong hàng đợi đối chiếu ("reconcile:<id>") không phải
+          // giao dịch trùng; nếu gọi ingestBankAlert không có alert sẽ rơi xuống
+          // nhánh lỗi đọc thư (parse_error) giả. Bỏ qua lặng lẽ để chờ người dùng.
+          if (!queuedExternalId && !loggedDuplicate) {
             scanErrorStage = 'save';
             const duplicate = await ingestBankAlert(familyCode, { receipt: uidReceipt, source: 'PARSER_EMAIL', gmailLock: lock });
             if (duplicate.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');

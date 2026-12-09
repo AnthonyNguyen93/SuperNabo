@@ -115,10 +115,14 @@ export interface ReconcileItem {
   receiptKeys: string[];
   bankCode?: BankCode;
   last4?: string;
+  walletType?: BankAlert['walletType'];
   walletId?: string;
   amount?: number;
   currency?: string;
   direction?: 'DEBIT' | 'CREDIT';
+  counterLast4?: string;
+  isTransfer?: boolean;
+  isAtmWithdrawal?: boolean;
   occurredAt: string;
   note: string;
   candidateTxIds: string[];
@@ -145,10 +149,14 @@ export function buildReconcileItem(args: {
     receiptKeys: args.receiptKeys,
     bankCode: args.alert?.bankCode ?? args.bankCode,
     last4: args.alert?.last4,
+    walletType: args.alert?.walletType,
     walletId: args.walletId,
     amount: args.alert?.amount,
     currency: args.alert?.currency,
     direction: args.alert?.direction,
+    counterLast4: args.alert?.counterLast4,
+    isTransfer: args.alert?.isTransfer,
+    isAtmWithdrawal: args.alert?.isAtmWithdrawal,
     occurredAt: args.occurredAt,
     note: args.note,
     candidateTxIds: args.candidateTxIds,

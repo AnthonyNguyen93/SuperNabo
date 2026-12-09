@@ -177,7 +177,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                     : 'Tài khoản ngân hàng'
                   : activeWallet.type === WalletType.CASH
                   ? 'Ví tiền mặt chi tiêu'
-                  : 'Quỹ tiết kiệm gia đình'}
+                  : 'Tài khoản tiết kiệm / lãi ngày'}
               </p>
             </div>
           </div>

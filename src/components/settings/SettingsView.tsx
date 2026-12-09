@@ -96,11 +96,11 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   const [editMemberAvatar, setEditMemberAvatar] = useState('');
   const [editMemberColor, setEditMemberColor] = useState('');
 
-  const [confirmation, setConfirmation] = useState<{ action: string; run: (code: string) => boolean } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ action: string; warnings?: string[]; run: (code: string) => boolean } | null>(null);
   const [notice, setNotice] = useState('');
-  function confirmReplacement(action: string, run: (code: string) => boolean) {
+  function confirmReplacement(action: string, run: (code: string) => boolean, warnings?: string[]) {
     setNotice('');
-    setConfirmation({ action, run });
+    setConfirmation({ action, warnings, run });
   }
   async function lockApp() {
     try {
@@ -297,7 +297,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
       {!openAccess && <button type="button" onClick={lockApp}
         className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
-      {confirmation && <ReplacementDialog action={confirmation.action} onCancel={() => setConfirmation(null)}
+      {confirmation && <ReplacementDialog action={confirmation.action} warnings={confirmation.warnings} onCancel={() => setConfirmation(null)}
         onConfirm={code => {
           try {
             if (!confirmation.run(code)) return 'Dữ liệu không hợp lệ hoặc không lưu được điểm khôi phục.';
@@ -516,12 +516,16 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               {/* Xóa Sạch Về 0đ */}
               <button
                 type="button"
-                onClick={() => confirmReplacement('Làm sạch về 0đ', clearAllDataToZero)}
+                onClick={() => confirmReplacement('Làm sạch về 0đ', clearAllDataToZero, [
+                  'Thao tác này đồng bộ ngay lên Cloud và xóa sạch dữ liệu trên MỌI thiết bị khác trong gia đình (kể cả máy của thành viên khác).',
+                  'Điểm khôi phục tự động chỉ lưu cục bộ trên trình duyệt/thiết bị này (không lưu trên Cloud). Nếu xóa dữ liệu trình duyệt, bản khôi phục sẽ mất.',
+                  'KHÔNG reset trạng thái quét Gmail: các thư ngân hàng đã quét trước đó vẫn bị đánh dấu đã xử lý nên bấm "Cập nhật giao dịch" sẽ không nhập lại được dữ liệu đã xóa.',
+                ])}
                 className="min-h-[76px] p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <RotateCcw className="w-4.5 h-4.5 text-rose-500" />
                 <span className="text-xs sm:text-sm font-semibold text-rose-900 dark:text-rose-200 text-center">Xóa sạch về 0đ</span>
-                <span className="text-[10px] text-rose-500 text-center font-medium">Bắt đầu dùng thật</span>
+                <span className="text-[10px] text-rose-600 dark:text-rose-400 text-center font-semibold">Nguy hiểm — Xóa toàn bộ giao dịch trên Cloud</span>
               </button>
 
               {/* Export JSON */}
@@ -957,7 +961,7 @@ function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: str
   </form>;
 }
 
-function ReplacementDialog({ action, onCancel, onConfirm }: { action: string; onCancel: () => void; onConfirm: (code: string) => string | void }) {
+function ReplacementDialog({ action, warnings, onCancel, onConfirm }: { action: string; warnings?: string[]; onCancel: () => void; onConfirm: (code: string) => string | void }) {
   const modal = useRef<HTMLDialogElement>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -970,6 +974,11 @@ function ReplacementDialog({ action, onCancel, onConfirm }: { action: string; on
     }}>
       <h2 id="replacement-confirmation-title" className="font-bold">{action}</h2>
       <p className="text-sm">Thao tác sẽ thay dữ liệu tài chính hiện tại. Điểm khôi phục sẽ được lưu trước trên thiết bị này.</p>
+      {warnings && warnings.length > 0 && (
+        <ul className="list-disc space-y-1.5 rounded-xl border border-rose-200 bg-rose-50 p-3 pl-7 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+          {warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+        </ul>
+      )}
       <label className="block text-sm font-semibold">Gõ XAC NHAN
         <input className="mt-1 block w-full rounded-xl border p-2 dark:bg-slate-800" value={code} onChange={event => setCode(event.target.value)}
           autoComplete="off" autoCapitalize="characters" spellCheck={false}/>

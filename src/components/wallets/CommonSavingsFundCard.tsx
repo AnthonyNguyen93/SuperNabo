@@ -17,8 +17,8 @@ const FUND_WITHDRAW_NOTE = 'Rút từ Quỹ tiết kiệm chung';
 // đổi bằng giao dịch nạp/rút (ghi lại để cả nhà đối soát được). Số quỹ =
 // 5.000.000đ ban đầu + tổng nạp vào − tổng rút ra.
 export const CommonSavingsFundCard: React.FC = () => {
-  const { wallets, transactions, members, addTransaction } = useFinanceStore();
-  const fund = commonSavingsFund(transactions);
+  const { wallets, transactions, members, commonFundInitial, addTransaction } = useFinanceStore();
+  const fund = commonSavingsFund(transactions, commonFundInitial);
   const totalAssets = wallets.reduce((sum, wallet) => sum + walletAssetValue(wallet), 0);
   const totalCreditDebt = wallets
     .filter((w) => w.type === WalletType.CREDIT && !w.isArchived && w.balance < 0)
