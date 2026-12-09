@@ -14,6 +14,9 @@ export function inFinancialReport(tx: Transaction, includeResale: boolean): bool
 }
 
 export function savingsContribution(tx: Transaction, walletById: Map<string, Wallet>) {
+  // Tiền vào quỹ (thu nhập "Cho vào Quỹ", giao dịch nạp quỹ) là tiền tiết
+  // kiệm của tháng — tính cả khi không còn ví tiết kiệm nào.
+  if (tx.fundFlow === 'IN') return tx.amount;
   if (tx.type !== TransactionType.TRANSFER || !tx.toWalletId) return 0;
   const toSavings = walletById.get(tx.toWalletId)?.type === WalletType.SAVINGS;
   const fromSavings = tx.walletId && walletById.get(tx.walletId)?.type === WalletType.SAVINGS;
@@ -35,8 +38,10 @@ export function freeCash(wallets: Wallet[]) {
 
 // Quỹ tiết kiệm chung: số tiền ban đầu Nam và Hà đã có trong quỹ (09/12/2026).
 // Quỹ là số tiền khái niệm — tiền nằm lẫn trong VIB / Siêu lãi MB, không phải
-// số dư của ví "Quỹ Tiết Kiệm Chung". Ví đó phải để 0đ: gõ số dư vào ví sẽ
-// tính trùng (tiền đã nằm trong số dư VIB / Siêu lãi rồi).
+// số dư ví. Ví "Quỹ Tiết Kiệm Chung" (w-saving) đã bị xóa hoàn toàn (xem
+// RETIRED_WALLET_IDS trong src/lib/sync/merger.ts): gõ số dư vào ví sẽ tính
+// trùng (tiền đã nằm trong số dư VIB / Siêu lãi rồi), nên quỹ không bao giờ
+// được sửa tay qua ví nữa.
 export const COMMON_SAVINGS_FUND_INITIAL = 5_000_000;
 
 // Số dư quỹ = số ban đầu + các khoản nạp vào − các khoản rút ra, tính từ các

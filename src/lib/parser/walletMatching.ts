@@ -1,5 +1,6 @@
 import { TransactionType, Wallet, WalletType } from '@/types';
 import { containsPhrase, normalizeVi } from '@/lib/utils/autoCategorize';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 
 const banks = [
   ['mb', 'mbbank', 'quân đội'], ['bidv'], ['vpb', 'vpbank'],
@@ -7,7 +8,7 @@ const banks = [
 ];
 
 export function sourceWallets(wallets: Wallet[], type: TransactionType) {
-  return wallets.filter(wallet => !wallet.isArchived &&
+  return wallets.filter(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) &&
     (type !== TransactionType.TRANSFER || wallet.type !== WalletType.CREDIT) &&
     (type !== TransactionType.EXPENSE || wallet.type !== WalletType.SAVINGS));
 }

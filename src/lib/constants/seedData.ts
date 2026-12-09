@@ -115,21 +115,12 @@ export const DEFAULT_CLEAN_WALLETS: Wallet[] = [
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },
-  {
-    id: 'w-saving',
-    name: 'Quỹ Tiết Kiệm Chung',
-    type: WalletType.SAVINGS,
-    owner: Member.FAMILY,
-    balance: 0,
-    currency: 'VND',
-    color: '#14b8a6', // teal-500
-    icon: 'PiggyBank',
-    cardHolder: 'Tích lũy gia đình',
-    isArchived: false,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
 ];
+// Quỹ tiết kiệm chung KHÔNG còn là ví (09/12/2026): quỹ là số tiền khái niệm,
+// chỉ đổi bằng giao dịch nạp/rút (fundFlow). Ví "Quỹ Tiết Kiệm Chung"
+// (w-saving) đã bị xóa khỏi dữ liệu mẫu và mọi dữ liệu cũ (xem
+// RETIRED_WALLET_IDS trong src/lib/sync/merger.ts) để không còn sửa tay
+// được số quỹ.
 
 export const DEFAULT_WALLETS = DEFAULT_CLEAN_WALLETS;
 

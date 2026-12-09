@@ -10,6 +10,7 @@ import { commonSavingsFund } from '@/lib/utils/financeFlows';
 import { fallbackCategory, internalPurpose, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { defaultWallet, keepPurposeTarget, sourceWallets, transferPair } from '@/lib/parser/walletMatching';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression } from '@/lib/utils/calculator';
@@ -332,7 +333,7 @@ function OpenTransactionForm({
         </div>}
 
         {isTransfer && <div className="flex flex-wrap gap-2">
-          {([['saving', '💰 Gửi tiết kiệm'], ['card', '💳 Trả nợ thẻ'], ['internal', '🔄 Chuyển nội bộ']] as const)
+          {([['card', '💳 Trả nợ thẻ'], ['internal', '🔄 Chuyển nội bộ']] as const)
             .map(([purpose, label]) => <button key={purpose} type="button" className={chip} onClick={() => choosePurpose(purpose)}>{label}</button>)}
         </div>}
         <Field label={isTransfer ? 'Từ Ví (Nguồn chuyển)' : 'Nguồn tiền (Ví / TK / Thẻ)'}>
@@ -352,7 +353,7 @@ function OpenTransactionForm({
         {isTransfer && <Field label="Sang Ví (Đích / Trả thẻ)">
           <select className={field} value={toWalletId} onChange={event => setToWalletId(event.target.value)}>
             <option value="">Chọn ví đích</option>
-            {wallets.filter(wallet => !wallet.isArchived && wallet.id !== walletId).map(wallet =>
+            {wallets.filter(wallet => !wallet.isArchived && wallet.id !== walletId && !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet =>
               <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select>
         </Field>}

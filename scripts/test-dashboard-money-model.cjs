@@ -10,7 +10,9 @@
 // - Tiền được phép tiêu = Tài sản ròng − Quỹ tiết kiệm chung.
 // - Quỹ tiết kiệm chung: số ban đầu 5.000.000đ, chỉ đổi bằng giao dịch
 //   (nạp/rút quỹ, thu nhập "Cho vào Quỹ", chi tiêu "Rút từ Quỹ"); ví
-//   "Quỹ Tiết Kiệm Chung" phải để 0đ, không dùng số dư ví làm số quỹ.
+//   "Quỹ Tiết Kiệm Chung" (w-saving) đã bị XÓA hoàn toàn — không còn sửa
+//   tay được số quỹ qua ví nữa, mọi dữ liệu cũ đều loại ví đó và ghi
+//   tombstone để đồng bộ không hợp nhất nó trở lại.
 // - Siêu lãi MB (35.269.027đ) và VIB KHÔNG phải quỹ tiết kiệm — đó là tiền
 //   bán máy chờ trả thẻ, không được trừ khỏi Tiền được phép tiêu.
 const assert = require('node:assert/strict');
@@ -41,8 +43,9 @@ function load(filename) {
   return exports;
 }
 
-const { commonSavingsFund, householdMoney, COMMON_SAVINGS_FUND_INITIAL } = load('src/lib/utils/financeFlows.ts');
-const { recalculateWalletBalances } = load('src/lib/sync/merger.ts');
+const { commonSavingsFund, householdMoney, savingsContribution, COMMON_SAVINGS_FUND_INITIAL } = load('src/lib/utils/financeFlows.ts');
+const { recalculateWalletBalances, dropRetiredWallets, mergeFullState, RETIRED_WALLET_IDS } = load('src/lib/sync/merger.ts');
+const { DEFAULT_CLEAN_WALLETS } = load('src/lib/constants/seedData.ts');
 const { WalletType, TransactionType } = load('src/types/index.ts');
 
 function wallet(id, name, type, balance, extra = {}) {
@@ -50,7 +53,8 @@ function wallet(id, name, type, balance, extra = {}) {
     createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', ...extra };
 }
 
-// --- Ví đúng như production ngày 09/12/2026 (12 ví) ---
+// --- Ví đúng như production ngày 09/12/2026 (11 ví — ví "Quỹ Tiết Kiệm
+// Chung" đã bị xóa, quỹ chỉ còn là số tiền khái niệm tính từ giao dịch) ---
 const prodWallets = [
   wallet('w-mb', 'Tài khoản MB', WalletType.CHECKING, 3616682, { accountNumber: '0889082668' }),
   wallet('w-vib', 'Tài khoản VIB', WalletType.CHECKING, 50500000, { accountNumber: '098795861' }),
@@ -63,7 +67,6 @@ const prodWallets = [
   wallet('w-mc', 'MB Mastercard •4433', WalletType.CREDIT, -7836000, { accountNumber: '4433' }),
   wallet('w-bidv', 'Tài khoản BIDV', WalletType.CHECKING, 0),
   wallet('w-vp2450', 'Thẻ Tín Dụng VPBank •2450', WalletType.CREDIT, 0, { accountNumber: '2450' }),
-  wallet('w-quy', 'Quỹ Tiết Kiệm Chung', WalletType.SAVINGS, 0),
 ];
 
 let passed = 0;
@@ -154,12 +157,45 @@ check('giao dịch fundOnly không đổi số dư ví', () => {
   assert.equal(commonSavingsFund(txs), 8000000, '5tr ban đầu + 5tr nạp − 2tr rút');
 });
 
-// 8. Ví "Quỹ Tiết Kiệm Chung" để 0đ thì không ảnh hưởng gì; số quỹ chỉ tính
-// từ giao dịch, không lấy từ số dư ví tiết kiệm.
-check('ví quỹ 0đ không ảnh hưởng số quỹ', () => {
+// 8. Ví "Quỹ Tiết Kiệm Chung" (w-saving) đã bị xóa hoàn toàn: không còn
+// trong dữ liệu mẫu, và dữ liệu cũ có ví đó cũng bị loại — không còn chỗ
+// nào sửa tay được số quỹ qua ví nữa.
+check('ví quỹ đã bị xóa khỏi dữ liệu mẫu và dữ liệu cũ', () => {
+  assert.ok(RETIRED_WALLET_IDS.includes('w-saving'));
+  assert.equal(DEFAULT_CLEAN_WALLETS.some(w => w.id === 'w-saving'), false, 'dữ liệu mẫu không còn ví quỹ');
+  assert.equal(DEFAULT_CLEAN_WALLETS.some(w => w.name === 'Quỹ Tiết Kiệm Chung'), false);
+  const legacy = [...prodWallets, wallet('w-saving', 'Quỹ Tiết Kiệm Chung', WalletType.SAVINGS, 0)];
+  const kept = dropRetiredWallets(legacy);
+  assert.equal(kept.length, prodWallets.length);
+  assert.equal(kept.some(w => w.id === 'w-saving'), false);
+  // Số quỹ chỉ tính từ giao dịch, không lấy từ số dư ví tiết kiệm.
   assert.equal(commonSavingsFund([]), 5000000);
   const money = householdMoney(prodWallets, 5000000);
   assert.equal(money.spendable, 28777996);
+});
+
+// 9. Đồng bộ không hợp nhất ví quỹ trở lại: kể cả khi cloud vẫn còn ví đó,
+// mergeFullState vẫn loại nó và ghi tombstone để lần sau cloud cũng mất nó.
+check('mergeFullState loại ví quỹ và ghi tombstone', () => {
+  const legacyWallet = wallet('w-saving', 'Quỹ Tiết Kiệm Chung', WalletType.SAVINGS, 0);
+  const merged = mergeFullState(
+    { wallets: prodWallets, transactions: [], categories: [], members: [], deletedTxIds: {}, deletedWalletIds: {}, deletedCategoryIds: {}, deletedMemberIds: {} },
+    { wallets: [...prodWallets, legacyWallet], transactions: [], categories: [], members: [], deletedTxIds: {}, deletedWalletIds: {}, deletedCategoryIds: {}, deletedMemberIds: {} },
+  );
+  assert.equal(merged.wallets.some(w => w.id === 'w-saving'), false, 'ví quỹ không còn sau khi hợp nhất');
+  assert.ok(merged.deletedWalletIds['w-saving'], 'phải có tombstone cho ví quỹ');
+});
+
+// 10. Tiền vào quỹ (fundFlow IN) vẫn được tính là tiền tiết kiệm của tháng
+// trong báo cáo — không còn ví tiết kiệm thì báo cáo tháng vẫn đếm được.
+check('tiền vào quỹ được tính là tiết kiệm tháng', () => {
+  const walletById = new Map(prodWallets.map(w => [w.id, w]));
+  const incomeToFund = { type: TransactionType.INCOME, fundFlow: 'IN', amount: 5000000 };
+  assert.equal(savingsContribution(incomeToFund, walletById), 5000000);
+  const fundDeposit = { type: TransactionType.TRANSFER, fundFlow: 'IN', amount: 2000000, fundOnly: true };
+  assert.equal(savingsContribution(fundDeposit, walletById), 2000000);
+  const fundWithdraw = { type: TransactionType.EXPENSE, fundFlow: 'OUT', amount: 3000000 };
+  assert.equal(savingsContribution(fundWithdraw, walletById), 0, 'tiền rút khỏi quỹ không tính là tiết kiệm');
 });
 
 console.log(`\n${passed} nhóm kiểm tra mô hình tiền đã PASS.`);

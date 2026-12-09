@@ -12,7 +12,7 @@ import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS, DEMO_SAMPLE
 import { migrateCategories, keywordVersion } from '@/lib/utils/categoryDefaults';
 import { fallbackCategory, reassignCategoryTransactions } from '@/lib/utils/autoCategorize';
 import { parseISO, getYear, getMonth } from 'date-fns';
-import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, sortWallets, type SyncPayload } from '@/lib/sync/merger';
+import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, RETIRED_WALLET_IDS, sortWallets, type SyncPayload } from '@/lib/sync/merger';
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
@@ -860,21 +860,6 @@ export const useFinanceStore = create<FinanceState>()(
               createdAt: now,
               updatedAt: now,
             },
-            {
-              id: 'w-saving',
-              name: 'Quỹ Tiết Kiệm Chung',
-              type: WalletType.SAVINGS,
-              owner: Member.FAMILY,
-              balance: 150000000,
-              initialBalance: 150000000,
-              currency: 'VND',
-              color: '#14b8a6',
-              icon: 'PiggyBank',
-              cardHolder: 'Tích lũy gia đình',
-              isArchived: false,
-              createdAt: now,
-              updatedAt: now,
-            },
           ];
 
           replaceFinanceData({
@@ -1056,6 +1041,12 @@ export const useFinanceStore = create<FinanceState>()(
       storage: createJSONStorage(() => localStorage),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
+        // Ví quỹ tiết kiệm chung đã nghỉ hưu: migrateWalletBalances đã loại
+        // nó khỏi danh sách; ghi tombstone để lần đẩy cloud tiếp theo xóa nó
+        // khỏi cloud và các thiết bị khác, không bao giờ hợp nhất trở lại.
+        if (state.wallets.some(wallet => wallet && RETIRED_WALLET_IDS.includes(wallet.id))) {
+          state.deletedWalletIds = { ...state.deletedWalletIds, ...Object.fromEntries(RETIRED_WALLET_IDS.map(id => [id, new Date().toISOString()])) };
+        }
         state.wallets = sortWallets(migrateWalletBalances(state.wallets, state.transactions));
         state.categories = migrateCategories(state.categories, state.deletedCategoryIds);
 
