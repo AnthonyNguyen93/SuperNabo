@@ -41,6 +41,7 @@ interface WalletDetailModalProps {
   onOpenAddModalForWallet?: (walletId: string, type: TransactionType) => void;
   onPayCreditCard?: (cardId: string) => void;
   onEditTransaction?: (tx: Transaction) => void;
+  onViewTransaction?: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
 }
 
@@ -51,6 +52,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   onOpenAddModalForWallet,
   onPayCreditCard,
   onEditTransaction,
+  onViewTransaction,
   onDeleteTransaction,
 }) => {
   const { wallets, transactions, categories, members, selectedMonth, selectedYear } = useFinanceStore();
@@ -124,11 +126,12 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] animate-scale-up">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs animate-fade-in">
+      <div className="min-h-full flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-y-auto flex flex-col max-h-[calc(100svh-3.5rem)] my-auto animate-scale-up">
         {/* Header Ví (Solid Flat) */}
         <div
-          className="p-5 sm:p-6 text-white relative overflow-hidden shrink-0"
+          className="p-5 sm:p-6 text-white sticky top-0 z-10 overflow-hidden shrink-0"
           style={{
             backgroundColor: activeWallet.color || (isCredit ? '#1e3a8a' : '#2563eb'),
           }}
@@ -224,7 +227,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
           )}
         </div>
 
-        {isCredit && <div className="overflow-y-auto shrink-0 max-h-[45vh]"><CardManagementPanel key={activeWallet.id} wallet={activeWallet} /></div>}
+        {isCredit && <div className="shrink-0"><CardManagementPanel key={activeWallet.id} wallet={activeWallet} /></div>}
 
         {/* Quick Actions & Summary */}
         <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
@@ -314,7 +317,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
         </div>
 
         {/* Transaction History List */}
-        <div className="flex-1 overflow-y-auto px-5 pb-5 divide-y divide-slate-100 dark:divide-slate-800 space-y-1">
+        <div className="px-5 pb-5 divide-y divide-slate-100 dark:divide-slate-800 space-y-1">
           {walletTransactions.length === 0 ? (
             <div className="py-12 text-center text-slate-400">
               <CreditCard className="w-10 h-10 mx-auto mb-2 opacity-40 text-indigo-400" />
@@ -329,9 +332,20 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               const isTransfer = tx.type === TransactionType.TRANSFER;
 
               const formattedDate = formatDisplayDate(tx.date);
+              // Chuyển tiền vào ví này là tiền vào (hiện +), chuyển ra mới là tiền ra (hiện −).
+              const isIncomingTransfer = isTransfer && tx.toWalletId === activeWallet.id;
 
               return (
-                <div key={tx.id} className="py-3 flex items-center justify-between group">
+                <div
+                  key={tx.id}
+                  className="py-3 flex items-center justify-between group cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onViewTransaction?.(tx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewTransaction?.(tx); }
+                  }}
+                >
                   <div className="flex items-center space-x-3 min-w-0">
                     <div
                       className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs"
@@ -365,20 +379,21 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                     <div className="text-right">
                       <span
                         className={`text-sm font-black block ${
-                          isIncome
+                          isIncome || isIncomingTransfer
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : isExpense
                             ? 'text-slate-900 dark:text-white'
-                            : 'text-indigo-600 dark:text-indigo-400'
+                            : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        {isIncome ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
+                        {isIncome || isIncomingTransfer ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
                       </span>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         onClose();
                         if (onEditTransaction) onEditTransaction(tx);
                       }}
@@ -390,7 +405,8 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         onDeleteTransaction(tx.id);
                       }}
                       className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
@@ -404,6 +420,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             })
           )}
         </div>
+      </div>
       </div>
     </div>
   );

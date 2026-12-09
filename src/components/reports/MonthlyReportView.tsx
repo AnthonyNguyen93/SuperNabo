@@ -59,10 +59,11 @@ const COLORS = [
 
 interface MonthlyReportViewProps {
   onEditTransaction?: (tx: Transaction) => void;
+  onViewTransaction?: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
 }
 
-export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTransaction, onDeleteTransaction }) => {
+export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTransaction, onViewTransaction, onDeleteTransaction }) => {
   const {
     transactions,
     wallets,
@@ -601,7 +602,16 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                 const isTransfer = tx.type === TransactionType.TRANSFER;
 
                 return (
-                  <div key={tx.id} className="py-2.5 flex items-center justify-between">
+                  <div
+                    key={tx.id}
+                    className="py-2.5 flex items-center justify-between cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onViewTransaction?.(tx)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewTransaction?.(tx); }
+                    }}
+                  >
                     <div className="flex items-center space-x-3 min-w-0">
                       <div
                         className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
@@ -635,7 +645,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : isExpense
                               ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-indigo-600 dark:text-indigo-400'
+                              : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {isTransfer
@@ -649,7 +659,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       {onEditTransaction && (
                         <button
                           type="button"
-                          onClick={() => onEditTransaction(tx)}
+                          onClick={(e) => { e.stopPropagation(); onEditTransaction(tx); }}
                           className="w-7 h-7 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                           title="Sửa giao dịch"
                         >
@@ -659,7 +669,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
                       <button
                         type="button"
-                        onClick={() => onDeleteTransaction(tx.id)}
+                        onClick={(e) => { e.stopPropagation(); onDeleteTransaction(tx.id); }}
                         className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                         title="Xóa giao dịch"
                       >

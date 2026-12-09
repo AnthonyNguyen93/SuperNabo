@@ -22,6 +22,7 @@ import { WalletDetailModal } from '@/components/wallets/WalletDetailModal';
 import { MonthlyReportView } from '@/components/reports/MonthlyReportView';
 import { SettingsView } from '@/components/settings/SettingsView';
 import { TransactionFormModal } from '@/components/transactions/TransactionFormModal';
+import { TransactionDetailModal } from '@/components/transactions/TransactionDetailModal';
 import { SmartPasteModal } from '@/components/transactions/SmartPasteModal';
 import { WithdrawCashModal } from '@/components/transactions/WithdrawCashModal';
 import { Transaction, TransactionType, Wallet, WalletType } from '@/types';
@@ -56,6 +57,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
   // Wallet detail popup state
   const [selectedWalletForDetail, setSelectedWalletForDetail] = useState<Wallet | null>(null);
+  const [selectedTxForDetail, setSelectedTxForDetail] = useState<Transaction | null>(null);
   const [isWalletDetailOpen, setIsWalletDetailOpen] = useState(false);
 
   // Form modal initial values
@@ -174,6 +176,10 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
     setIsWalletDetailOpen(true);
   };
 
+  const handleOpenDetailModal = (tx: Transaction) => {
+    setSelectedTxForDetail(tx);
+  };
+
   if (!mounted) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
@@ -203,7 +209,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
             <div className="min-w-0 space-y-5">
               <SummaryCards onNavigateTab={setActiveTab} />
               <RecentTransactions onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
-                onEditTransaction={handleOpenEditModal} onDeleteTransaction={openDelete} />
+                onEditTransaction={handleOpenEditModal} onViewTransaction={handleOpenDetailModal} onDeleteTransaction={openDelete} />
             </div>
             <aside className="space-y-4 lg:col-start-2 lg:row-start-1" aria-label="Hộp chờ, nhắc hạn và ngân sách">
               <div id="hop-cho" className="scroll-mt-20" tabIndex={-1}>
@@ -259,7 +265,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
         {activeTab === 'reports' && (
           <div className="animate-fade-in">
-            <MonthlyReportView onEditTransaction={handleOpenEditModal} onDeleteTransaction={openDelete} />
+            <MonthlyReportView onEditTransaction={handleOpenEditModal} onViewTransaction={handleOpenDetailModal} onDeleteTransaction={openDelete} />
           </div>
         )}
 
@@ -316,6 +322,16 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
           handleOpenAddModal(type, walletId);
         }}
         onPayCreditCard={handlePayCreditCard}
+        onEditTransaction={handleOpenEditModal}
+        onViewTransaction={handleOpenDetailModal}
+        onDeleteTransaction={openDelete}
+      />
+
+      {/* Transaction Detail Modal */}
+      <TransactionDetailModal
+        isOpen={!!selectedTxForDetail}
+        onClose={() => setSelectedTxForDetail(null)}
+        tx={selectedTxForDetail}
         onEditTransaction={handleOpenEditModal}
         onDeleteTransaction={openDelete}
       />
