@@ -17,7 +17,7 @@ export interface SyncPayload {
 /**
  * Tính toán số dư chuẩn xác cho từng ví dựa trên initialBalance + tất cả giao dịch thực tế
  */
-export type BalanceMovement = Pick<Transaction, 'walletId' | 'toWalletId' | 'amount' | 'type' | 'member' | 'categoryId' | 'note' | 'phoneTradeRole'>;
+export type BalanceMovement = Pick<Transaction, 'walletId' | 'toWalletId' | 'amount' | 'type' | 'member' | 'categoryId' | 'note' | 'phoneTradeRole' | 'fundFlow' | 'fundOnly'>;
 
 export function recalculateWalletBalances(
   wallets: Wallet[] = [],
@@ -29,6 +29,9 @@ export function recalculateWalletBalances(
   for (const tx of transactions) {
     // Profit recognition classifies proceeds already received; it must never post a second cash movement.
     if (!tx || !tx.amount || tx.phoneTradeRole === 'profit') continue;
+    // Giao dịch quỹ thuần túy (nạp/rút Quỹ tiết kiệm chung) chỉ đổi số quỹ,
+    // không chạm số dư ví — tiền đã nằm trong tài khoản, chỉ đổi cách phân bổ.
+    if (tx.fundOnly) continue;
     const amountNum = typeof tx.amount === 'number' ? tx.amount : parseFloat(tx.amount) || 0;
     if (amountNum <= 0) continue;
 

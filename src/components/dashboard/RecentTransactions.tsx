@@ -7,7 +7,7 @@ import { useFinanceStore } from '@/store/useFinanceStore';
 import { Member, Transaction, TransactionType } from '@/types';
 import { formatDisplayDate, formatVND, getMemberLabel } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { ArrowRightLeft, Search, Trash2, Sparkles, PlusCircle, Calendar as CalendarIcon, List, Users, Flame, Edit3 } from 'lucide-react';
+import { ArrowRightLeft, Search, Trash2, Sparkles, PlusCircle, Calendar as CalendarIcon, List, Users, Flame, Edit3, PiggyBank } from 'lucide-react';
 import { getDaysInMonth, startOfMonth, getDay } from 'date-fns';
 
 interface RecentTransactionsProps {
@@ -339,6 +339,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             const isExpense = tx.type === TransactionType.EXPENSE;
             const isIncome = tx.type === TransactionType.INCOME;
             const isTransfer = tx.type === TransactionType.TRANSFER;
+            // Giao dịch quỹ thuần túy (nạp/rút Quỹ tiết kiệm chung): không chạm
+            // ví nào, chỉ đổi số quỹ. Hiện riêng để không nhầm với chuyển tiền.
+            const isFund = Boolean(tx.fundOnly);
+            const fundIn = tx.fundFlow === 'IN';
 
             return (
               <div
@@ -356,17 +360,23 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                   <div
                     className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
                     style={{
-                      backgroundColor: isTransfer
+                      backgroundColor: isFund
+                        ? '#0d948820'
+                        : isTransfer
                         ? '#2563eb'
                         : category?.color
                         ? `${category.color}20`
                         : '#4f46e520',
-                      color: isTransfer
+                      color: isFund
+                        ? '#0d9488'
+                        : isTransfer
                         ? '#ffffff'
                         : category?.color || '#4f46e5',
                     }}
                   >
-                    {isTransfer ? (
+                    {isFund ? (
+                      <PiggyBank className="w-4 h-4" />
+                    ) : isTransfer ? (
                       <ArrowRightLeft className="w-4 h-4" />
                     ) : (
                       <CategoryIcon name={category?.icon || 'Tag'} className="w-4 h-4" />
@@ -376,7 +386,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center space-x-2 flex-wrap gap-y-0.5">
                       <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Chi tiêu'}
+                        {isFund ? (fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung')
+                          : isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Chi tiêu'}
                       </span>
                       {memberInfo && (
                         <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
@@ -391,13 +402,16 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                     </div>
 
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-normal truncate mt-0.5">
-                      {isTransfer
+                      {isFund
+                        ? (tx.note || 'Quỹ tiết kiệm chung')
+                        : isTransfer
                         ? `${fromWallet?.name || 'Ví'} ➔ ${toWallet?.name || 'Ví'}${tx.note ? ` · ${tx.note}` : ''}`
                         : tx.note || 'Không có ghi chú'}
                     </p>
 
                     <p className="text-[11px] text-slate-400 dark:text-slate-500 font-normal mt-0.5">
-                      {formatDisplayDate(tx.date)} • {fromWallet?.name || 'Ví'}
+                      {formatDisplayDate(tx.date)} • {isFund ? 'Quỹ tiết kiệm chung' : fromWallet?.name || 'Ví'}
+                      {tx.fundFlow && !isFund ? (tx.fundFlow === 'IN' ? ' · Cho vào Quỹ' : ' · Rút từ Quỹ') : ''}
                     </p>
                   </div>
                 </div>
@@ -407,21 +421,29 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                   <div className="text-right">
                     <div
                       className={`text-base sm:text-lg font-bold tracking-tight ${
-                        isExpense
+                        isFund
+                          ? fundIn
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                          : isExpense
                           ? 'text-rose-600 dark:text-rose-400'
                           : isIncome
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      {isTransfer
+                      {isFund
+                        ? fundIn
+                          ? `+${formatVND(tx.amount)}`
+                          : `-${formatVND(tx.amount)}`
+                        : isTransfer
                         ? formatVND(tx.amount)
                         : isExpense
                         ? `-${formatVND(tx.amount)}`
                         : `+${formatVND(tx.amount)}`}
                     </div>
                     <span className="text-[10px] uppercase font-semibold text-slate-400 block">
-                      {tx.phoneTradeRole === 'profit' ? 'LÃI ĐÃ CHỐT' : isExpense ? 'CHI TIÊU' : isIncome ? 'THU NHẬP' : 'CHUYỂN KHOẢN'}
+                      {isFund ? 'QUỸ TIẾT KIỆM' : tx.phoneTradeRole === 'profit' ? 'LÃI ĐÃ CHỐT' : isExpense ? 'CHI TIÊU' : isIncome ? 'THU NHẬP' : 'CHUYỂN KHOẢN'}
                     </span>
                   </div>
 

@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CashbackTag, Transaction, TransactionType, WalletType } from '@/types';
+import { commonSavingsFund } from '@/lib/utils/financeFlows';
 import { fallbackCategory, internalPurpose, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { defaultWallet, keepPurposeTarget, sourceWallets, transferPair } from '@/lib/parser/walletMatching';
@@ -124,6 +125,14 @@ function OpenTransactionForm({
   const [note, setNote] = useState(editingTransaction?.note || '');
   const [date, setDate] = useState(editingTransaction?.date?.slice(0, 10) || vietnamDate());
   const [error, setError] = useState('');
+  // Gắn quỹ tiết kiệm chung: thu nhập "Cho vào Quỹ" thì quỹ tăng theo; chi
+  // tiêu "Rút từ Quỹ" thì quỹ giảm theo. Chuyển khoản không đổi quỹ (tiền chỉ
+  // chuyển giữa các ví, vẫn nằm trong tài khoản).
+  const [fundTag, setFundTag] = useState(
+    editingTransaction?.fundFlow === 'IN' && editingTransaction?.type === TransactionType.INCOME ||
+    editingTransaction?.fundFlow === 'OUT' && editingTransaction?.type === TransactionType.EXPENSE,
+  );
+  const commonFund = commonSavingsFund(transactions);
   const [approvedDeficit, setApprovedDeficit] = useState('');
   const [approvedCredit, setApprovedCredit] = useState('');
   const calc = useRef<HTMLDivElement>(null);
@@ -160,6 +169,9 @@ function OpenTransactionForm({
     if (next === type) return;
     setType(next);
     setManualCategory(null);
+    // Đổi loại thì gắn quỹ phải chọn lại (thu nhập gắn "Cho vào Quỹ", chi tiêu
+    // gắn "Rút từ Quỹ", chuyển khoản không gắn quỹ).
+    setFundTag(false);
     setError('');
     const options = sourceWallets(wallets, next);
     const nextSource = options.find(wallet => wallet.id === walletId) || defaultWallet(options, memberId) || options[0];
@@ -204,6 +216,9 @@ function OpenTransactionForm({
       categoryId: isTransfer ? undefined : categoryId || undefined, member: memberId, date,
       note: note.trim() || undefined,
       isAutoCategorized: !isTransfer && manualCategory === null && Boolean(matchedCategory),
+      // Thu nhập gắn quỹ thì quỹ tăng, chi tiêu gắn quỹ thì quỹ giảm (xem
+      // commonSavingsFund). Chuyển khoản và khoản không gắn thì quỹ không đổi.
+      fundFlow: !isTransfer && fundTag ? (type === TransactionType.INCOME ? 'IN' as const : 'OUT' as const) : undefined,
     };
     if (editingTransaction) updateTransaction(editingTransaction.id, transaction);
     else addTransaction({ ...transaction, source: 'MANUAL' });
@@ -360,6 +375,20 @@ function OpenTransactionForm({
             <option value="INTERNAL">Nội bộ</option>
           </select>
         </Field>}
+        {!isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-semibold text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100">
+          <input type="checkbox" checked={fundTag} onChange={event => setFundTag(event.target.checked)} className="mt-0.5" />
+          <span>
+            {type === TransactionType.INCOME
+              ? `Cho vào Quỹ tiết kiệm chung (quỹ hiện ${formatVND(commonFund)} — ghi xong quỹ tăng thêm ${formatVND(calculated)})`
+              : `Rút từ Quỹ tiết kiệm chung (quỹ hiện ${formatVND(commonFund)} — ghi xong quỹ giảm ${formatVND(calculated)})`}
+            <span className="mt-0.5 block text-xs font-normal">Tiền quỹ nằm trong VIB / Siêu lãi MB. Gắn quỹ thì Tiền được phép tiêu đổi theo, số dư ví vẫn đổi như bình thường.</span>
+          </span>
+        </label>}
+        {!isTransfer && type === TransactionType.EXPENSE && fundTag && calculated > commonFund && (
+          <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
+            Số tiền vượt quá quỹ hiện tại ({formatVND(commonFund)}). Phần vượt sẽ làm quỹ bị âm.
+          </p>
+        )}
         {type === TransactionType.EXPENSE && credit.some(wallet => wallet.id === walletId) &&
           <Field label="Nhóm chi tiêu cashback"><select className={field} value={tag}
             onChange={event => setTag(event.target.value as typeof tag)}>

@@ -33,11 +33,30 @@ export function freeCash(wallets: Wallet[]) {
   return { cash, cardDebt, reserved, free: cash - cardDebt - reserved };
 }
 
-export function householdMoney(wallets: Wallet[]) {
+// Quỹ tiết kiệm chung: số tiền ban đầu Nam và Hà đã có trong quỹ (09/12/2026).
+// Quỹ là số tiền khái niệm — tiền nằm lẫn trong VIB / Siêu lãi MB, không phải
+// số dư của ví "Quỹ Tiết Kiệm Chung". Ví đó phải để 0đ: gõ số dư vào ví sẽ
+// tính trùng (tiền đã nằm trong số dư VIB / Siêu lãi rồi).
+export const COMMON_SAVINGS_FUND_INITIAL = 5_000_000;
+
+// Số dư quỹ = số ban đầu + các khoản nạp vào − các khoản rút ra, tính từ các
+// giao dịch có gắn fundFlow (thu nhập "Cho vào Quỹ", chi tiêu "Rút từ Quỹ",
+// giao dịch nạp/rút quỹ). Quỹ không sửa tay — chỉ đổi bằng giao dịch.
+export function commonSavingsFund(transactions: ReadonlyArray<Pick<Transaction, 'fundFlow' | 'amount'>>) {
+  let fund = COMMON_SAVINGS_FUND_INITIAL;
+  for (const tx of transactions) {
+    if (!tx || !tx.fundFlow || !Number.isFinite(tx.amount)) continue;
+    fund += tx.fundFlow === 'IN' ? tx.amount : -tx.amount;
+  }
+  return fund;
+}
+
+export function householdMoney(wallets: Wallet[], commonFund = 0) {
   let total = 0;
   let forCards = 0;
   let otherReserved = 0;
   let creditBalance = 0;
+  let cardDebt = 0;
 
   for (const wallet of wallets) {
     if (wallet.isArchived || (wallet.currency || 'VND') !== 'VND') continue;
@@ -46,6 +65,7 @@ export function householdMoney(wallets: Wallet[]) {
       // phải cộng vào Tiền đang có. Dư nợ (số dư âm) không trừ vào tổng này
       // vì đã theo dõi riêng ở Tổng dư nợ thẻ; chỉ cộng phần dương.
       creditBalance += Math.max(0, wallet.balance);
+      cardDebt += Math.max(0, -wallet.balance);
       total += Math.max(0, wallet.balance);
       continue;
     }
@@ -60,7 +80,16 @@ export function householdMoney(wallets: Wallet[]) {
     }
   }
 
-  return { total, forCards, otherReserved, creditBalance, spendable: total - forCards - otherReserved };
+  // Mô hình tiền đã chốt với Nam (09/12/2026):
+  // - Tiền đang có (total) gồm cả tiền bán máy chờ trả thẻ (Siêu lãi MB, VIB)
+  //   — đó là tài khoản ngân hàng bình thường, không phải khoản giữ riêng.
+  // - Tài sản ròng = total − nợ thẻ chưa trả. Mua bằng thẻ là nợ, nợ thì phải
+  //   trả (vay trước trả sau) nên trừ hết, kể cả phần chưa đến hạn. Máy chưa
+  //   bán không tính vào tài sản.
+  // - Tiền được phép tiêu = Tài sản ròng − Quỹ tiết kiệm chung. Không trừ
+  //   Siêu lãi MB (35.269.027đ) như trước nữa — nó không phải quỹ tiết kiệm.
+  const netWorth = total - cardDebt;
+  return { total, forCards, otherReserved, creditBalance, cardDebt, netWorth, spendable: netWorth - commonFund };
 }
 
 export function walletAssetValue(wallet: Wallet) {

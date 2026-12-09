@@ -82,7 +82,7 @@ export const digest = (text: string) => createHash('sha256').update(text).digest
 
 // Tăng số này mỗi khi sửa parser/ghép ví Gmail: thư từng lỗi sẽ được thử lại
 // một lần với parser mới, thay vì bị bỏ qua vĩnh viễn.
-export const GMAIL_PARSER_VERSION = 4;
+export const GMAIL_PARSER_VERSION = 5;
 
 export function normalizeMessageId(value?: string) {
   const clean = value?.trim().replace(/^<\s*|\s*>$/g, '').trim().toLowerCase();

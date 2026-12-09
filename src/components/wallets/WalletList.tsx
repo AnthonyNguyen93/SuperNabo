@@ -2,6 +2,7 @@
 
 import { memberDisplayName, resolveDeviceMember, walletHolderName } from '@/lib/utils/memberPresentation';
 import { BalanceReconciliationDialog } from './BalanceReconciliationDialog';
+import { CommonSavingsFundCard } from './CommonSavingsFundCard';
 import { WalletDialog } from './WalletDialog';
 import { walletAssetValue } from '@/lib/utils/financeFlows';
 import { dueCountdownLabel } from '@/lib/utils/calendar';
@@ -294,6 +295,9 @@ export const WalletList: React.FC<WalletListProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Quỹ tiết kiệm chung: số tiền khái niệm, chỉ đổi bằng giao dịch nạp/rút (xem thẻ). */}
+      <CommonSavingsFundCard />
 
       {/* 2. Filter Tabs (Flat Solid) */}
       <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
