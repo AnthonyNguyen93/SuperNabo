@@ -22,6 +22,11 @@ export interface BankAlert {
   isTransfer?: boolean;
   // Rút tiền mặt (vd "Rút tiền mặt tại ATM") — tiền đi từ tài khoản sang tiền mặt.
   isAtmWithdrawal?: boolean;
+  // Thư cần người dùng xem lại trong Hộp Chờ trước khi ghi (vd thư hoàn hạn
+  // mức do thanh toán sao kê thẻ: không biết tiền trả từ tài khoản nào nên
+  // không tự ghi được, ghi vào sẽ lệch nợ thẻ và có thể trùng với thư chuyển
+  // tiền phía tài khoản nguồn).
+  reviewReason?: string;
 }
 
 type Plugin = { identity: RegExp; amount: string; balance: string };
@@ -92,7 +97,73 @@ function alertDate(body: string, fallback: Date) {
   return (Number.isFinite(fallback.getTime()) ? fallback : new Date()).toISOString();
 }
 
-export type BankAlertParseResult = { alert: BankAlert; reason?: undefined } | { alert?: undefined; reason: string };
+export type BankAlertParseResult = { alert: BankAlert; reason?: undefined; skip?: undefined } | { alert?: undefined; reason: string; skip?: boolean };
+
+// Thư giao dịch thẻ MB nhận trước mốc này đã nằm trong số dư thẻ chỉnh tay
+// (ngày 2026-12-09) nên phải bỏ qua hẳn, không ghi lại và không đưa vào
+// Hộp Chờ, để khỏi tính trùng.
+export const MB_CARD_MAIL_CUTOFF_MS = Date.parse('2026-12-10T00:00:00+07:00');
+
+// Thư giao dịch thẻ MB (mbcard@mbbank.com.vn, tiêu đề "Thông báo thông tin
+// giao dịch thẻ"): dạng bảng HTML với các nhãn "Thông tin thẻ", "Giao dịch
+// gần nhất", "Ngày, giờ giao dịch", "Nội dung". Parser thường không hiểu mẫu
+// này: tiêu đề không có chữ MB, nhãn số tiền không nằm trong các nhãn của MB,
+// số thẻ che bằng dấu chấm "472615....1374" không khớp mẫu số che bằng * nên
+// lấy nhầm 4 số cuối 2615. Đọc riêng theo mẫu thư thẻ, lấy ngân hàng từ
+// người gửi tin cậy (input.bankCode) chứ không từ tiêu đề. Trả undefined nếu
+// không phải thư thẻ để parser thường xử lý tiếp.
+function parseMbCardMail(input: AlertInput, text: string, flat: string): BankAlertParseResult | undefined {
+  if (input.bankCode !== 'MB') return undefined;
+  if (!/thong bao thong tin giao dich the/i.test(normalizeVi(input.subject || ''))) return undefined;
+  if (!/giao dich gan nhat/i.test(flat)) return undefined;
+  // Số thẻ che bằng dấu chấm: "472615....1374" -> 4 số cuối 1374 (không
+  // phải 2615 như mẫu số che bằng * của parser thường).
+  const cardAt = flat.search(/thong tin (?:tk )?the\b/i);
+  if (cardAt < 0) return { reason: 'không tìm thấy số thẻ trong thư giao dịch thẻ MB' };
+  const cardWindow = flat.slice(cardAt, cardAt + 80);
+  const masked = cardWindow.match(/(?:\d{1,19}[ \t]*)?[.\s*x•…]*(\d{4})(?![\d])/);
+  const last4 = masked?.[1];
+  if (!last4) return { reason: 'không tìm thấy 4 số cuối thẻ trong thư giao dịch thẻ MB' };
+  // Số tiền ở nhãn "Giao dịch gần nhất", dấu = chiều (âm: chi tiêu, dương:
+  // hoàn hạn mức do thanh toán sao kê). Cho phép dấu | của bảng markdown.
+  const amountMatch = flat.match(new RegExp(`giao dich gan nhat[ :\\t|]*${money}`, 'i'));
+  if (!amountMatch) return { reason: 'không đọc được số tiền trong thư giao dịch thẻ MB' };
+  const parsed = monetaryValue(amountMatch, 'VND');
+  if (!(parsed.value && Number.isFinite(parsed.value) && Math.abs(parsed.value) <= Number.MAX_SAFE_INTEGER)) {
+    return { reason: 'không đọc được số tiền trong thư giao dịch thẻ MB' };
+  }
+  const direction = parsed.sign === '-' ? 'DEBIT' : parsed.sign === '+' ? 'CREDIT' : undefined;
+  if (!direction) return { reason: 'không xác định được chiều giao dịch thẻ MB' };
+  // Ngày giao dịch trong thư, không dùng thời điểm thư đến (thư MB hay về
+  // chậm nên ngày giao dịch mới là ngày đúng của khoản chi).
+  const occurredAt = alertDate(text, input.receivedAt || new Date());
+  // Mốc cắt chống trùng: thư thẻ nhận trước 2026-12-10 đã nằm trong số dư
+  // thẻ chỉnh tay nên bỏ qua hẳn (không ghi, không đưa vào Hộp Chờ).
+  const arrivalMs = input.receivedAt ? new Date(input.receivedAt).getTime() : NaN;
+  const refMs = Number.isFinite(arrivalMs) ? arrivalMs : Date.parse(occurredAt);
+  if (Number.isFinite(refMs) && refMs < MB_CARD_MAIL_CUTOFF_MS) {
+    return { reason: 'thư giao dịch thẻ MB trước 2026-12-10 đã nằm trong số dư thẻ chỉnh tay', skip: true };
+  }
+  // Nội dung ở nhãn "Nội dung"; bỏ dấu | của bảng markdown ở hai đầu.
+  // Không nuốt "Giao dịch" đầu giá trị (nhãn thư thẻ chỉ là "Nội dung",
+  // còn "Giao dịch chi tiêu tại ..." là một phần của nội dung).
+  const noteLabel = /(?:nội dung|noi dung)[ \t]*[:：|]?[ \t]*([^;\n]+)/i;
+  const rawNote = text.match(noteLabel)?.[1].trim() || input.subject?.trim() || 'MB';
+  const merchantOrNote = rawNote.replace(/^[|\s]+|[|\s]+$/g, '')
+    .replace(/\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?\s*$/, '').trim() || rawNote;
+  // Thư hoàn hạn mức do thanh toán sao kê: tiền trả từ tài khoản nào không
+  // ghi trong thư nên không tự ghi được (ghi vào sẽ lệch nợ thẻ và có thể
+  // trùng với thư chuyển tiền phía tài khoản nguồn). Đánh dấu để ingest đưa
+  // vào Hộp Chờ xem lại thay vì tự ghi.
+  const isStatementPayment = direction === 'CREDIT' &&
+    /hoan han muc do thanh toan sao ke/i.test(normalizeVi(merchantOrNote));
+  return { alert: {
+    bankCode: 'MB', last4, walletType: WalletType.CREDIT, direction,
+    amount: Math.abs(parsed.value), currency: parsed.currency,
+    merchantOrNote: merchantOrNote.slice(0, 240), occurredAt,
+    ...(isStatementPayment ? { reviewReason: 'Thư hoàn hạn mức do thanh toán sao kê thẻ: chưa biết tiền trả từ tài khoản nào nên cần xem lại trước khi ghi.' } : {}),
+  } };
+}
 
 function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   const text = `${input.subject || ''}\n${body}`.normalize('NFC').replace(/\r/g, '');
@@ -108,6 +179,10 @@ function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   // "Số\ntiền giao dịch") nên các mẫu chữ có khoảng trắng đơn không khớp. Gộp mọi
   // khoảng trắng thành một dấu cách trước khi khớp các mẫu.
   const flat = plain.replace(/\s+/g, ' ');
+
+  // Thư giao dịch thẻ MB đọc riêng theo mẫu thư thẻ (xem parseMbCardMail).
+  const cardMail = parseMbCardMail(input, text, flat);
+  if (cardMail) return cardMail;
 
   // Số tài khoản/thẻ có thể in thành nhóm 4 số ("0123 4567 2668"); nhánh đầu
   // chỉ khớp số liền nhau và không được theo sau bởi nhóm số khác, để tránh
@@ -216,8 +291,12 @@ export function parseBankAlertWithReason(input: AlertInput): BankAlertParseResul
   const html = input.html ? htmlText(input.html) : '';
   const fromPlain = plain ? parseBody(input, plain) : undefined;
   if (fromPlain?.alert) return fromPlain;
+  // Thư cũ bỏ qua (skip) thì giữ nguyên quyết định, không để bản HTML đọc
+  // lại thành giao dịch.
+  if (fromPlain?.skip) return fromPlain;
   const fromHtml = html ? parseBody(input, html) : undefined;
   if (fromHtml?.alert) return fromHtml;
+  if (fromHtml?.skip) return fromHtml;
   // Giữ lý do của bản đã đọc được (ưu tiên bản text), để log ghi rõ vì sao thư lỗi.
   return fromPlain || fromHtml || parseBody(input, '');
 }

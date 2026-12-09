@@ -67,6 +67,8 @@ export function explainGmailLogStatus(status: string): string {
       return 'Không đọc được số tiền hoặc tài khoản trong thư nên chưa lưu giao dịch.';
     case 'sync_error':
       return 'Lỗi khi quét Gmail (mất mạng hoặc Gmail chưa cho kết nối). Thử quét lại sau.';
+    case 'skipped':
+      return 'Thư giao dịch thẻ MB nhận trước 2026-12-10 đã nằm trong số dư thẻ chỉnh tay nên bỏ qua, không tạo giao dịch trùng.';
     default:
       return 'Chưa rõ kết quả quét thư này.';
   }

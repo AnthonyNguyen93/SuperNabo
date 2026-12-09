@@ -29,7 +29,7 @@ const scanStages = {connect: 'kết nối IMAP', search: 'tìm thư ngân hàng'
 const labels = {
   success: 'Thành công', pending: 'Chờ xác nhận', duplicate: 'Bỏ qua do trùng', parse_error: 'Lỗi đọc hoặc phân tích thư',
   scan_complete: 'Đã quét xong', unmatched: 'Không tìm thấy ví phù hợp', sync_error: 'Lỗi quét Gmail',
-  matched: 'Đã khớp với giao dịch nhập tay',
+  matched: 'Đã khớp với giao dịch nhập tay', skipped: 'Bỏ qua thư cũ đã tính vào số dư',
 };
 const date = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const time = (value: string) => new Date(value).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
