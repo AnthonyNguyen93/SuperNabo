@@ -13,6 +13,7 @@ import { vietnamDate } from '@/lib/utils/calendar';
 import { BankParserEngine } from '@/lib/parser/bankParser';
 import { TransactionType, WalletType } from '@/types';
 import type { Transaction, Wallet } from '@/types';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { NotebookField, fieldClass, actionClass, formText, formMoney } from './NotebookFields';
 
 interface Props {
@@ -239,7 +240,7 @@ function LinkFields({ side, enabled, onToggle, hideToggle, locked, wallets, tran
       <label className="block min-w-0 text-xs">{buy ? 'Nguồn tiền mua' : 'Tài khoản nhận tiền'}
         <select aria-label={buy ? 'Nguồn tiền mua' : 'Tài khoản nhận tiền'} className={fieldClass} value={walletId} onChange={event => onWallet(event.target.value)} disabled={Boolean(transactionId)}>
           <option value="">Chọn ví…</option>
-          {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+          {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
         </select>
       </label>
       {showTxSelect && <label className="block min-w-0 text-xs">{buy ? 'Gắn với giao dịch mua có sẵn' : 'Gắn với giao dịch nhận tiền có sẵn'}

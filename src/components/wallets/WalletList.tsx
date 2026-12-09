@@ -13,7 +13,7 @@ import { totalCreditCapacity, creditCapacity } from '@/lib/utils/creditInsights'
 import { CreditProgressView } from './CreditProgressView';
 import { Member, Wallet, WalletType } from '@/types';
 import { getBestCreditCardForToday, calculateCreditCardCycle, formatCompactVND, formatVND, formatNumberInputWithDots, parseNumberInput } from '@/lib/utils/formatters';
-import { sortWallets } from '@/lib/sync/merger';
+import { dropRetiredWallets, sortWallets } from '@/lib/sync/merger';
 import { BANK_OPTIONS, BankId, getBankBranding, getWalletBranding } from '@/lib/constants/bankBranding';
 import { BankLogo } from './BankLogo';
 import {
@@ -94,7 +94,12 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [editAccountNumber, setEditAccountNumber] = useState('');
   const [editCardHolder, setEditCardHolder] = useState('');
 
-  const sortedWallets = sortWallets(wallets);
+  // Ví đã nghỉ hưu "Quỹ Tiết Kiệm Chung" (w-saving) không bao giờ hiện ở
+  // đây dù dữ liệu cũ còn chứa nó (store đã loại khi nạp lại, nhưng lọc thêm
+  // một lớp ở nơi hiển thị để danh sách không bao giờ lòi ví quỹ ra).
+  const visibleWallets = dropRetiredWallets(wallets);
+
+  const sortedWallets = sortWallets(visibleWallets);
 
   const filteredWallets = sortedWallets.filter((w) => {
     if (w.isArchived) return false;
@@ -226,16 +231,16 @@ export const WalletList: React.FC<WalletListProps> = ({
     setDeletingWallet(wallet);
   }
 
-  const totalAssets = wallets.reduce((sum, wallet) => sum + walletAssetValue(wallet), 0);
+  const totalAssets = visibleWallets.reduce((sum, wallet) => sum + walletAssetValue(wallet), 0);
 
-  const totalCreditDebt = wallets
+  const totalCreditDebt = visibleWallets
     .filter((w) => w.type === WalletType.CREDIT && !w.isArchived && w.balance < 0)
     .reduce((sum, w) => sum + Math.abs(w.balance), 0);
 
   const netWorth = totalAssets - totalCreditDebt;
 
-  const limits = totalCreditCapacity(wallets);
-  const recommended = getBestCreditCardForToday(wallets, undefined, transactions);
+  const limits = totalCreditCapacity(visibleWallets);
+  const recommended = getBestCreditCardForToday(visibleWallets, undefined, transactions);
   return (
     <div className="space-y-4">
       {/* 1. Header Tổng Tài Sản Ròng (Solid Flat) */}
@@ -310,7 +315,7 @@ export const WalletList: React.FC<WalletListProps> = ({
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
           }`}
         >
-          Tất cả ({wallets.length + additionalCreditCount})
+          Tất cả ({visibleWallets.length + additionalCreditCount})
         </button>
         <button
           onClick={() => setFilterType('CHECKING')}
@@ -361,8 +366,8 @@ export const WalletList: React.FC<WalletListProps> = ({
           const isChecking = wallet.type === WalletType.CHECKING;
           const isCash = wallet.type === WalletType.CASH;
           const isSavings = wallet.type === WalletType.SAVINGS;
-          const cycle = isCredit ? calculateCreditCardCycle(wallet, undefined, wallets) : null;
-          const capacity = isCredit ? creditCapacity(wallet, wallets) : null;
+          const cycle = isCredit ? calculateCreditCardCycle(wallet, undefined, visibleWallets) : null;
+          const capacity = isCredit ? creditCapacity(wallet, visibleWallets) : null;
           // Thẻ chưa cấu hình ngày chốt/trả (cycle null) vẫn hiện hạn mức từ capacity.
           const limit = cycle?.creditLimit ?? capacity?.limit ?? 0;
           const available = cycle?.availableLimit ?? capacity?.available ?? 0;

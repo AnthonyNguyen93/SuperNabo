@@ -47,6 +47,7 @@ const { commonSavingsFund, householdMoney, savingsContribution, COMMON_SAVINGS_F
 const { recalculateWalletBalances, dropRetiredWallets, mergeFullState, RETIRED_WALLET_IDS } = load('src/lib/sync/merger.ts');
 const { DEFAULT_CLEAN_WALLETS } = load('src/lib/constants/seedData.ts');
 const { WalletType, TransactionType } = load('src/types/index.ts');
+const { sourceWallets, transferPair } = load('src/lib/parser/walletMatching.ts');
 
 function wallet(id, name, type, balance, extra = {}) {
   return { id, name, type, balance, initialBalance: balance, currency: 'VND', color: '#fff', icon: 'x', isArchived: false,
@@ -196,6 +197,24 @@ check('tiền vào quỹ được tính là tiết kiệm tháng', () => {
   assert.equal(savingsContribution(fundDeposit, walletById), 2000000);
   const fundWithdraw = { type: TransactionType.EXPENSE, fundFlow: 'OUT', amount: 3000000 };
   assert.equal(savingsContribution(fundWithdraw, walletById), 0, 'tiền rút khỏi quỹ không tính là tiết kiệm');
+});
+
+// 11. Mọi đường chọn ví trong form giao dịch đều loại ví quỹ — kể cả khi
+// dữ liệu cũ còn chứa nó: nguồn tiền Thu nhập / Chi tiêu / Chuyển-Trả và ví
+// đích chuyển khoản (kể cả mục đích "gửi tiết kiệm" suy từ ghi chú, đích
+// phải là Siêu lãi MB chứ không phải ví quỹ đã nghỉ hưu).
+check('mọi dropdown chọn ví đều loại ví quỹ', () => {
+  const legacy = [...prodWallets, wallet('w-saving', 'Quỹ Tiết Kiệm Chung', WalletType.SAVINGS, 0)];
+  for (const type of [TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER]) {
+    assert.equal(sourceWallets(legacy, type).some(w => w.id === 'w-saving'), false, `sourceWallets ${type} không chứa ví quỹ`);
+  }
+  const savingPair = transferPair(legacy, 'saving', 'w-mb', 'gửi tiết kiệm');
+  assert.notEqual(savingPair.toWalletId, 'w-saving', 'đích gửi tiết kiệm không phải ví quỹ');
+  assert.equal(savingPair.toWalletId, 'w-sieulai', 'đích gửi tiết kiệm là Siêu lãi MB');
+  assert.notEqual(savingPair.walletId, 'w-saving', 'nguồn chuyển không phải ví quỹ');
+  const internalPair = transferPair(legacy, 'internal', 'w-mb', '');
+  assert.notEqual(internalPair.walletId, 'w-saving');
+  assert.notEqual(internalPair.toWalletId, 'w-saving');
 });
 
 console.log(`\n${passed} nhóm kiểm tra mô hình tiền đã PASS.`);

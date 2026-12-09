@@ -9,6 +9,7 @@ import { formatDisplayDate, formatVND, getMemberLabel } from '@/lib/utils/format
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ArrowRightLeft, Search, Trash2, Sparkles, PlusCircle, Calendar as CalendarIcon, List, Users, Flame, Edit3, PiggyBank } from 'lucide-react';
 import { getDaysInMonth, startOfMonth, getDay } from 'date-fns';
+import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 
 interface RecentTransactionsProps {
   onOpenAddModal: () => void;
@@ -117,7 +118,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
         <select value={filterWallet} onChange={event => setFilterWallet(event.target.value)}
           className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 dark:bg-slate-900">
           <option value="ALL">Tất cả ví và thẻ</option>
-          {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+          {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
         </select>
       </label>
 

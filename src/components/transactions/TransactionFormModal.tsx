@@ -117,7 +117,7 @@ function OpenTransactionForm({
   const [walletId, setWalletId] = useState(startingWallet?.id || '');
   const [toWalletId, setToWalletId] = useState(
     editingTransaction?.toWalletId || initialTargetWalletId ||
-    (startingType === TransactionType.TRANSFER ? wallets.find(wallet => !wallet.isArchived && wallet.id !== startingWallet?.id)?.id : '') || '',
+    (startingType === TransactionType.TRANSFER ? wallets.find(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) && wallet.id !== startingWallet?.id)?.id : '') || '',
   );
   const [manualCategory, setManualCategory] = useState<string | null>(editingTransaction?.categoryId ?? null);
   const [memberId, setMemberId] = useState(editingTransaction?.member || startingWallet?.owner || defaultMember);
@@ -178,8 +178,8 @@ function OpenTransactionForm({
     const nextSource = options.find(wallet => wallet.id === walletId) || defaultWallet(options, memberId) || options[0];
     if (nextSource?.id !== walletId) chooseWallet(nextSource?.id || '');
     if (next === TransactionType.TRANSFER) {
-      setToWalletId(wallets.find(wallet => !wallet.isArchived && wallet.id === toWalletId && wallet.id !== nextSource?.id)?.id ||
-        wallets.find(wallet => !wallet.isArchived && wallet.id !== nextSource?.id)?.id || '');
+      setToWalletId(wallets.find(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) && wallet.id === toWalletId && wallet.id !== nextSource?.id)?.id ||
+        wallets.find(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) && wallet.id !== nextSource?.id)?.id || '');
     }
   }
 
@@ -204,7 +204,7 @@ function OpenTransactionForm({
     if (!Number.isSafeInteger(amount) || amount <= 0) return setError('Nhập số tiền lớn hơn 0.');
     if (amount > maxManualTransactionVnd && amount !== editingTransaction?.amount) return setError(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
     if (!sources.some(wallet => wallet.id === walletId)) return setError('Chọn ví nguồn hợp lệ.');
-    if (isTransfer && (walletId === toWalletId || !wallets.some(wallet => wallet.id === toWalletId && !wallet.isArchived))) {
+    if (isTransfer && (walletId === toWalletId || !wallets.some(wallet => wallet.id === toWalletId && !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id)))) {
       return setError('Chọn ví đích khác ví nguồn.');
     }
     if (!date) return setError('Chọn ngày giao dịch.');

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert, type BankCode } from '@/lib/email-parsers';
-import { mergeFullState } from '@/lib/sync/merger';
+import { mergeFullState, RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { containsPhrase, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { formatVND } from '@/lib/utils/formatters';
@@ -231,7 +231,7 @@ type IngestResult = { status: EventStatus | 'lock_lost'; tx?: Transaction; walle
 // cuối hoặc không ví nào khớp thì trả undefined để giữ cách xử lý cũ.
 function matchCounterWallet(alert: BankAlert, wallets: Wallet[], source: Wallet): Wallet | undefined {
   if (!alert.counterLast4) return undefined;
-  const matches = wallets.filter(wallet => !wallet.isArchived && wallet.id !== source.id &&
+  const matches = wallets.filter(wallet => !wallet.isArchived && !RETIRED_WALLET_IDS.includes(wallet.id) && wallet.id !== source.id &&
     (wallet.currency || 'VND') === (source.currency || 'VND') &&
     wallet.accountNumber?.replace(/\D/g, '').slice(-4) === alert.counterLast4);
   return matches.length === 1 ? matches[0] : undefined;
