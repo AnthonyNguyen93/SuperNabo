@@ -10,6 +10,8 @@ export interface SyncPayload {
   deletedWalletIds?: Record<string, string>;
   deletedCategoryIds?: Record<string, string>;
   deletedMemberIds?: Record<string, string>;
+  commonFundInitial?: number;
+  commonFundInitialUpdatedAt?: string;
   lastUpdated?: string;
   updatedBy?: string;
 }
@@ -394,6 +396,24 @@ export function mergeFullState(
   const remoteTime = new Date(remote.lastUpdated || 0).getTime();
   const lastUpdated = localTime > remoteTime ? local.lastUpdated || now : remote.lastUpdated || now;
 
+  // Mốc đầu kỳ Quỹ tiết kiệm chung: hợp nhất theo LWW (nếu cả hai đều chưa
+  // lưu trường này thì giữ undefined để mặc định 5.000.000đ cho dữ liệu cũ).
+  const hasLocalFund = typeof local.commonFundInitial === 'number' && Number.isFinite(local.commonFundInitial);
+  const hasRemoteFund = typeof remote.commonFundInitial === 'number' && Number.isFinite(remote.commonFundInitial);
+  let commonFundInitial: number | undefined;
+  let commonFundInitialUpdatedAt: string | undefined;
+  if (hasLocalFund || hasRemoteFund) {
+    const localFundTime = Date.parse(local.commonFundInitialUpdatedAt || '') || 0;
+    const remoteFundTime = Date.parse(remote.commonFundInitialUpdatedAt || '') || 0;
+    if (hasRemoteFund && (!hasLocalFund || remoteFundTime >= localFundTime)) {
+      commonFundInitial = remote.commonFundInitial;
+      commonFundInitialUpdatedAt = remote.commonFundInitialUpdatedAt;
+    } else if (hasLocalFund) {
+      commonFundInitial = local.commonFundInitial;
+      commonFundInitialUpdatedAt = local.commonFundInitialUpdatedAt;
+    }
+  }
+
   return {
     wallets: finalWallets,
     transactions: mergedTxs,
@@ -403,6 +423,7 @@ export function mergeFullState(
     deletedWalletIds: combinedDeletedWallets,
     deletedMemberIds: combinedDeletedMembers,
     deletedCategoryIds: combinedDeletedCategories,
+    ...(commonFundInitial !== undefined ? { commonFundInitial, commonFundInitialUpdatedAt } : {}),
     lastUpdated,
     updatedBy: remote.updatedBy || local.updatedBy || 'SYNC_MERGER',
   };

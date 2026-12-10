@@ -314,7 +314,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           Xu Hướng Tài Chính Các Tháng Gần Đây
         </h3>
         <p className="text-xs text-slate-500 mb-3">
-          Cột Tiết Kiệm là số tiền chuyển vào các quỹ tiết kiệm.
+          Cột Tiết Kiệm là số tiền nạp ròng vào Quỹ tiết kiệm chung trong tháng (nạp − rút).
         </p>
 
         <div className="h-60 w-full">
@@ -601,6 +601,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                 const isExpense = tx.type === TransactionType.EXPENSE;
                 const isIncome = tx.type === TransactionType.INCOME;
                 const isTransfer = tx.type === TransactionType.TRANSFER;
+                const isFund = Boolean(tx.fundOnly);
+                const fundIn = tx.fundFlow === 'IN';
 
                 return (
                   <div
@@ -617,23 +619,31 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       <div
                         className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                         style={{
-                          backgroundColor: category?.color ? `${category.color}20` : '#3b82f620',
-                          color: category?.color || '#3b82f6',
+                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#3b82f620',
+                          color: isFund ? '#0d9488' : category?.color || '#3b82f6',
                         }}
                       >
-                        <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-4 h-4" />
+                        {isFund ? (
+                          <PiggyBank className="w-4 h-4" />
+                        ) : (
+                          <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-4 h-4" />
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center space-x-1.5">
                           <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                            {isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Chi tiêu khác'}
+                            {isFund
+                              ? (fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung')
+                              : isTransfer
+                              ? 'Chuyển tiền / Trả nợ'
+                              : categoryDisplayName(category, members) || 'Chi tiêu khác'}
                           </span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600">
                             {getMemberLabel(tx.member, members).name}
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 truncate mt-0.5 font-normal">
-                          {tx.note || 'Không có ghi chú'} • {formatDisplayDate(tx.date)}
+                          {tx.note || (isFund ? 'Quỹ tiết kiệm chung' : 'Không có ghi chú')} • {formatDisplayDate(tx.date)}
                         </p>
                       </div>
                     </div>
@@ -642,14 +652,18 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       <div>
                         <span
                           className={`text-sm font-bold block ${
-                            isIncome
+                            isFund
+                              ? (fundIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')
+                              : isIncome
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : isExpense
                               ? 'text-rose-600 dark:text-rose-400'
                               : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
-                          {isTransfer
+                          {isFund
+                            ? (fundIn ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`)
+                            : isTransfer
                             ? formatVND(tx.amount)
                             : isExpense
                             ? `-${formatVND(tx.amount)}`

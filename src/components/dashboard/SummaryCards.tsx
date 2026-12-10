@@ -21,13 +21,13 @@ interface SummaryCardsProps {
 type MoneyInfoKey = 'total' | 'net' | 'spendable' | 'debt';
 
 export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => {
-  const { wallets, transactions, getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
+  const { wallets, transactions, commonFundInitial, getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
   // Mô hình tiền đã chốt (09/12/2026): Tiền đang có gồm cả tiền bán máy chờ
   // trả thẻ; Tài sản ròng = Tiền đang có − nợ thẻ; Tiền được phép tiêu =
   // Tài sản ròng − Quỹ tiết kiệm chung. Không trừ Siêu lãi MB nữa.
-  const commonFund = commonSavingsFund(transactions);
+  const commonFund = commonSavingsFund(transactions, commonFundInitial);
   const { total, forCards, creditBalance, cardDebt, netWorth, spendable } = householdMoney(wallets, commonFund);
   const [infoKey, setInfoKey] = useState<MoneyInfoKey | null>(null);
   const creditCards = wallets.filter(wallet => !wallet.isArchived && wallet.type === WalletType.CREDIT && (wallet.currency || 'VND') === 'VND');

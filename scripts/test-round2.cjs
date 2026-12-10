@@ -221,12 +221,12 @@ const rule = (rewardUnit, capAmount, capPeriod = 'STATEMENT_CYCLE') => ({
   let result = store.getState().getMonthlySummary(2026, 12);
   assert.equal(result.totalIncome, 1_101_000);
   assert.equal(result.totalExpense, 200);
-  assert.equal(result.savingsContributions, 500_000);
+  assert.equal(result.savingsContributions, 0);
   store.getState().setIncludeResale(true);
   result = store.getState().getMonthlySummary(2026, 12);
   assert.equal(result.totalIncome, 4_001_000);
   assert.equal(result.totalExpense, 200);
-  assert.equal(result.savingsContributions, 500_000);
+  assert.equal(result.savingsContributions, 0);
   assert.equal(store.getState().getMonthlySummary(2026, 11).totalExpense, 3_000_000);
   const prior = store.getState().transactions.length;
   assert.equal(store.getState().savePhoneLedger({ ...phone, id: 'case2', purchased: '2026-11-29', sold: '2026-12-01' }, () => false), false);

@@ -65,6 +65,9 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [addModalType, setAddModalType] = useState<TransactionType>(TransactionType.EXPENSE);
   const [addModalSourceWalletId, setAddModalSourceWalletId] = useState<string | undefined>();
   const [addModalTargetWalletId, setAddModalTargetWalletId] = useState<string | undefined>();
+  const [addModalAmount, setAddModalAmount] = useState<number | undefined>();
+  const [addModalDate, setAddModalDate] = useState<string | undefined>();
+  const [addModalNote, setAddModalNote] = useState<string | undefined>();
 
   const { wallets, transactions, categories, members, selectedMonth, selectedYear, includeResale, deleteTransaction, deletePhoneEntries, fetchFromCloud } = useFinanceStore();
   const deleting = transactions.find(transaction => transaction.id === deletingId);
@@ -144,12 +147,16 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const handleOpenAddModal = (
     type: TransactionType = TransactionType.EXPENSE,
     sourceId?: string,
-    targetId?: string
+    targetId?: string,
+    prefill?: { amount?: number; date?: string; note?: string },
   ) => {
     setEditingTransaction(null);
     setAddModalType(type);
     setAddModalSourceWalletId(sourceId);
     setAddModalTargetWalletId(targetId);
+    setAddModalAmount(prefill?.amount);
+    setAddModalDate(prefill?.date);
+    setAddModalNote(prefill?.note);
     setIsAddModalOpen(true);
   };
 
@@ -159,16 +166,17 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
     setIsAddModalOpen(true);
   };
 
-  const handlePayCreditCard = (creditCardId: string) => {
+  const handlePayCreditCard = (creditCardId: string, amount?: number, date?: string, note?: string) => {
     const creditCard = wallets.find((w) => w.id === creditCardId);
     const defaultSourceChecking = wallets.find(
-      (w) => w.type === 'CHECKING' && (creditCard ? w.owner === creditCard.owner : true)
-    );
+      (w) => w.type === 'CHECKING' && !w.isArchived && (creditCard ? w.owner === creditCard.owner : true)
+    ) || wallets.find((w) => w.type === 'CHECKING' && !w.isArchived);
 
     handleOpenAddModal(
       TransactionType.TRANSFER,
       defaultSourceChecking?.id || (wallets[0] ? wallets[0].id : undefined),
-      creditCardId
+      creditCardId,
+      { amount, date, note },
     );
   };
 
@@ -214,7 +222,10 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
             </div>
             <aside className="space-y-4 lg:col-start-2 lg:row-start-1" aria-label="Hộp chờ, nhắc hạn và ngân sách">
               <div id="hop-cho" className="scroll-mt-20" tabIndex={-1}>
-                <BankTriageInbox onNotebook={tx => openNotebook(undefined, tx)} />
+                <BankTriageInbox
+                  onNotebook={tx => openNotebook(undefined, tx)}
+                  onOpenCardPayment={(cardId, amount, date, note) => handlePayCreditCard(cardId, amount, date, note)}
+                />
               </div>
               <details open className="rounded-2xl border p-3 lg:p-4">
                 <summary className="cursor-pointer font-bold">Nhắc hạn thẻ</summary>
@@ -293,10 +304,16 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
         onClose={() => {
           setIsAddModalOpen(false);
           setEditingTransaction(null);
+          setAddModalAmount(undefined);
+          setAddModalDate(undefined);
+          setAddModalNote(undefined);
         }}
         initialType={addModalType}
         initialSourceWalletId={addModalSourceWalletId}
         initialTargetWalletId={addModalTargetWalletId}
+        initialAmount={addModalAmount}
+        initialDate={addModalDate}
+        initialNote={addModalNote}
         editingTransaction={editingTransaction}
         onDeleteTransaction={openDelete}
       />

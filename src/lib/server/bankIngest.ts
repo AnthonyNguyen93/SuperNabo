@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert, type BankCode } from '@/lib/email-parsers';
-import { mergeFullState, RETIRED_WALLET_IDS } from '@/lib/sync/merger';
+import { mergeFullState, recalculateWalletBalances, RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { containsPhrase, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { formatVND } from '@/lib/utils/formatters';
@@ -425,17 +425,69 @@ export async function ingestBankAlert(familyCode: string, options: {
     let merged: FamilyData;
     let status: 'success' | 'pending';
     if (transferTarget) {
-      // Thư đến sau của cùng lần chuyển đã ghi (thư ngân hàng bên kia gửi sau)
-      // thì bỏ qua, không ghi dòng mới để khỏi trùng tiền.
-      const existingTransfer = current.transactions.find(row => row.type === TransactionType.TRANSFER && row.amount === alert.amount &&
-        row.date.slice(0, 10) === transferDate &&
-        ((alert.direction === 'DEBIT' && row.walletId === wallet.id && row.toWalletId === transferTarget.id) ||
-          (alert.direction === 'CREDIT' && row.walletId === transferTarget.id && row.toWalletId === wallet.id)));
+      // Chống trùng cho chuyển khoản nội bộ & rút ATM:
+      // 1. Khớp giao dịch nhập tay chưa gắn thư cùng chiều.
+      // 2. Khớp thư phía ví đối ứng (ngược chiều DEBIT/CREDIT) của cùng lần
+      //    chuyển chưa được ghép phía này — không nuốt lần chuyển/rút thứ 2
+      //    cùng chiều trong ngày!
+      // 3. Với tạo mã rút ATM: nếu có 2 thư tạo mã cùng số tiền trong cửa sổ
+      //    ngắn <= 10 phút (hệ thống chậm nên bấm tạo lại) thì coi là trùng;
+      //    rút 2 lần cách nhau > 10 phút vẫn ghi đủ 2 giao dịch.
+      const ATM_DEDUPE_WINDOW_MS = 10 * 60 * 1000;
+      const alertOccurredMs = Date.parse(alert.occurredAt);
+      const eventsByTxId = new Map<string, IngestEvent[]>();
+      for (const ev of Object.values(automation.ingestEvents || {})) {
+        if (!ev?.txId) continue;
+        const list = eventsByTxId.get(ev.txId) || [];
+        list.push(ev);
+        eventsByTxId.set(ev.txId, list);
+      }
+      const existingTransfer = current.transactions.find(row => {
+        if (row.type !== TransactionType.TRANSFER || row.amount !== alert.amount || row.date.slice(0, 10) !== transferDate) {
+          return false;
+        }
+        const sameEndpoints =
+          (alert.direction === 'DEBIT' && row.walletId === wallet.id && row.toWalletId === transferTarget.id) ||
+          (alert.direction === 'CREDIT' && row.walletId === transferTarget.id && row.toWalletId === wallet.id);
+        if (!sameEndpoints) return false;
+        const linkedEvents = eventsByTxId.get(row.id) || [];
+        if (row.source === 'MANUAL' && !row.externalId) {
+          return !linkedEvents.some(ev => ev.direction === alert.direction && ev.walletId === wallet.id);
+        }
+        const hasOppositeLeg = linkedEvents.some(ev => ev.direction !== alert.direction && ev.walletId !== wallet.id);
+        const alreadyHasThisLeg = linkedEvents.some(ev => ev.direction === alert.direction && ev.walletId === wallet.id);
+        if (hasOppositeLeg && !alreadyHasThisLeg) return true;
+        if (alert.isAtmWithdrawal && cashWallet && transferTarget.id === cashWallet.id && Number.isFinite(alertOccurredMs)) {
+          const sameDirectionClose = linkedEvents.some(ev => {
+            if (ev.direction !== alert.direction || ev.walletId !== wallet.id) return false;
+            const evMs = Date.parse(ev.occurredAt);
+            return Number.isFinite(evMs) && Math.abs(alertOccurredMs - evMs) <= ATM_DEDUPE_WINDOW_MS;
+          });
+          if (sameDirectionClose) return true;
+        }
+        return false;
+      });
       if (existingTransfer) {
-        const newKeys = receipt.keys.filter(key => !Object.hasOwn(receipts, key));
-        return record('duplicate', { ...automation, processedMessageIds: {
-          ...receipts, ...Object.fromEntries(newKeys.map(key => [key, existingTransfer.id])),
-        } });
+        const reconcileMarker = `reconcile:${receipt.externalId}`;
+        const updatedKeys = receipt.keys.filter(key => !Object.hasOwn(receipts, key) || receipts[key] === reconcileMarker);
+        const dupEvent: IngestEvent = {
+          ...log('duplicate'), externalId: receipt.externalId, txId: existingTransfer.id, walletId: wallet.id,
+          amount: alert.amount, direction: alert.direction, occurredAt: alert.occurredAt,
+          reportedBalance: alert.reportedBalance, balanceBefore: wallet.balance, balanceAfter: wallet.balance,
+        };
+        const { [receipt.externalId]: _previouslyFailed, ...remainingFailed } = automation.failedMessageIds || {};
+        const { [receipt.externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+        const { [receipt.externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
+        return record('duplicate', {
+          ...automation,
+          failedMessageIds: remainingFailed,
+          reconcileQueue: remainingQueue,
+          dismissedReconcileIds: remainingDismissed,
+          ingestEvents: { ...automation.ingestEvents, [receipt.externalId]: dupEvent },
+          processedMessageIds: {
+            ...receipts, ...Object.fromEntries(updatedKeys.map(key => [key, existingTransfer.id])),
+          },
+        });
       }
       const from = alert.direction === 'DEBIT' ? wallet : transferTarget;
       const to = alert.direction === 'DEBIT' ? transferTarget : wallet;
@@ -445,23 +497,40 @@ export async function ingestBankAlert(familyCode: string, options: {
         flowType: 'INTERNAL', triageStatus: 'CONFIRMED', createdAt: now, updatedAt: now };
       merged = mergeFullState(current, { transactions: [tx] });
       // Dòng đối ứng đã ghi trước đó bằng code cũ (1 dòng chi/thu rời, chưa xác
-      // nhận) thì xóa đi, để lần chuyển này chỉ còn 1 dòng TRANSFER duy nhất.
+      // nhận) thì xóa đi và tính lại số dư ví, để lần chuyển này chỉ còn 1 dòng
+      // TRANSFER duy nhất với số dư chuẩn.
       const counterpart = current.transactions.find(row => row.id !== id && row.walletId === transferTarget.id &&
         row.type === (alert.direction === 'DEBIT' ? TransactionType.INCOME : TransactionType.EXPENSE) &&
         row.triageStatus === 'PENDING_TRIAGE' && !row.phoneTradeId && row.amount === alert.amount &&
         row.date.slice(0, 10) === transferDate);
       if (counterpart) {
-        merged = { ...merged, transactions: merged.transactions.filter(row => row.id !== counterpart.id),
-          deletedTxIds: { ...(merged.deletedTxIds || {}), [counterpart.id]: now } };
+        const remainingTxs = merged.transactions.filter(row => row.id !== counterpart.id);
+        merged = {
+          ...merged,
+          transactions: remainingTxs,
+          wallets: recalculateWalletBalances(merged.wallets, remainingTxs),
+          deletedTxIds: { ...(merged.deletedTxIds || {}), [counterpart.id]: now },
+        };
       }
       status = 'success';
     } else {
       const type = alert.direction === 'DEBIT' ? TransactionType.EXPENSE : TransactionType.INCOME;
       const phonePurchase = source === 'PARSER_EMAIL' && type === TransactionType.EXPENSE && alert.currency === 'VND' &&
         isVndPurchaseWallet(wallet) && marketplacePhone(alert.merchantOrNote);
-      // Chuyển ra tài khoản/thẻ không có trong app thì tính là chi tiêu.
-      const externalTransfer = alert.isTransfer && alert.counterLast4;
-      const baseCategory = phonePurchase ? undefined : familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold);
+      // Chuyển RA (DEBIT) tài khoản/thẻ không có trong app thì tính là chi tiêu;
+      // tiền VÀO (CREDIT) từ ngoài app tuyệt đối không gắn "Chi tiêu khác".
+      const externalTransfer = type === TransactionType.EXPENSE && Boolean(alert.isTransfer && alert.counterLast4);
+      const matchedExternalCategory = externalTransfer && !phonePurchase && alert.currency === 'VND'
+        ? (() => {
+            const candidate = matchCategory(alert.merchantOrNote, type, current.categories, wallet.owner);
+            return candidate?.keywords?.some(keyword => keyword.trim().length >= 4 && containsPhrase(alert.merchantOrNote, keyword))
+              ? candidate : undefined;
+          })()
+        : undefined;
+      const baseCategory = phonePurchase ? undefined : (
+        familyCategory(current, wallet, alert, type, automation.triageThreshold ?? defaultTriageThreshold) ||
+        matchedExternalCategory
+      );
       // Chi tiêu nhỏ không rõ danh mục (nội dung thư không gợi ý chuyển nội bộ
       // hay trả thẻ) thì tự ghi "Chi tiêu khác" thay vì chờ Hộp Chờ: tiền đã
       // ra khỏi tài khoản thì chắc chắn là chi tiêu, người dùng sửa lại sau
@@ -470,9 +539,9 @@ export async function ingestBankAlert(familyCode: string, options: {
         .some(phrase => containsPhrase(alert.merchantOrNote, phrase));
       const smallUncategorizedExpense = type === TransactionType.EXPENSE && alert.currency === 'VND' && !baseCategory && !internalNote &&
         alert.amount < Math.min(automation.triageThreshold ?? defaultTriageThreshold, 2_000_000);
-      const fallbackExpense = (externalTransfer || smallUncategorizedExpense) ?
+      const fallbackExpense = !phonePurchase && !baseCategory && (externalTransfer || smallUncategorizedExpense) ?
         current.categories.find(row => row.id === 'cat-other-exp' && row.type === TransactionType.EXPENSE) : undefined;
-      const category = fallbackExpense || baseCategory;
+      const category = baseCategory || fallbackExpense;
       status = fallbackExpense || phonePurchase || category ? 'success' : 'pending';
       tx = {
         id, externalId: receipt.externalId, type, source, amount: alert.amount, walletId: wallet.id,
@@ -628,6 +697,9 @@ export async function resolveReconcileItem(familyCode: string, externalId: strin
   }
   const item = (await CloudDbManager.getFamilyData(familyCode)).bankAutomation?.reconcileQueue?.[externalId];
   if (!item) throw Error('Không tìm thấy khoản cần đối chiếu.');
+  if (item.reason === 'card_payment') {
+    throw Error('Thư trả sao kê thẻ cần ghi bằng giao dịch Chuyển / Trả thẻ (chọn tài khoản nguồn), không tạo thành thu nhập.');
+  }
   if (!item.amount || !item.direction || !item.walletId) {
     throw Error('Thư này chưa đủ thông tin để tạo giao dịch, hãy nhập tay hoặc bấm Bỏ qua.');
   }
@@ -640,9 +712,19 @@ export async function resolveReconcileItem(familyCode: string, externalId: strin
     return { data: { ...current, bankAutomation: { ...automation, processedMessageIds: receipts, reconcileQueue: remainingQueue } },
       result: undefined };
   });
-  const alert: BankAlert = { bankCode: item.bankCode || 'MB', last4: item.last4 || '', walletType: undefined,
-    direction: item.direction, amount: item.amount, currency: item.currency || 'VND',
-    merchantOrNote: item.note, occurredAt: item.occurredAt };
+  const alert: BankAlert = {
+    bankCode: item.bankCode || 'MB',
+    last4: item.last4 || '',
+    walletType: item.walletType,
+    direction: item.direction,
+    amount: item.amount,
+    currency: item.currency || 'VND',
+    merchantOrNote: item.note,
+    occurredAt: item.occurredAt,
+    counterLast4: item.counterLast4,
+    isTransfer: item.isTransfer,
+    isAtmWithdrawal: item.isAtmWithdrawal,
+  };
   const created = await ingestBankAlert(familyCode, { receipt: { externalId, keys: item.receiptKeys },
     alert, source: 'PARSER_EMAIL', mode: 'manual', skipManualMatch: true });
   if (created.tx) return { status: created.status, tx: created.tx };

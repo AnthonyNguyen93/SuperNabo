@@ -13,14 +13,15 @@ export function inFinancialReport(tx: Transaction, includeResale: boolean): bool
   return flow === 'FAMILY' ? !(includeResale && tx.phoneTradeRole === 'profit') : includeResale && flow === 'RESALE';
 }
 
-export function savingsContribution(tx: Transaction, walletById: Map<string, Wallet>) {
-  // Tiền vào quỹ (thu nhập "Cho vào Quỹ", giao dịch nạp quỹ) là tiền tiết
-  // kiệm của tháng — tính cả khi không còn ví tiết kiệm nào.
+export function savingsContribution(tx: Transaction, _walletById?: Map<string, Wallet>) {
+  if (tx.triageStatus === 'PENDING_TRIAGE') return 0;
+  // Tiền tiết kiệm của tháng chỉ tính từ giao dịch gắn Quỹ tiết kiệm chung
+  // (+IN khi nạp / thu nhập "Cho vào Quỹ", −OUT khi rút / chi tiêu "Rút từ Quỹ").
+  // Không cộng chuyển khoản vào ví loại SAVINGS (như TK Siêu lãi ngày MB) vì đó
+  // là tiền bán máy đỗ tạm chờ trả thẻ, không phải tiền tiết kiệm.
   if (tx.fundFlow === 'IN') return tx.amount;
-  if (tx.type !== TransactionType.TRANSFER || !tx.toWalletId) return 0;
-  const toSavings = walletById.get(tx.toWalletId)?.type === WalletType.SAVINGS;
-  const fromSavings = tx.walletId && walletById.get(tx.walletId)?.type === WalletType.SAVINGS;
-  return toSavings && !fromSavings ? tx.amount : 0;
+  if (tx.fundFlow === 'OUT') return -tx.amount;
+  return 0;
 }
 
 export function freeCash(wallets: Wallet[]) {
@@ -44,11 +45,20 @@ export function freeCash(wallets: Wallet[]) {
 // được sửa tay qua ví nữa.
 export const COMMON_SAVINGS_FUND_INITIAL = 5_000_000;
 
+export function isCommonSavingsFundWalletName(name: string): boolean {
+  const normalized = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+  return normalized === 'quy tiet kiem' || normalized === 'quy tiet kiem chung';
+}
+
 // Số dư quỹ = số ban đầu + các khoản nạp vào − các khoản rút ra, tính từ các
 // giao dịch có gắn fundFlow (thu nhập "Cho vào Quỹ", chi tiêu "Rút từ Quỹ",
 // giao dịch nạp/rút quỹ). Quỹ không sửa tay — chỉ đổi bằng giao dịch.
-export function commonSavingsFund(transactions: ReadonlyArray<Pick<Transaction, 'fundFlow' | 'amount'>>) {
-  let fund = COMMON_SAVINGS_FUND_INITIAL;
+export function commonSavingsFund(
+  transactions: ReadonlyArray<Pick<Transaction, 'fundFlow' | 'amount'>>,
+  initialFund: number = COMMON_SAVINGS_FUND_INITIAL,
+) {
+  let fund = Number.isFinite(initialFund) ? initialFund : COMMON_SAVINGS_FUND_INITIAL;
   for (const tx of transactions) {
     if (!tx || !tx.fundFlow || !Number.isFinite(tx.amount)) continue;
     fund += tx.fundFlow === 'IN' ? tx.amount : -tx.amount;

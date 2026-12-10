@@ -165,7 +165,7 @@ export class CloudDbManager {
 
 export function financeDataForClient(data: FamilyData): SyncPayload {
   const { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds, deletedCategoryIds,
-    deletedMemberIds, lastUpdated, updatedBy } = data;
+    deletedMemberIds, commonFundInitial, commonFundInitialUpdatedAt, lastUpdated, updatedBy } = data;
   return { wallets, transactions, categories, members, deletedTxIds, deletedWalletIds, deletedCategoryIds,
-    deletedMemberIds, lastUpdated, updatedBy };
+    deletedMemberIds, commonFundInitial, commonFundInitialUpdatedAt, lastUpdated, updatedBy };
 }

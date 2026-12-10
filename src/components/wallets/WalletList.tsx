@@ -64,6 +64,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [deletingWallet, setDeletingWallet] = useState<Wallet>();
   const [deleteError, setDeleteError] = useState('');
+  const [createError, setCreateError] = useState('');
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
 
   // Form state thêm ví mới
@@ -113,6 +114,7 @@ export const WalletList: React.FC<WalletListProps> = ({
   const handleCreateWallet = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    setCreateError('');
 
     const balanceNum = parseNumberInput(initialBalance);
     const finalBal = type === WalletType.CREDIT ? -Math.abs(balanceNum) : balanceNum;
@@ -120,49 +122,55 @@ export const WalletList: React.FC<WalletListProps> = ({
     const stmtDayNum = type === WalletType.CREDIT ? parseInt(statementDay, 10) || 10 : undefined;
     const dueDayNum = type === WalletType.CREDIT ? parseInt(dueDay, 10) || 25 : undefined;
 
-    addWallet({
-      name: name.trim(),
-      type,
-      owner,
-      initialBalance: finalBal,
-      balance: finalBal,
-      reserveForCardPayments: type !== WalletType.CREDIT && reserveAll,
-      currency: 'VND',
-      color,
-      bankId:
-        type === WalletType.CHECKING || type === WalletType.CREDIT
-          // Chưa chọn ngân hàng mà tên có nhắc ngân hàng (vd "MB •4433") thì
-          // lấy theo tên, để thư Gmail còn tự khớp được với ví/thẻ này.
-          ? getBankBranding(bankId, name.trim()).id
-          : undefined,
-      icon:
-        type === WalletType.CREDIT
-          ? 'CreditCard'
-          : type === WalletType.SAVINGS
-          ? 'PiggyBank'
-          : type === WalletType.CASH
-          ? 'Banknote'
-          : 'Landmark',
-      creditLimit: limitNum,
-      statementDay: stmtDayNum,
-      dueDay: dueDayNum,
-      gracePeriodDays: 45,
-      accountNumber:
-        type === WalletType.CASH || type === WalletType.SAVINGS
-          ? undefined
-          : accountNumber.trim() || undefined,
-      cardHolder:
-        type === WalletType.CASH || type === WalletType.SAVINGS
-          ? undefined
-          : cardHolder.trim() || undefined,
-      isArchived: false,
-    });
+    try {
+      addWallet({
+        name: name.trim(),
+        type,
+        owner,
+        initialBalance: finalBal,
+        balance: finalBal,
+        reserveForCardPayments: type !== WalletType.CREDIT && reserveAll,
+        currency: 'VND',
+        color,
+        bankId:
+          type === WalletType.CHECKING || type === WalletType.CREDIT
+            // Chưa chọn ngân hàng mà tên có nhắc ngân hàng (vd "MB •4433") thì
+            // lấy theo tên, để thư Gmail còn tự khớp được với ví/thẻ này.
+            ? getBankBranding(bankId, name.trim()).id
+            : undefined,
+        icon:
+          type === WalletType.CREDIT
+            ? 'CreditCard'
+            : type === WalletType.SAVINGS
+            ? 'PiggyBank'
+            : type === WalletType.CASH
+            ? 'Banknote'
+            : 'Landmark',
+        creditLimit: limitNum,
+        statementDay: stmtDayNum,
+        dueDay: dueDayNum,
+        gracePeriodDays: 45,
+        accountNumber:
+          type === WalletType.CASH || type === WalletType.SAVINGS
+            ? undefined
+            : accountNumber.trim() || undefined,
+        cardHolder:
+          type === WalletType.CASH || type === WalletType.SAVINGS
+            ? undefined
+            : cardHolder.trim() || undefined,
+        isArchived: false,
+      });
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Không thể tạo ví này.');
+      return;
+    }
 
     setName('');
     setInitialBalance('');
     setReserveAll(false);
     setAccountNumber('');
     setCardHolder('');
+    setCreateError('');
     setIsAddModalOpen(false);
   };
 
@@ -442,7 +450,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                       {isSavings && (
                         <>
                           <PiggyBank className="w-3.5 h-3.5" />
-                          <span>Quỹ Tiết Kiệm</span>
+                          <span>TK Tiết Kiệm / Siêu Lãi</span>
                         </>
                       )}
                     </span>
@@ -506,7 +514,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                   )}
                   {!isCredit && wallet.reserveForCardPayments && <p className="text-xs font-semibold">Dành trả thẻ</p>}
                   {isSavings && !wallet.reserveForCardPayments && (
-                    <p className="text-xs opacity-85 font-semibold">Tích lũy tài sản gia đình</p>
+                    <p className="text-xs opacity-85 font-semibold">Tài khoản tiết kiệm / lãi ngày</p>
                   )}
                 </div>
               </div>
@@ -521,7 +529,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                         : isCash
                         ? 'Tiền mặt hiện có:'
                         : isSavings
-                        ? 'Tổng tiền tích lũy:'
+                        ? 'Số dư tài khoản:'
                         : 'Số dư khả dụng:'}
                     </span>
                     <div className="text-2xl sm:text-3xl font-semibold tracking-tight mt-0.5">
@@ -581,7 +589,7 @@ export const WalletList: React.FC<WalletListProps> = ({
 
       {/* 4. Modal Thêm Ví / Thẻ Mới (Flat White) */}
       {isAddModalOpen && (
-        <WalletDialog title="Thêm Ví / Thẻ Ngân Hàng Mới" onClose={() => setIsAddModalOpen(false)}>
+        <WalletDialog title="Thêm Ví / Thẻ Ngân Hàng Mới" onClose={() => { setIsAddModalOpen(false); setCreateError(''); }}>
             <form onSubmit={handleCreateWallet} className="mt-4 space-y-4">
               {/* Loại ví & Chủ sở hữu */}
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -592,13 +600,13 @@ export const WalletList: React.FC<WalletListProps> = ({
                   <select
                     id="new-wallet-type"
                     value={type}
-                    onChange={(e) => setType(e.target.value as WalletType)}
+                    onChange={(e) => { setType(e.target.value as WalletType); setCreateError(''); }}
                     className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-white/10 dark:border-white/10 font-bold"
                   >
                     <option value={WalletType.CHECKING}>🏦 TK / Thẻ Ngân hàng</option>
                     <option value={WalletType.CREDIT}>💳 Thẻ Tín Dụng</option>
                     <option value={WalletType.CASH}>💵 Ví Tiền Mặt</option>
-                    <option value={WalletType.SAVINGS}>🐷 Quỹ Tiết Kiệm</option>
+                    <option value={WalletType.SAVINGS}>🏦 Tài khoản tiết kiệm / Siêu lãi</option>
                   </select>
                 </div>
 
@@ -622,6 +630,12 @@ export const WalletList: React.FC<WalletListProps> = ({
                   </select>
                 </div>
               </div>
+
+              {type === WalletType.SAVINGS && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  Chỉ dùng cho tài khoản ngân hàng có số dư riêng (như TK Siêu lãi ngày MB). <strong>Không tạo ví cho Quỹ tiết kiệm chung</strong> — tiền quỹ nằm lẫn trong tài khoản nên hãy dùng nút Nạp/Rút ở thẻ Quỹ tiết kiệm chung để tránh tính trùng tài sản.
+                </p>
+              )}
 
               {(type === WalletType.CHECKING || type === WalletType.CREDIT) && (
                 <div>
@@ -666,10 +680,10 @@ export const WalletList: React.FC<WalletListProps> = ({
                       ? 'VD: Tài khoản MB (Nam)'
                       : type === WalletType.CASH
                       ? 'VD: Ví Tiền Mặt'
-                      : 'VD: Quỹ Tiết Kiệm Chung'
+                      : 'VD: TK Siêu lãi ngày MB'
                   }
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => { setName(e.target.value); setCreateError(''); }}
                   className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-white/10 dark:border-white/10 font-bold"
                 />
               </div>
@@ -777,7 +791,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     {type === WalletType.CASH
                       ? 'Số dư tiền mặt ban đầu (VND)'
                       : type === WalletType.SAVINGS
-                      ? 'Số tiền tiết kiệm ban đầu (VND)'
+                      ? 'Số dư tài khoản ban đầu (VND)'
                       : 'Số dư khả dụng ban đầu (VND)'}
                   </label>
                   <input
@@ -815,11 +829,13 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </div>
               </div>}
 
+              {createError && <p role="alert" className="text-sm font-semibold text-rose-600 dark:text-rose-400">{createError}</p>}
+
               {/* Submit Buttons */}
               <div className="flex space-x-3 pt-3">
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
+                  onClick={() => { setIsAddModalOpen(false); setCreateError(''); }}
                   className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-bold hover:bg-slate-300 cursor-pointer"
                 >
                   Hủy

@@ -48,6 +48,8 @@ export async function POST(req: NextRequest) {
       deletedWalletIds,
       deletedCategoryIds,
       deletedMemberIds,
+      commonFundInitial,
+      commonFundInitialUpdatedAt,
       updatedBy = 'DEVICE',
     } = body;
     const familyCode = familyScope(body.familyCode);
@@ -66,6 +68,9 @@ export async function POST(req: NextRequest) {
       deletedWalletIds,
       deletedCategoryIds,
       deletedMemberIds,
+      ...(typeof commonFundInitial === 'number' && Number.isFinite(commonFundInitial)
+        ? { commonFundInitial, commonFundInitialUpdatedAt }
+        : {}),
       updatedBy,
     });
 
@@ -197,7 +202,11 @@ async function triggerPushNotificationsInBackground({
         let title = '';
         let body = '';
 
-        if (tx.type === 'INCOME') {
+        if (tx.fundOnly) {
+          const fundIn = tx.fundFlow === 'IN';
+          title = fundIn ? `🐷 Nạp Quỹ tiết kiệm: +${amountStr}` : `🐷 Rút Quỹ tiết kiệm: -${amountStr}`;
+          body = `${memberName} vừa ${fundIn ? 'nạp' : 'rút'} ${amountStr} ${fundIn ? 'vào' : 'từ'} Quỹ tiết kiệm chung${tx.note ? ` (${tx.note})` : ''}`;
+        } else if (tx.type === 'INCOME') {
           title = `💵 Thu nhập mới: +${amountStr}`;
           body = `${memberName} vừa ghi nhận thu nhập: ${catOrNote} (+${amountStr}) vào ${walletName}`;
         } else if (tx.type === 'TRANSFER') {
@@ -272,7 +281,7 @@ async function triggerPushNotificationsInBackground({
           const memberName = getMemberDisplayName(delTx.member as string);
           const amountStr = formatVND(delTx.amount);
           const catOrNote = getCategoryName(delTx.categoryId, delTx.note);
-          const walletName = getWalletName(delTx.walletId);
+          const walletName = delTx.fundOnly ? 'Quỹ tiết kiệm chung' : getWalletName(delTx.walletId);
 
           const title = `🗑️ Xóa giao dịch: ${amountStr}`;
           const body = `${memberName} vừa xóa giao dịch "${catOrNote}" (${amountStr}) khỏi ${walletName}. Tổng tiền đã được tính lại.`;
