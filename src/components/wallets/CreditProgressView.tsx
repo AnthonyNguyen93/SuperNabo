@@ -1,8 +1,8 @@
 'use client';
 
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { creditCapacity, creditProgress } from '@/lib/utils/creditInsights';
-import { formatVND } from '@/lib/utils/formatters';
+import { cashbackTagLabel, creditCapacity, creditProgress } from '@/lib/utils/creditInsights';
+import { formatDisplayDate, formatVND } from '@/lib/utils/formatters';
 import type { Wallet } from '@/types';
 
 export function CreditProgressView({ wallet, details = false, compact = false }: { wallet: Wallet; details?: boolean; compact?: boolean }) {
@@ -21,7 +21,7 @@ export function CreditProgressView({ wallet, details = false, compact = false }:
     <p>Doanh số kỳ sao kê <strong>{progress.cycle ? formatVND(progress.spend) : 'Chưa có ngày chốt'}</strong></p>
     {progress.rewards.map(({ rule, reward, remainingSpend }, index) => (
       <div key={index} className="space-y-1 border-t border-slate-200 pt-2 dark:border-slate-700">
-        <p className="break-words font-semibold">{rule.applicableTags.join(', ')} · {rule.capPeriod === 'STATEMENT_CYCLE' ? 'Kỳ sao kê' : 'Tháng dương lịch'}</p>
+        <p className="break-words font-semibold">{rule.applicableTags.map(cashbackTagLabel).join(', ')} · {rule.capPeriod === 'STATEMENT_CYCLE' ? 'Kỳ sao kê' : 'Tháng dương lịch'}</p>
         <p>{progress.cycle ? `${formatVND(progress.spend)} / ${formatVND(rule.minCycleSpend)}` : 'Cần cấu hình ngày chốt sao kê'}
           {remainingSpend ? ` · Còn thiếu ${formatVND(remainingSpend)}` : ''}</p>
         <progress aria-label="Tiến độ doanh số" className="block h-2 w-full accent-indigo-600" max={Math.max(1, rule.minCycleSpend)}
@@ -35,7 +35,7 @@ export function CreditProgressView({ wallet, details = false, compact = false }:
       <dt>Dư nợ đã chốt</dt><dd>{progress.statementBalance === undefined ? 'Chưa cập nhật' : formatVND(progress.statementBalance)}</dd>
       <dt>Chưa lên sao kê</dt><dd>{progress.unbilledBalance === undefined ? 'Chưa cập nhật' : formatVND(progress.unbilledBalance)}</dd>
       {wallet.creditDetails?.annualFeeWaiverTarget !== undefined && <>
-        <dt>Mốc miễn phí thường niên</dt><dd>{formatVND(progress.annualSpend)} / {formatVND(wallet.creditDetails.annualFeeWaiverTarget)} {wallet.creditDetails.annualFeeMilestoneDate && `· ${wallet.creditDetails.annualFeeMilestoneDate}`}</dd>
+        <dt>Mốc miễn phí thường niên</dt><dd>{formatVND(progress.annualSpend)} / {formatVND(wallet.creditDetails.annualFeeWaiverTarget)} {wallet.creditDetails.annualFeeMilestoneDate && `· ${formatDisplayDate(wallet.creditDetails.annualFeeMilestoneDate)}`}</dd>
       </>}
       {wallet.creditDetails?.annualFeeNote && <><dt>Ghi chú phí</dt><dd className="whitespace-pre-wrap break-words">{wallet.creditDetails.annualFeeNote}</dd></>}
     </dl>}

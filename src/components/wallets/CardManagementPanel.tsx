@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { cashbackTags, creditCapacity, validCashbackRule } from '@/lib/utils/creditInsights';
+import { cashbackTagLabel, cashbackTags, creditCapacity, validCashbackRule } from '@/lib/utils/creditInsights';
 import { CreditProgressView } from './CreditProgressView';
 import { CashbackRule, Wallet } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -26,7 +26,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
   const missing = 'Chưa cập nhật';
   const debitLabel = details?.autoDebitMode ?
     { FULL:'Toàn bộ sao kê', MINIMUM:'Tối thiểu', NONE:'Tắt' }[details.autoDebitMode] : details?.autopayNote;
-  const field = 'w-full p-2 rounded-lg border border-slate-300 bg-white text-slate-900 dark:bg-slate-800 dark:text-white';
+  const field = 'w-full min-h-11 p-2 rounded-lg border border-slate-300 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white';
 
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -75,7 +75,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
 
   return <section className="p-4 border-b border-slate-200 dark:border-slate-700 space-y-3 text-sm">
     <nav aria-label="Thông tin thẻ" className="flex flex-wrap gap-2">
-      {([['overview', 'Tổng quan'], ['statement', 'Sao kê & nhắc hạn'], ['cashback', 'Cashback & thể lệ']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => {setTab(id); setEditing(false); setError('');}} className={`px-3 py-2 rounded-lg border ${tab === id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'border-slate-300'}`}>{label}</button>)}
+      {([['overview', 'Tổng quan'], ['statement', 'Sao kê & nhắc hạn'], ['cashback', 'Cashback & thể lệ']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => {setTab(id); setEditing(false); setError('');}} className={`min-h-11 px-3 py-2 rounded-lg border ${tab === id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'border-slate-300 dark:border-slate-700'}`}>{label}</button>)}
     </nav>
     {tab === 'overview' && <CreditProgressView wallet={wallet} details/>}
     {tab === 'overview' && !editing && <dl className="grid grid-cols-2 gap-3">
@@ -89,7 +89,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
       <dt>Trích nợ tự động</dt><dd>{debitLabel || missing}</dd>
     </dl>}
     {tab === 'statement' && !editing && <>
-      <dl className="grid grid-cols-2 gap-2"><dt>Kỳ sao kê</dt><dd>{details?.statement?.period || missing}</dd><dt>Dư nợ sao kê</dt><dd>{details?.statement ? formatVND(details.statement.amount) : missing}</dd><dt>Đã trả cho kỳ này</dt><dd>{details?.statement ? formatVND(details.statement.paid) : missing}</dd><dt>Còn phải thanh toán</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd><dt>Hạn trả thực tế</dt><dd>{details?.statement?.dueDate || missing}</dd></dl>
+      <dl className="grid grid-cols-2 gap-2"><dt>Kỳ sao kê</dt><dd>{details?.statement?.period || missing}</dd><dt>Dư nợ sao kê</dt><dd>{details?.statement ? formatVND(details.statement.amount) : missing}</dd><dt>Đã trả cho kỳ này</dt><dd>{details?.statement ? formatVND(details.statement.paid) : missing}</dd><dt>Còn phải thanh toán</dt><dd className="font-bold">{remaining === undefined ? missing : formatVND(remaining)}</dd><dt>Hạn trả thực tế</dt><dd>{details?.statement?.dueDate ? formatDisplayDate(details.statement.dueDate) : missing}</dd></dl>
       {nextDue && (Math.max(0, -wallet.balance) > 0 || (remaining ?? 0) > 0) && <p className="text-xs">Hạn dự kiến theo cấu hình {formatDisplayDate(nextDue)}. {details?.reviewScheduleEnabled && 'Đã bật nhắc kiểm tra theo lịch dự kiến.'}</p>}
       <p className="text-xs text-slate-500">{details?.remindersEnabled ? 'Đã chọn nhắc trước 5, 3, 1 ngày và đúng hạn.' : 'Nhắc hạn đang tắt cho thẻ này.'} Lịch gửi cần máy chủ được kích hoạt và thiết bị đăng ký thông báo; bản xem thử không gửi.</p>
     </>}
@@ -98,7 +98,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
       <CreditProgressView wallet={wallet}/>
       {!details?.cashbackRules?.some(validCashbackRule) && <p>Thêm quy tắc theo thể lệ đã xác nhận để theo dõi tiến độ hoàn tiền.</p>}
     </>}
-    {!editing && <button type="button" className="px-3 py-2 border rounded-lg" onClick={() => {setRules(details?.cashbackRules || []);setEditing(true);}}>Cập nhật thông tin</button>}
+    {!editing && <button type="button" className="min-h-11 px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg" onClick={() => {setRules(details?.cashbackRules || []);setEditing(true);}}>Cập nhật thông tin</button>}
     {editing && <form onSubmit={save} className="space-y-3">
       {tab === 'overview' ? <>
         <label className="block">Hạn mức riêng (đ)<input name="limit" inputMode="numeric" defaultValue={wallet.creditLimit} className={field}/></label>
@@ -108,7 +108,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
           Nhắc kiểm tra sao kê theo ngày dự kiến, kể cả khi chưa có số tiền phải trả.</label>
       </> : tab === 'statement' ? <>
         <label className="block">Kỳ sao kê<input name="period" type="month" required defaultValue={details?.statement?.period} className={field}/></label>
-        <label className="block">Hạn trả thực tế<input name="dueDate" type="date" required defaultValue={details?.statement?.dueDate} className={field}/></label>
+        <label className="block">Hạn trả thực tế {details?.statement?.dueDate ? <span className="text-xs text-slate-500">({formatDisplayDate(details.statement.dueDate)})</span> : null}<input name="dueDate" type="date" required defaultValue={details?.statement?.dueDate} className={field}/></label>
         <label className="block">Dư nợ sao kê (đ)<input name="amount" inputMode="numeric" required defaultValue={details?.statement?.amount} className={field}/></label>
         <label className="block">Đã trả cho kỳ này (đ)<input name="paid" inputMode="numeric" required defaultValue={details?.statement?.paid ?? 0} className={field}/></label>
         <label className="flex items-start gap-2"><input name="remindersEnabled" type="checkbox" defaultChecked={details?.remindersEnabled === true}/>Nhắc trước 5, 3, 1 ngày và đúng hạn nếu kỳ này còn phải trả.</label>
@@ -123,22 +123,24 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
         <label className="block">Dư nợ đã chốt theo ngân hàng (đ)<input name="statementBalance" type="number" min="0" defaultValue={details?.statementBalance} className={field}/></label>
         <label className="block">Dư nợ chưa lên sao kê theo ngân hàng (đ)<input name="unbilledBalance" type="number" min="0" defaultValue={details?.unbilledBalance} className={field}/></label>
         <label className="block">Doanh số miễn phí thường niên (đ)<input name="annualTarget" type="number" min="0" defaultValue={details?.annualFeeWaiverTarget} className={field}/></label>
-        <label className="block">Ngày xét miễn phí thường niên<input name="annualDate" type="date" defaultValue={details?.annualFeeMilestoneDate} className={field}/></label>
+        <label className="block">Ngày xét miễn phí thường niên {details?.annualFeeMilestoneDate ? <span className="text-xs text-slate-500">({formatDisplayDate(details.annualFeeMilestoneDate)})</span> : null}<input name="annualDate" type="date" defaultValue={details?.annualFeeMilestoneDate} className={field}/></label>
         <label className="block">Thông tin phí thường niên<textarea name="annualFeeNote" defaultValue={details?.annualFeeNote} className={field}/></label>
         {rules.map((rule, index) => <CashbackRuleFields key={index} rule={rule} index={index} field={field}
           onChange={next => setRules(list => list.map((value, at) => at === index ? next : value))}
           onRemove={() => setRules(list => list.filter((_value, at) => at !== index))}/>)}
         <button type="button" disabled={rules.length >= 12}
           onClick={() => setRules([...rules, { rewardUnit: 'VND', capPeriod: 'STATEMENT_CYCLE', minCycleSpend: 0,
-            ratePercent: 1, capAmount: 0, applicableTags: ['all'] }])} className="block rounded-lg border px-3 py-2">Thêm quy tắc cashback</button>
+            ratePercent: 1, capAmount: 0, applicableTags: ['all'] }])} className="block min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2">Thêm quy tắc cashback</button>
         <label className="block">Cashback & thể lệ<textarea name="terms" rows={6} defaultValue={details?.cashbackTerms} className={field}/></label>
         <label className="block">Hạn mức dùng chung<input name="shared" defaultValue={details?.sharedLimitNote} className={field}/></label>
         <label className="block">Trích nợ tự động<input name="autopay" defaultValue={details?.autopayNote} className={field}/></label>
         <p className="text-xs text-slate-500">Ghi rõ tiền mặt hay điểm/xu, tỷ lệ, trần thưởng, điều kiện chi tiêu và chu kỳ. Không dùng cashback dự kiến để thay đổi dư nợ.</p>
       </>}
       {error && <p role="alert" className="text-rose-600">{error}</p>}
-      <button className="px-3 py-2 bg-slate-900 text-white rounded-lg">Lưu thông tin</button>
-      <button type="button" className="px-3 py-2" onClick={() => setEditing(false)}>Hủy</button>
+      <div className="flex gap-2">
+        <button className="min-h-11 px-4 py-2 bg-slate-900 text-white rounded-lg dark:bg-indigo-600">Lưu thông tin</button>
+        <button type="button" className="min-h-11 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700" onClick={() => setEditing(false)}>Hủy</button>
+      </div>
     </form>}
   </section>;
 }
@@ -146,7 +148,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
 function CashbackRuleFields({ rule, index, field, onChange, onRemove }: {
   rule: CashbackRule; index: number; field: string; onChange: (rule: CashbackRule) => void; onRemove: () => void;
 }) {
-  return <fieldset className="min-w-0 space-y-2 rounded-xl border p-3">
+  return <fieldset className="min-w-0 space-y-2 rounded-xl border border-slate-300 dark:border-slate-700 p-3">
     <legend className="font-semibold">Quy tắc cashback {index + 1}</legend>
     <label className="block">Đơn vị hoàn<select value={rule.rewardUnit} className={field}
       onChange={event => onChange({...rule, rewardUnit: event.target.value as CashbackRule['rewardUnit']})}>
@@ -163,9 +165,9 @@ function CashbackRuleFields({ rule, index, field, onChange, onRemove }: {
     <label className="block">Trần hoàn<input type="number" min="1" value={rule.capAmount || ''} required className={field}
       onChange={event => onChange({...rule,capAmount:Number(event.target.value)})}/></label>
     <div className="flex flex-wrap gap-2" role="group" aria-label="Nhóm chi tiêu">
-      {cashbackTags.map(tag => <label key={tag} className="inline-flex items-center gap-1"><input type="checkbox" checked={rule.applicableTags.includes(tag)}
-        onChange={event => onChange({...rule,applicableTags:event.target.checked ? [...rule.applicableTags,tag] : rule.applicableTags.filter(value => value !== tag)})}/>{tag}</label>)}
+      {cashbackTags.map(tag => <label key={tag} className="inline-flex min-h-9 items-center gap-1.5"><input type="checkbox" checked={rule.applicableTags.includes(tag)}
+        onChange={event => onChange({...rule,applicableTags:event.target.checked ? [...rule.applicableTags,tag] : rule.applicableTags.filter(value => value !== tag)})}/>{cashbackTagLabel(tag)}</label>)}
     </div>
-    <button type="button" onClick={onRemove} className="text-rose-700 dark:text-rose-300">Xóa quy tắc</button>
+    <button type="button" onClick={onRemove} className="min-h-10 text-rose-700 dark:text-rose-300">Xóa quy tắc</button>
   </fieldset>;
 }

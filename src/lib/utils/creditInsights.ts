@@ -9,6 +9,19 @@ const positiveMoney = (n: unknown): n is number => typeof n === 'number' && Numb
 
 export const cashbackTags: CashbackTag[] = ['shopee', 'tiktok', 'dining', 'supermarket', 'online', 'all'];
 
+export const CASHBACK_TAG_LABELS: Record<CashbackTag, string> = {
+  shopee: 'Shopee',
+  tiktok: 'TikTok',
+  dining: 'Ăn uống',
+  supermarket: 'Siêu thị',
+  online: 'Mua online',
+  all: 'Tất cả',
+};
+
+export function cashbackTagLabel(tag: CashbackTag): string {
+  return CASHBACK_TAG_LABELS[tag] || tag;
+}
+
 export function validCashbackRule(rule: CashbackRule): boolean {
   return Boolean(rule && ['VND', 'SHOPEE_XU'].includes(rule.rewardUnit) &&
     ['STATEMENT_CYCLE', 'CALENDAR_MONTH'].includes(rule.capPeriod) && positiveMoney(rule.minCycleSpend) &&

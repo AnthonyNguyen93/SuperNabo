@@ -43,6 +43,7 @@ import {
 import { inTransactionHistory } from '@/lib/utils/transactionHistory';
 import { inFinancialReport } from '@/lib/utils/financeFlows';
 import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
+import { WalletDialog } from '@/components/wallets/WalletDialog';
 import { FlowScopeToggle } from '@/components/dashboard/FlowScopeToggle';
 import { CashflowTrendChart } from '@/components/dashboard/CashflowTrendChart';
 
@@ -213,7 +214,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           <span className="text-[11px] uppercase font-bold text-slate-500 block">
             Tỷ Lệ Tích Lũy Túi
           </span>
-          <div className="text-base sm:text-lg font-bold text-amber-500 mt-1">
+          <div className="text-base sm:text-lg font-bold text-amber-700 dark:text-amber-400 mt-1">
             {pocketSavingsLabel(summary.totalIncome, summary.cashFlowNet ?? 0)}
           </div>
           <span className="text-[10px] text-slate-400 block mt-0.5">
@@ -400,8 +401,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
         <button
           type="button"
+          aria-expanded={isBudgetExpanded}
           onClick={() => setIsBudgetExpanded(!isBudgetExpanded)}
-          className="w-full flex items-center justify-between text-left cursor-pointer"
+          className="w-full min-h-11 flex items-center justify-between text-left cursor-pointer"
         >
           <div className="flex items-center space-x-2.5">
             <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0">
@@ -475,7 +477,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                     key={item.id}
                     className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col space-y-1.5 shadow-2xs"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center space-x-2.5 min-w-0">
                         <div
                           className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
@@ -488,7 +490,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                         </span>
                       </div>
 
-                      <div className="flex items-center space-x-2 shrink-0">
+                      <div className="flex items-center space-x-1.5 shrink-0">
                         <div className="text-right">
                           <span className="text-sm font-bold text-slate-900 dark:text-slate-100 block">
                             {formatVND(item.amount)}
@@ -502,11 +504,12 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
                         <button
                           type="button"
+                          aria-label={`Đặt hạn mức ngân sách cho ${item.name}`}
                           onClick={() => catObj && handleOpenBudgetModal(catObj)}
-                          className="w-8 h-8 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                           title="Đặt hạn mức ngân sách"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          <Edit3 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -548,7 +551,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0">
               <PieIcon className="w-4 h-4" />
             </div>
             <div>
@@ -556,7 +559,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                 Lịch Sử Giao Dịch Tháng {selectedMonth}/{selectedYear}
               </h3>
               <p className="text-xs text-slate-500">
-                Toàn bộ các khoản thu, chi và chuyển khoản phát sinh trong tháng
+                Toàn bộ các khoản thu, chi và chuyển khoản phát sinh trong tháng (chạm vào dòng để xem/sửa)
               </p>
             </div>
           </div>
@@ -564,7 +567,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
         <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
           <select value={historyWalletId} onChange={event => setHistoryWalletId(event.target.value)}
-            className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 dark:bg-slate-900">
+            className="min-w-0 max-w-full min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white px-3 py-2 text-sm dark:bg-slate-800">
             <option value="ALL">Tất cả ví và thẻ</option>
             {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select>
@@ -595,7 +598,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           }
 
           return (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 space-y-1 max-h-96 overflow-y-auto pr-1">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {monthTxs.map((tx) => {
                 const category = categories.find((c) => c.id === tx.categoryId);
                 const isExpense = tx.type === TransactionType.EXPENSE;
@@ -603,24 +606,32 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                 const isTransfer = tx.type === TransactionType.TRANSFER;
                 const isFund = Boolean(tx.fundOnly);
                 const fundIn = tx.fundFlow === 'IN';
+                const rowTitle = isFund
+                  ? (fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung')
+                  : isTransfer
+                  ? 'Chuyển tiền / Trả nợ'
+                  : categoryDisplayName(category, members) || 'Chi tiêu khác';
 
                 return (
                   <div
                     key={tx.id}
-                    className="py-2.5 flex items-center justify-between cursor-pointer"
+                    className="py-3 flex items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-xl px-1 -mx-1 transition-colors"
                     role="button"
                     tabIndex={0}
                     onClick={() => onViewTransaction?.(tx)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewTransaction?.(tx); }
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        onViewTransaction?.(tx);
+                      }
                     }}
                   >
-                    <div className="flex items-center space-x-3 min-w-0">
+                    <div className="flex items-start space-x-2.5 min-w-0 flex-1">
                       <div
-                        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
                         style={{
-                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#3b82f620',
-                          color: isFund ? '#0d9488' : category?.color || '#3b82f6',
+                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#4f46e520',
+                          color: isFund ? '#0d9488' : category?.color || '#4f46e5',
                         }}
                       >
                         {isFund ? (
@@ -629,66 +640,63 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                           <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-4 h-4" />
                         )}
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center space-x-1.5">
-                          <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
-                            {isFund
-                              ? (fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung')
-                              : isTransfer
-                              ? 'Chuyển tiền / Trả nợ'
-                              : categoryDisplayName(category, members) || 'Chi tiêu khác'}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 min-w-0">
+                            {rowTitle}
                           </span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600">
-                            {getMemberLabel(tx.member, members).name}
+                          <span
+                            className={`text-sm font-bold shrink-0 whitespace-nowrap ${
+                              isFund
+                                ? (fundIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')
+                                : isIncome
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : isExpense
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-indigo-600 dark:text-indigo-400'
+                            }`}
+                          >
+                            {isFund
+                              ? (fundIn ? `+${formatVND(tx.amount)}` : `−${formatVND(tx.amount)}`)
+                              : isTransfer
+                              ? formatVND(tx.amount)
+                              : isExpense
+                              ? `−${formatVND(tx.amount)}`
+                              : `+${formatVND(tx.amount)}`}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-400 truncate mt-0.5 font-normal">
-                          {tx.note || (isFund ? 'Quỹ tiết kiệm chung' : 'Không có ghi chú')} • {formatDisplayDate(tx.date)}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="text-[11px] px-1.5 py-0.5 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                            {getMemberLabel(tx.member, members).name}
+                          </span>
+                          <span className="truncate min-w-0">
+                            {tx.note || (isFund ? 'Quỹ tiết kiệm chung' : 'Không có ghi chú')} • {formatDisplayDate(tx.date)}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0 ml-3 flex items-center space-x-1.5 sm:space-x-2">
-                      <div>
-                        <span
-                          className={`text-sm font-bold block ${
-                            isFund
-                              ? (fundIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')
-                              : isIncome
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : isExpense
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {isFund
-                            ? (fundIn ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`)
-                            : isTransfer
-                            ? formatVND(tx.amount)
-                            : isExpense
-                            ? `-${formatVND(tx.amount)}`
-                            : `+${formatVND(tx.amount)}`}
-                        </span>
-                      </div>
-
+                    <div className="hidden sm:flex items-center space-x-1 shrink-0">
                       {onEditTransaction && (
                         <button
                           type="button"
+                          aria-label="Sửa giao dịch"
                           onClick={(e) => { e.stopPropagation(); onEditTransaction(tx); }}
-                          className="w-7 h-7 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                          className="w-11 h-11 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                           title="Sửa giao dịch"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          <Edit3 className="w-4 h-4" />
                         </button>
                       )}
 
                       <button
                         type="button"
+                        aria-label="Xóa giao dịch"
                         onClick={(e) => { e.stopPropagation(); onDeleteTransaction(tx.id); }}
-                        className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                        className="w-11 h-11 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                         title="Xóa giao dịch"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -701,63 +709,38 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
       {/* Modal Cài Đặt Hạn Mức Ngân Sách */}
       {editingBudgetCat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
-          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-xl border-2 border-slate-300 dark:border-slate-700 animate-slide-up">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center space-x-2">
-                <span
-                  className="w-7 h-7 rounded-lg flex items-center justify-center"
-                  style={{
-                    backgroundColor: `${editingBudgetCat.color}20`,
-                    color: editingBudgetCat.color,
-                  }}
-                >
-                  <CategoryIcon name={editingBudgetCat.icon} className="w-3.5 h-3.5" />
-                </span>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                  Ngân Sách: {editingBudgetCat.name}
-                </h3>
-              </div>
-              <button
-                onClick={() => setEditingBudgetCat(null)}
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+        <WalletDialog title={`Ngân Sách: ${editingBudgetCat.name}`} onClose={() => setEditingBudgetCat(null)}>
+          <form onSubmit={handleSaveBudget} className="mt-4 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Hạn mức chi tiêu tháng (VND)
+              </label>
+              <input
+                type="number"
+                placeholder="VD: 5000000 (0 để hủy hạn mức)"
+                value={budgetAmountStr}
+                onChange={(e) => setBudgetAmountStr(e.target.value)}
+                className="w-full min-h-11 px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+              />
             </div>
 
-            <form onSubmit={handleSaveBudget} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Hạn mức chi tiêu tháng (VND)
-                </label>
-                <input
-                  type="number"
-                  placeholder="VD: 5000000 (0 để hủy hạn mức)"
-                  value={budgetAmountStr}
-                  onChange={(e) => setBudgetAmountStr(e.target.value)}
-                  className="w-full min-h-[42px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-bold"
-                />
-              </div>
-
-              <div className="flex space-x-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingBudgetCat(null)}
-                  className="flex-1 min-h-[40px] py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 min-h-[40px] py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
-                >
-                  Lưu Ngân Sách
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="flex space-x-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingBudgetCat(null)}
+                className="flex-1 min-h-11 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-sm font-semibold hover:bg-slate-200 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="flex-1 min-h-11 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
+              >
+                Lưu Ngân Sách
+              </button>
+            </div>
+          </form>
+        </WalletDialog>
       )}
     </div>
   );

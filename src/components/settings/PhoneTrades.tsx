@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import { TransactionType, type Transaction, type Wallet } from '@/types';
 import { prefillPhoneTrade } from '@/lib/utils/bankTriage';
 import { vietnamDate } from '@/lib/utils/calendar';
-import { formatVND } from '@/lib/utils/formatters';
+import { formatDisplayDate, formatVND } from '@/lib/utils/formatters';
 import { phoneDisplayName, phoneNetProfit, summarizeMonth, type PhoneTrade } from '@/lib/utils/phoneNotebook';
 import { PhonePassForm, PhoneTradeForm } from './PhoneTradeForm';
 import { actionClass, fieldClass } from './NotebookFields';
 
-const secondary = 'rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-40';
+const secondary = 'min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold disabled:opacity-40';
 
 export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, onRecognize, focusTrade, bankTransaction, disabled, onEditingChange }: {
   trades: PhoneTrade[];
@@ -117,7 +117,7 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, o
           setEditing(isBankSale && !phone ? null : prefillPhoneTrade(bankTransaction, bankWallet, phone));
         }}>
           <option value="">{isBankSale ? 'Chọn máy' : 'Tạo bản ghi máy mới'}</option>
-          {attachable.map(phone => <option key={phone.id} value={phone.id}>{phoneDisplayName(phone)} · {phone.purchased}</option>)}
+          {attachable.map(phone => <option key={phone.id} value={phone.id}>{phoneDisplayName(phone)} · {formatDisplayDate(phone.purchased)}</option>)}
         </select>
       </label>
     )}
@@ -152,10 +152,10 @@ export function PhoneTrades({ trades, wallets, transactions, onSave, onDelete, o
             <span className="rounded-lg border px-2 py-1 text-xs font-semibold">{sold ? 'Đã pass' : 'Chưa pass'}</span>
           </div>
           <p className="text-sm">+1 · Mua {formatVND(phone.cost)}<span className="block text-xs text-slate-600 dark:text-slate-300">
-            {phone.purchased}{phone.card ? ` · ${phone.card}` : ''}</span></p>
+            {formatDisplayDate(phone.purchased)}{phone.card ? ` · ${phone.card}` : ''}</span></p>
           {!linkedPurchase && <p className="text-xs text-amber-800 dark:text-amber-300">Chưa có giao dịch mua trong lịch sử. Mở Sửa thông tin để gắn hoặc ghi nhận giao dịch.</p>}
           {sold && <p className="text-sm">Thu {formatVND(phone.sale)} · {margin < 0 ? 'Lỗ' : margin > 0 ? 'Lời' : 'Hòa vốn'}{margin !== 0 && ` ${formatVND(Math.abs(margin))}`}
-            <span className="block text-xs text-slate-600 dark:text-slate-300">{phone.sold}</span></p>}
+            <span className="block text-xs text-slate-600 dark:text-slate-300">{formatDisplayDate(phone.sold)}</span></p>}
           {phone.cashback > 0 && <p className="text-sm">Hoàn thẻ ghi trong sổ {formatVND(phone.cashback)}{!sold && ' · chưa tính vào lãi máy đã pass'}</p>}
           <div className="flex flex-wrap gap-2">
             {!sold && passId !== phone.id && <button type="button" disabled={disabled} className={actionClass}

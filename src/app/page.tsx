@@ -209,7 +209,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
       {/* Main Content Area (Responsive max-w-4xl centered) */}
       <main className={`flex-1 w-full mx-auto px-4 pt-4 pb-safe-nav ${activeTab === 'dashboard' ? 'max-w-7xl' : 'max-w-4xl'}`}>
-        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900">BẢN PREVIEW — Dữ liệu thử riêng, mở trực tiếp để kiểm tra.</p>}
+        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200">BẢN PREVIEW — Dữ liệu thử riêng, mở trực tiếp để kiểm tra.</p>}
         {negativeWallets.length > 0 && <div role="status" className="mb-4 break-words rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           <span className="font-semibold">Ví đang âm</span> · {negativeWallets.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
         </div>}

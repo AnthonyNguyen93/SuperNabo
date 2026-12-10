@@ -63,3 +63,31 @@ export function gmailFeedback(result: GmailSyncResult) {
   const count = result.added ? `+${result.added} giao dịch mới từ Gmail` : '';
   return result.status === 'partial' ? [count, 'Gmail còn thư cần quét'].filter(Boolean).join(' · ') : count;
 }
+
+// Xác định lần quét gần nhất giữa quét tay và lịch tự động: so manualLastAt với
+// lastSyncedAt (lần quét tự động hoàn tất), không dùng lastConnectedAt của nút
+// "Kiểm tra kết nối IMAP".
+export function resolveLatestGmailScan(data: {
+  lastAttemptAt?: string;
+  lastSyncedAt?: string;
+  manualLastAt?: string;
+  manualChecked?: number;
+  manualAdded?: number;
+  mailboxes?: { lastSyncedAt?: string; checked?: number; added?: number }[];
+}) {
+  const mailboxes = data.mailboxes || [];
+  const cronLastAt = mailboxes.flatMap(mailbox => mailbox.lastSyncedAt || []).sort().at(-1) || data.lastSyncedAt;
+  const manualIsLatest = Boolean(data.manualLastAt) && (!cronLastAt || (data.manualLastAt ?? '') >= cronLastAt);
+  const scannedMailboxes = mailboxes.filter(mailbox => mailbox.checked !== undefined);
+  const totalChecked = manualIsLatest
+    ? (data.manualChecked ?? 0)
+    : scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.checked ?? 0), 0);
+  const totalAdded = manualIsLatest
+    ? (data.manualAdded ?? 0)
+    : scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.added ?? 0), 0);
+  const latestScanAt = [data.lastAttemptAt, data.manualLastAt, cronLastAt]
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1);
+  return { cronLastAt, manualIsLatest, scannedMailboxes, totalChecked, totalAdded, latestScanAt };
+}

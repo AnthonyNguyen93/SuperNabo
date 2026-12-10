@@ -8,7 +8,7 @@ import { TransactionType, WalletType } from '@/types';
 import { sourceWallets, transferPair } from '@/lib/parser/walletMatching';
 import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { fallbackCategory, matchCategory } from '@/lib/utils/autoCategorize';
-import { formatVND } from '@/lib/utils/formatters';
+import { formatDisplayDate, formatVND } from '@/lib/utils/formatters';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { X, Zap, Check, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, Sparkles, Plus, CornerDownLeft } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -51,6 +51,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   const [threshold, setThreshold] = useState<number | undefined>(sandbox ? defaultManualTriageThreshold : undefined);
   const [approvedDeficit, setApprovedDeficit] = useState('');
   const [approvedCredit, setApprovedCredit] = useState('');
+  const [formError, setFormError] = useState('');
 
   const defaultMember = members.find((m) => m.isDefault)?.id || members[0]?.id || 'FAMILY';
   const prevIsOpenRef = React.useRef(false);
@@ -61,9 +62,24 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
       setItems([]);
       setRejected([]);
       setApprovedCredit('');
+      setFormError('');
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen || sandbox) return;
@@ -87,6 +103,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   // Reparse only after input changes so background sync cannot discard review edits.
   const parseText = (text: string) => {
     setRawText(text);
+    setFormError('');
     const batch = SmartMultiParser.parseBatch(text, wallets, categories, defaultMember, undefined, members);
     setItems(batch.items);
     setRejected(batch.rejected);
@@ -100,23 +117,25 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   const pendingCount = threshold === undefined ? 0 : items.filter(item => needsManualBankTriage(item, threshold)).length;
 
   const handleUpdateItem = (id: string, updates: Partial<ParsedItem>) => {
+    setFormError('');
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
   };
 
   const handleRemoveItem = (id: string) => {
     playTapSound('delete');
+    setFormError('');
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleSaveAllTransactions = () => {
     if (threshold === undefined || unconfirmedDeficit || rejected.length || (creditConfirmation && approvedCredit !== creditConfirmation)) return;
     if (items.length === 0) {
-      alert('Chưa có giao dịch nào được nhận diện');
+      setFormError('Chưa có giao dịch nào được nhận diện.');
       return;
     }
 
     if (items.some(item => item.amount > maxManualTransactionVnd)) {
-      alert(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
+      setFormError(`Tối đa ${formatVND(maxManualTransactionVnd)} cho mỗi giao dịch nhập tay.`);
       return;
     }
     const invalid = items.some(item => !Number.isSafeInteger(item.amount) || item.amount <= 0 ||
@@ -124,10 +143,11 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
       (item.type === TransactionType.TRANSFER && (item.walletId === item.toWalletId ||
         !wallets.some(wallet => !wallet.isArchived && wallet.id === item.toWalletId))));
     if (invalid) {
-      alert('Kiểm tra ngày, ví nguồn và ví đích của tất cả giao dịch trước khi lưu.');
+      setFormError('Kiểm tra ngày, ví nguồn và ví đích của tất cả giao dịch trước khi lưu.');
       return;
     }
 
+    setFormError('');
     playTapSound('success');
 
     // Thêm từng giao dịch vào hệ thống
@@ -165,6 +185,12 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   const totalAmount = items.reduce((acc, it) => acc + (it.amount || 0), 0);
   const expenseCount = items.filter((it) => it.type === TransactionType.EXPENSE).length;
   const incomeCount = items.filter((it) => it.type === TransactionType.INCOME).length;
+  const transferCount = items.filter((it) => it.type === TransactionType.TRANSFER).length;
+  const countParts = [
+    expenseCount > 0 ? `${expenseCount} Chi` : '',
+    incomeCount > 0 ? `${incomeCount} Thu` : '',
+    transferCount > 0 ? `${transferCount} Chuyển` : '',
+  ].filter(Boolean);
 
   return (
     <div
@@ -177,7 +203,10 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
       }}
     >
       <div
-        className="w-full max-w-full sm:max-w-xl bg-white dark:bg-slate-900 h-[92dvh] max-h-[calc(100dvh-max(env(safe-area-inset-top,0px),20px)-8px)] sm:h-[88vh] sm:max-h-[850px] rounded-t-[28px] sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl border-t sm:border border-slate-200/80 dark:border-slate-800 animate-slide-up"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="smart-paste-title"
+        className="w-full max-w-full sm:max-w-xl bg-white dark:bg-slate-900 max-h-[calc(100svh-1.5rem)] sm:max-h-[min(850px,calc(100svh-2rem))] rounded-t-[28px] sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl border-t sm:border border-slate-200/80 dark:border-slate-800 animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Pull Indicator cho Mobile */}
@@ -192,7 +221,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
               <Zap className="w-5 h-5 fill-amber-500/20" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
+              <h3 id="smart-paste-title" className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
                 Nhập Nhanh Đa Giao Dịch
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -208,7 +237,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
               onClose();
             }}
             aria-label="Đóng"
-            className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95 transition-all"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-full text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95 transition-all"
           >
             <X className="w-5 h-5" />
           </button>
@@ -223,7 +252,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                 Mẫu thử nghiệm nhanh (Bấm để thử):
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {SAMPLE_TEXTS.map((s, idx) => (
                 <button
                   key={idx}
@@ -232,7 +261,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                     playTapSound('tick');
                     parseText(s.text);
                   }}
-                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 border border-slate-200/80 dark:border-slate-700/80 text-left transition-all truncate cursor-pointer active:scale-95 flex items-center"
+                  className="min-h-11 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 border border-slate-200/80 dark:border-slate-700/80 text-left transition-all truncate cursor-pointer active:scale-95 flex items-center"
                 >
                   <span className="truncate">⚡ {s.title}</span>
                 </button>
@@ -251,9 +280,14 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
               value={rawText}
               onChange={(e) => parseText(e.target.value)}
               placeholder="Ví dụ:&#10;uống nước 35k chuyển khoản MB&#10;mua áo 100k tín dụng MB&#10;thưởng 2/9 700k MB..."
-              className="w-full p-3 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 resize-none font-sans"
+              className="w-full p-3 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 resize-none font-sans"
             />
           </div>
+          {formError && (
+            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+              {formError}
+            </p>
+          )}
           {rejected.length > 0 && <div role="alert" className="break-words text-sm text-rose-700 dark:text-rose-300">
             Sửa các đoạn chưa nhận diện trước khi ghi nhận.
             <ul className="list-inside list-disc">{rejected.map((text, index) => <li key={index}>{text}</li>)}</ul>
@@ -261,7 +295,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
           {pendingCount > 0 && <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{pendingCount} giao dịch sẽ vào Hộp Chờ Xác Nhận.</p>}
           <NegativeBalanceConfirmation wallets={warnings.negative} checked={approvedDeficit === deficitKey}
             onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
-          {creditConfirmation && <label className="flex gap-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+          {creditConfirmation && <label className="flex gap-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 p-3 text-sm text-amber-950 dark:text-amber-200">
             <input type="checkbox" checked={approvedCredit === creditConfirmation} onChange={event => setApprovedCredit(event.target.checked ? creditConfirmation : '')}/>
             Tôi xác nhận số dư có sau khi chuyển · {warnings.cardCredits.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
           </label>}
@@ -269,17 +303,17 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
           {/* Danh sách các Thẻ Giao Dịch Đã Bóc Tách (Preview Cards) */}
           {items.length > 0 && (
             <div className="space-y-3 pt-1">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-1.5">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                   <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
                     Đã nhận diện {items.length} giao dịch
                   </span>
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                    {expenseCount > 0 ? `${expenseCount} Chi` : ''}
-                    {expenseCount > 0 && incomeCount > 0 ? ' • ' : ''}
-                    {incomeCount > 0 ? `${incomeCount} Thu` : ''}
-                  </span>
+                  {countParts.length > 0 && (
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                      {countParts.join(' • ')}
+                    </span>
+                  )}
                 </div>
                 <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
                   {formatVND(totalAmount)}
@@ -296,7 +330,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                     >
                       {/* Hàng 1: Badge Loại GD, Số tiền, Nút xóa */}
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center space-x-1.5">
+                        <div className="flex items-center space-x-2 min-w-0">
                           {/* Nút chuyển đổi loại GD nhanh */}
                           <button
                             type="button"
@@ -315,7 +349,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                               handleUpdateItem(it.id, { type: nextType, ...pair, categoryId: nextCategory?.id || '',
                                 member: wallets.find(wallet => wallet.id === pair.walletId)?.owner || it.member });
                             }}
-                            className={`px-2 py-1 rounded-lg text-xs font-black flex items-center space-x-1 cursor-pointer active:scale-95 transition-all ${
+                            className={`min-h-10 px-2.5 py-1 rounded-lg text-xs font-black flex items-center space-x-1 cursor-pointer active:scale-95 transition-all ${
                               it.type === TransactionType.EXPENSE
                                 ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
                                 : it.type === TransactionType.INCOME
@@ -324,11 +358,11 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                             }`}
                           >
                             {it.type === TransactionType.EXPENSE ? (
-                              <TrendingDown className="w-3 h-3" />
+                              <TrendingDown className="w-3.5 h-3.5" />
                             ) : it.type === TransactionType.INCOME ? (
-                              <TrendingUp className="w-3 h-3" />
+                              <TrendingUp className="w-3.5 h-3.5" />
                             ) : (
-                              <ArrowRightLeft className="w-3 h-3" />
+                              <ArrowRightLeft className="w-3.5 h-3.5" />
                             )}
                             <span>
                               {it.type === TransactionType.EXPENSE
@@ -340,8 +374,9 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                           </button>
 
                           <span className="text-sm font-black text-slate-900 dark:text-white">
-                            {it.type === TransactionType.EXPENSE ? '-' : '+'}
-                            {formatVND(it.amount)}
+                            {it.type === TransactionType.TRANSFER
+                              ? formatVND(it.amount)
+                              : `${it.type === TransactionType.EXPENSE ? '−' : '+'}${formatVND(it.amount)}`}
                           </span>
                         </div>
 
@@ -349,7 +384,8 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(it.id)}
-                          className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer active:scale-95 transition-all"
+                          aria-label="Xóa giao dịch này"
+                          className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer active:scale-95 transition-all"
                           title="Xóa giao dịch này"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -357,28 +393,28 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                       </div>
 
                       {/* Hàng 2: Ghi chú & Danh mục */}
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
-                          <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
+                          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                             Ghi chú
                           </label>
                           <input
                             type="text"
                             value={it.note}
                             onChange={(e) => handleUpdateItem(it.id, { note: e.target.value })}
-                            className="w-full min-h-[36px] px-2.5 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-medium"
+                            className="w-full min-h-11 px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-medium"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
+                          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                             {it.type === TransactionType.TRANSFER ? 'Ví đích' : 'Danh mục'}
                           </label>
                           <select
                             value={it.type === TransactionType.TRANSFER ? it.toWalletId || '' : it.categoryId}
                             onChange={event => handleUpdateItem(it.id, it.type === TransactionType.TRANSFER ?
                               { toWalletId: event.target.value } : { categoryId: event.target.value })}
-                            className="w-full min-h-[36px] px-2 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold"
+                            className="w-full min-h-11 px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-semibold"
                           >
                             <option value="">Chọn…</option>
                             {it.type === TransactionType.TRANSFER ?
@@ -391,9 +427,9 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                       </div>
 
                       {/* Hàng 3: Ví thanh toán & Thành viên */}
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
-                          <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
+                          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                             Ví / Thẻ ghi nhận
                           </label>
                           <select
@@ -403,7 +439,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                               handleUpdateItem(it.id, { walletId, member: wallets.find(wallet => wallet.id === walletId)?.owner || defaultMember,
                                 toWalletId: it.toWalletId === walletId ? undefined : it.toWalletId });
                             }}
-                            className="w-full min-h-[36px] px-2 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold"
+                            className="w-full min-h-11 px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-semibold"
                           >
                             <option value="">Chọn ví nguồn</option>
                             {sourceWallets(wallets, it.type).map((w) => (
@@ -415,13 +451,13 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                         </div>
 
                         <div>
-                          <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
+                          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                             Người thực hiện
                           </label>
                           <select
                             value={it.member}
                             onChange={(e) => handleUpdateItem(it.id, { member: e.target.value })}
-                            className="w-full min-h-[36px] px-2 py-1 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold"
+                            className="w-full min-h-11 px-3 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-semibold"
                           >
                             {members.map((m) => (
                               <option key={m.id} value={m.id}>
@@ -431,10 +467,10 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
                           </select>
                         </div>
                       </div>
-                      <label className="block text-xs font-bold">
-                        Ngày giao dịch
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                        Ngày giao dịch{it.date ? ` (${formatDisplayDate(it.date)})` : ''}
                         <input type="date" value={it.date} onChange={event => handleUpdateItem(it.id, { date: event.target.value })}
-                          className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900"/>
+                          className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"/>
                       </label>
                     </div>
                   );

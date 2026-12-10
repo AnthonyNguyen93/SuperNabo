@@ -116,7 +116,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
 
       <label className="flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
         <select value={filterWallet} onChange={event => setFilterWallet(event.target.value)}
-          className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 dark:bg-slate-900">
+          className="min-h-11 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900">
           <option value="ALL">Tất cả ví và thẻ</option>
           {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
         </select>
@@ -132,10 +132,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           type="button"
           onClick={() => setFilterMember('ALL')}
             aria-pressed={filterMember === 'ALL'}
-          className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+          className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterMember === 'ALL'
               ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
+              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
           Tất cả
@@ -146,10 +146,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             type="button"
             onClick={() => setFilterMember(m.id)}
             aria-pressed={filterMember === m.id}
-            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border flex items-center space-x-1.5 ${
+            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border flex items-center space-x-1.5 ${
               filterMember === m.id
                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
             }`}
           >
             <span>{m.avatar || '👤'}</span>
@@ -165,10 +165,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             type="button"
             onClick={() => setFilterType('ALL')}
             aria-pressed={filterType === 'ALL'}
-            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === 'ALL'
-                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border-white/10 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
+                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-xs'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
             }`}
           >
             Tất cả loại
@@ -177,10 +177,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             type="button"
             onClick={() => setFilterType(TransactionType.EXPENSE)}
             aria-pressed={filterType === TransactionType.EXPENSE}
-            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === TransactionType.EXPENSE
                 ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
             }`}
           >
             Chi tiêu
@@ -189,10 +189,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             type="button"
             onClick={() => setFilterType(TransactionType.INCOME)}
             aria-pressed={filterType === TransactionType.INCOME}
-            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === TransactionType.INCOME
                 ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
             }`}
           >
             Thu nhập
@@ -201,10 +201,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             type="button"
             onClick={() => setFilterType(TransactionType.TRANSFER)}
             aria-pressed={filterType === TransactionType.TRANSFER}
-            className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
               filterType === TransactionType.TRANSFER
                 ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-white/10 dark:border-white/10 hover:bg-slate-100'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
             }`}
           >
             Trả thẻ / Chuyển
@@ -224,14 +224,14 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             placeholder="Tìm kiếm giao dịch (Highlands, Winmart, Lương...)"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm rounded-xl border border-white/10 dark:border-white/10 font-semibold"
+            className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-semibold"
           />
         </div>
       </div>
 
       {/* 4. Calendar View */}
       {viewMode === 'CALENDAR' && (
-        <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 animate-fade-in">
+        <div className="flat-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 animate-fade-in">
           <div className="text-center mb-3">
             <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               Lịch Dòng Tiền Tháng {selectedMonth}/{selectedYear}
@@ -269,12 +269,12 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                   key={`day-${day}`}
                   type="button"
                   onClick={() => setSelectedDay(selectedDay === day ? null : day)}
-                  className={`h-14 p-1.5 rounded-xl border flex flex-col justify-between text-left transition-all cursor-pointer relative overflow-hidden active:scale-95 ${
+                  className={`h-14 p-1 rounded-xl border flex flex-col justify-between text-left transition-all cursor-pointer relative overflow-hidden active:scale-95 ${
                     isSelected
                       ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 ring-2 ring-indigo-500'
                       : stats.count > 0
-                      ? 'border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 hover:border-indigo-400'
-                      : 'border-white/10 dark:border-white/10 bg-slate-50 dark:bg-slate-900/30 text-slate-400'
+                      ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400'
+                      : 'border-slate-200/70 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/30 text-slate-400'
                   }`}
                 >
                   <div className="flex items-center justify-between text-xs">
@@ -291,12 +291,12 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                   <div className="space-y-0.5 text-[9px] leading-tight font-bold">
                     {stats.income > 0 && (
                       <div className="text-emerald-600 truncate">
-                        +{stats.income >= 1000000 ? `${(stats.income / 1000000).toFixed(1)}Tr` : `${Math.round(stats.income / 1000)}k`}
+                        +{stats.income >= 1000000 ? `${(stats.income / 1000000).toFixed(1).replace(/\.0$/, '')}Tr` : `${Math.round(stats.income / 1000)}k`}
                       </div>
                     )}
                     {stats.expense > 0 && (
                       <div className="text-rose-600 truncate">
-                        -{stats.expense >= 1000000 ? `${(stats.expense / 1000000).toFixed(1)}Tr` : `${Math.round(stats.expense / 1000)}k`}
+                        −{stats.expense >= 1000000 ? `${(stats.expense / 1000000).toFixed(1).replace(/\.0$/, '')}Tr` : `${Math.round(stats.expense / 1000)}k`}
                       </div>
                     )}
                   </div>
@@ -310,7 +310,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
       {/* 5. Transactions List (Solid Flat Cards with Compact Icon & Clean 1-Line Text) */}
       <div className="space-y-2.5">
         {filteredTransactions.length === 0 ? (
-          <div className="flat-card rounded-2xl p-6 sm:p-8 text-center border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900">
+          <div className="flat-card rounded-2xl p-6 sm:p-8 text-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
             <div className="w-12 h-12 rounded-full bg-indigo-100 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center mx-auto mb-2">
               <Sparkles className="w-6 h-6" />
             </div>
@@ -348,16 +348,16 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             return (
               <div
                 key={tx.id}
-                className="flat-card rounded-xl p-3.5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 hover:border-indigo-400 transition-all flex items-center justify-between group shadow-2xs cursor-pointer"
+                className="flat-card rounded-xl p-3.5 border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 hover:border-indigo-400 transition-all flex items-center justify-between gap-2 group shadow-2xs cursor-pointer"
                 role="button"
                 tabIndex={0}
                 onClick={() => onViewTransaction?.(tx)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewTransaction?.(tx); }
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onViewTransaction?.(tx); }
                 }}
               >
                 {/* Left: Compact Icon & Clean Text */}
-                <div className="flex items-center space-x-3 flex-1 min-w-0 pr-3">
+                <div className="flex items-center space-x-3 flex-1 min-w-0">
                   <div
                     className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
                     style={{
@@ -385,18 +385,18 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center space-x-2 flex-wrap gap-y-0.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
                         {isFund ? (fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung')
                           : isTransfer ? 'Chuyển tiền / Trả nợ' : categoryDisplayName(category, members) || 'Chi tiêu'}
                       </span>
                       {memberInfo && (
-                        <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">
                           {memberInfo.name}
                         </span>
                       )}
                       {tx.isAutoCategorized && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                           Auto
                         </span>
                       )}
@@ -418,10 +418,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                 </div>
 
                 {/* Right: Amount & Actions */}
-                <div className="flex items-center space-x-2 shrink-0">
+                <div className="flex items-center space-x-1.5 shrink-0">
                   <div className="text-right">
                     <div
-                      className={`text-base sm:text-lg font-bold tracking-tight ${
+                      className={`text-base sm:text-lg font-bold tracking-tight whitespace-nowrap ${
                         isFund
                           ? fundIn
                             ? 'text-emerald-600 dark:text-emerald-400'
@@ -430,17 +430,17 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                           ? 'text-rose-600 dark:text-rose-400'
                           : isIncome
                           ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
+                          : 'text-indigo-600 dark:text-indigo-400'
                       }`}
                     >
                       {isFund
                         ? fundIn
                           ? `+${formatVND(tx.amount)}`
-                          : `-${formatVND(tx.amount)}`
+                          : `−${formatVND(tx.amount)}`
                         : isTransfer
                         ? formatVND(tx.amount)
                         : isExpense
-                        ? `-${formatVND(tx.amount)}`
+                        ? `−${formatVND(tx.amount)}`
                         : `+${formatVND(tx.amount)}`}
                     </div>
                     <span className="text-[10px] uppercase font-semibold text-slate-400 block">
@@ -448,15 +448,16 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                     </span>
                   </div>
 
-                  <div className="flex items-center space-x-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                  <div className="hidden sm:flex items-center space-x-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     {onEditTransaction && (
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onEditTransaction(tx); }}
-                        className="w-8 h-8 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center justify-center cursor-pointer transition-colors"
+                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center justify-center cursor-pointer transition-colors"
                         title="Sửa giao dịch"
+                        aria-label="Sửa giao dịch"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-4 h-4" />
                       </button>
                     )}
                     <button
@@ -465,10 +466,11 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                         e.stopPropagation();
                         onDeleteTransaction(tx.id);
                       }}
-                      className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer transition-colors"
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer transition-colors"
                       title="Xóa giao dịch"
+                      aria-label="Xóa giao dịch"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
