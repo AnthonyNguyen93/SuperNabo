@@ -972,35 +972,32 @@ function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: str
 }
 
 function ReplacementDialog({ action, warnings, onCancel, onConfirm }: { action: string; warnings?: string[]; onCancel: () => void; onConfirm: (code: string) => string | void }) {
-  const modal = useRef<HTMLDialogElement>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  useEffect(() => { modal.current?.showModal(); }, []);
-  return <dialog ref={modal} aria-labelledby="replacement-confirmation-title" onCancel={onCancel}
-    onClick={event => { if (event.target === modal.current) onCancel(); }}
-    className="m-auto max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
-    <form className="space-y-4" onSubmit={event => {
-      event.preventDefault();
-      if (code === 'XAC NHAN') setError(onConfirm(code) || '');
-    }}>
-      <h2 id="replacement-confirmation-title" className="font-bold">{action}</h2>
-      <p className="text-sm">Thao tác sẽ thay dữ liệu tài chính hiện tại. Điểm khôi phục sẽ được lưu trước trên thiết bị này.</p>
-      {warnings && warnings.length > 0 && (
-        <ul className="list-disc space-y-1.5 rounded-xl border border-rose-200 bg-rose-50 p-3 pl-7 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
-          {warnings.map((warning, index) => <li key={index}>{warning}</li>)}
-        </ul>
-      )}
-      <label className="block text-sm font-semibold">Gõ XAC NHAN
-        <input className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 dark:border-slate-700 p-2 dark:bg-slate-800" value={code} onChange={event => setCode(event.target.value)}
-          autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
-      </label>
-      {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 cursor-pointer" onClick={onCancel}>Hủy</button>
-        <button disabled={code !== 'XAC NHAN'} className="min-h-11 rounded-xl bg-rose-700 px-4 py-2 font-bold text-white disabled:opacity-50 cursor-pointer">Xác nhận</button>
-      </div>
-    </form>
-  </dialog>;
+  return (
+    <WalletDialog title={action} onClose={onCancel} placement="center" maxWidthClass="max-w-sm">
+      <form className="mt-4 space-y-4" onSubmit={event => {
+        event.preventDefault();
+        if (code === 'XAC NHAN') setError(onConfirm(code) || '');
+      }}>
+        <p className="text-sm">Thao tác sẽ thay dữ liệu tài chính hiện tại. Điểm khôi phục sẽ được lưu trước trên thiết bị này.</p>
+        {warnings && warnings.length > 0 && (
+          <ul className="list-disc space-y-1.5 rounded-xl border border-rose-200 bg-rose-50 p-3 pl-7 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+            {warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+          </ul>
+        )}
+        <label className="block text-sm font-semibold">Gõ XAC NHAN
+          <input className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 dark:border-slate-700 p-2 dark:bg-slate-800" value={code} onChange={event => setCode(event.target.value)}
+            autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
+        </label>
+        {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 cursor-pointer" onClick={onCancel}>Hủy</button>
+          <button disabled={code !== 'XAC NHAN'} className="min-h-11 rounded-xl bg-rose-700 px-4 py-2 font-bold text-white disabled:opacity-50 cursor-pointer">Xác nhận</button>
+        </div>
+      </form>
+    </WalletDialog>
+  );
 }
 
 // Hộp xác nhận trong app (không dùng window.confirm để trình duyệt nhúng
@@ -1008,18 +1005,15 @@ function ReplacementDialog({ action, warnings, onCancel, onConfirm }: { action: 
 function ConfirmDialog({ title, message, confirmLabel, onCancel, onConfirm }: {
   title: string; message: string; confirmLabel: string; onCancel: () => void; onConfirm: () => void;
 }) {
-  const modal = useRef<HTMLDialogElement>(null);
-  useEffect(() => { modal.current?.showModal(); }, []);
-  return <dialog ref={modal} aria-label={title} onCancel={onCancel}
-    onClick={event => { if (event.target === modal.current) onCancel(); }}
-    className="m-auto max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
-    <div className="space-y-4">
-      <h2 className="font-bold">{title}</h2>
-      <p className="text-sm">{message}</p>
-      <div className="flex justify-end gap-2">
-        <button type="button" className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 cursor-pointer" onClick={onCancel}>Hủy</button>
-        <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 py-2 font-bold text-white cursor-pointer" onClick={onConfirm}>{confirmLabel}</button>
+  return (
+    <WalletDialog title={title} onClose={onCancel} placement="center" maxWidthClass="max-w-sm">
+      <div className="mt-4 space-y-4">
+        <p className="text-sm">{message}</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 cursor-pointer" onClick={onCancel}>Hủy</button>
+          <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 py-2 font-bold text-white cursor-pointer" onClick={onConfirm}>{confirmLabel}</button>
+        </div>
       </div>
-    </div>
-  </dialog>;
+    </WalletDialog>
+  );
 }

@@ -21,7 +21,7 @@ interface MoneyInfoModalProps {
 // chỗ nào sai nếu số lệch.
 export function MoneyInfoModal({ title, formula, lines, note, onClose }: MoneyInfoModalProps) {
   return (
-    <WalletDialog title={title} onClose={onClose}>
+    <WalletDialog title={title} onClose={onClose} placement="center">
       <div className="mt-4 space-y-3">
         <p className="rounded-xl bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
           {formula}

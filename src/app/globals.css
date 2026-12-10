@@ -267,7 +267,13 @@ input[type='number'] {
   -moz-appearance: textfield;
 }
 
-/* iOS Safe Area */
+/* iOS Safe Area & Live Visual Viewport */
+:root {
+  --vvh: 100svh;
+  --vvt: 0px;
+  --kb: 0px;
+}
+
 .pt-safe-top {
   padding-top: max(env(safe-area-inset-top, 0px), 8px);
 }
@@ -277,7 +283,73 @@ input[type='number'] {
 }
 
 .pb-safe-nav {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6.5rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6.5rem + var(--kb, 0px));
+}
+
+/* Ẩn BottomNav khi bàn phím ảo đang mở trên điện thoại để không che form inline */
+@media (max-width: 639px) {
+  html[data-keyboard-open="true"] .app-bottom-nav {
+    display: none;
+  }
+}
+
+/* Unified AppModal Backdrop — luôn neo vào visualViewport thật (phía trên bàn phím iOS)
+   và chừa khoảng an toàn tối thiểu phía trên (né Dynamic Island / Notch / thanh địa chỉ Safari). */
+.app-modal-backdrop {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--vvt, 0px);
+  height: var(--vvh, 100svh);
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  overscroll-behavior: contain;
+}
+
+.app-modal-bottom {
+  align-items: flex-end;
+  padding-top: max(calc(env(safe-area-inset-top, 0px) + 1rem), 4.5rem);
+  padding-left: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+}
+
+.app-modal-center {
+  align-items: center;
+  padding-top: max(calc(env(safe-area-inset-top, 0px) + 1rem), 4.5rem);
+  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 1rem), 1.5rem);
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (max-width: 639px) {
+  html[data-keyboard-open="true"] .app-modal-bottom,
+  html[data-keyboard-open="true"] .app-modal-center {
+    padding-top: max(calc(env(safe-area-inset-top, 0px) + 0.5rem), 1.25rem);
+  }
+  html[data-keyboard-open="true"] .app-modal-center {
+    align-items: flex-end;
+    padding-bottom: 0.5rem;
+  }
+}
+
+@media (min-width: 640px) {
+  .app-modal-bottom,
+  .app-modal-center {
+    align-items: center;
+    padding: 1.5rem;
+  }
+}
+
+.app-modal-safe-footer {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 14px);
+}
+
+@media (max-width: 639px) {
+  html[data-keyboard-open="true"] .app-modal-safe-footer {
+    padding-bottom: 10px;
+  }
 }
 
 /* Custom Scrollbar */

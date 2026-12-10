@@ -353,7 +353,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
         onEditTransaction={handleOpenEditModal}
         onDeleteTransaction={openDelete}
       />
-      {deleting && <WalletDialog title="Xóa giao dịch" onClose={() => setDeletingId(undefined)}>
+      {deleting && <WalletDialog title="Xóa giao dịch" onClose={() => setDeletingId(undefined)} placement="center" maxWidthClass="max-w-sm">
         <div className="mt-4 space-y-4">
           <p className="break-words">{deleting.note || 'Giao dịch'} · {formatVND(deleting.amount)}</p>
           <p className="text-sm">Số dư và báo cáo sẽ được cập nhật sau khi xóa.</p>

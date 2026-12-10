@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { VisualViewportSync } from '@/components/ui/VisualViewportSync';
 
 export const metadata: Metadata = {
   title: 'SuperNaBo - Tài Chính & Tiết Kiệm Thông Minh',
@@ -41,6 +42,7 @@ export default function RootLayout({
   return (
     <html lang="vi">
       <body className="antialiased min-h-screen bg-[#f1f5f9] dark:bg-[#080c14] text-slate-900 dark:text-slate-100">
+        <VisualViewportSync />
         {children}
       </body>
     </html>

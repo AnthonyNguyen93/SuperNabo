@@ -54,7 +54,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
   };
 
   return (
-    <WalletDialog title="Chọn Thời Gian" onClose={onClose}>
+    <WalletDialog title="Chọn Thời Gian" onClose={onClose} placement="center">
       <div className="mt-4 space-y-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">Hôm nay: {todayFormatted}</p>
 
