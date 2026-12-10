@@ -64,7 +64,7 @@ export function ProductPrices({ openNotebook, focusTrade, bankTransaction, sync 
         }} disabled={!ready} onEditingChange={sync.pause}/>
 
     </div>
-    {deleting && <WalletDialog title="Xóa máy" onClose={() => setDeleting(undefined)}>
+    {deleting && <WalletDialog title="Xóa máy" onClose={() => setDeleting(undefined)} placement="center" maxWidthClass="max-w-sm">
       <div className="mt-4 space-y-4">
         <p className="break-words">{deleting.phone.model}</p>
         <p className="text-sm">Xóa máy, giao dịch mua và bán đã liên kết, cùng lãi đã chốt. Số dư và báo cáo sẽ tính lại.</p>

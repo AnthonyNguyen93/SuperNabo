@@ -1,6 +1,7 @@
 'use client';
 
 import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConfirmation';
+import { AppModal } from '@/components/ui/AppModal';
 import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
 import { maxManualTransactionVnd, parseWholeVnd } from '@/lib/utils/vndInput';
 
@@ -50,17 +51,7 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
     if (!isOpen) return;
     setDate(vietnamDate());
     setError('');
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -118,21 +109,9 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
   const selectedSourceWallet = wallets.find((w) => w.id === sourceWalletId);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="withdraw-cash-title"
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-slide-up max-h-[calc(100svh-2rem)] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-2 px-5 sm:px-6 pt-5 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <AppModal onClose={onClose} placement="bottom" maxWidthClass="max-w-lg" ariaLabelledBy="withdraw-cash-title">
+      {/* Header */}
+      <div className="shrink-0 flex items-center justify-between gap-2 px-5 sm:px-6 pt-3 sm:pt-5 pb-3.5 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center space-x-2.5 min-w-0">
             <div className="w-10 h-10 shrink-0 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <Banknote className="w-5 h-5" />
@@ -298,7 +277,7 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
           </div>
 
           {/* Sticky Footer Submit */}
-          <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-end gap-2.5">
+          <div className="shrink-0 px-5 sm:px-6 pt-3.5 app-modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
@@ -315,7 +294,6 @@ export const WithdrawCashModal: React.FC<WithdrawCashModalProps> = ({ isOpen, on
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </AppModal>
   );
 };

@@ -4,12 +4,13 @@ import { categoryDisplayName, walletHolderName } from '@/lib/utils/memberPresent
 
 import { dueCountdownLabel } from '@/lib/utils/calendar';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND, getMemberLabel, calculateCreditCardCycle, formatDisplayDate } from '@/lib/utils/formatters';
 import { getWalletBranding } from '@/lib/constants/bankBranding';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
+import { AppModal } from '@/components/ui/AppModal';
 import { CardManagementPanel } from './CardManagementPanel';
 import {
   X,
@@ -57,20 +58,6 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
 }) => {
   const { wallets, transactions, categories, members, selectedMonth, selectedYear } = useFinanceStore();
   const [filterPeriod, setFilterPeriod] = useState<'MONTH' | 'ALL'>('MONTH');
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
 
   if (!isOpen || !wallet) return null;
 
@@ -140,16 +127,14 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    <AppModal
+      onClose={onClose}
+      placement="bottom"
+      maxWidthClass="max-w-lg"
+      hideHandle
+      ariaLabel={`Chi tiết ${activeWallet.name}`}
+      panelClassName="border-2 border-slate-300 dark:border-slate-700"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Chi tiết ${activeWallet.name}`}
-        className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border-2 border-slate-300 dark:border-slate-700 overflow-hidden flex flex-col max-h-[calc(100svh-2rem)] animate-scale-up"
-      >
         {/* Header Ví (Solid Flat) */}
         <div
           className="p-4 sm:p-6 text-white shrink-0 relative overflow-hidden"
@@ -459,8 +444,8 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
               })
             )}
           </div>
+          <div className="app-modal-safe-footer" aria-hidden="true" />
         </div>
-      </div>
-    </div>
+    </AppModal>
   );
 };

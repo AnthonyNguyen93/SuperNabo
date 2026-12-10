@@ -16,6 +16,7 @@ import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { defaultManualTriageThreshold, needsManualBankTriage } from '@/lib/utils/bankTriage';
 import { maxManualTransactionVnd } from '@/lib/utils/vndInput';
 import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConfirmation';
+import { AppModal } from '@/components/ui/AppModal';
 import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
 
 interface SmartPasteModalProps {
@@ -66,20 +67,6 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen || sandbox) return;
@@ -193,28 +180,16 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   ].filter(Boolean);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col justify-end sm:justify-center sm:items-center bg-black/65 backdrop-blur-xs overscroll-none animate-fade-in touch-none"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          playTapSound('tick');
-          onClose();
-        }
+    <AppModal
+      onClose={() => {
+        playTapSound('tick');
+        onClose();
       }}
+      placement="bottom"
+      maxWidthClass="max-w-xl"
+      ariaLabelledBy="smart-paste-title"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="smart-paste-title"
-        className="w-full max-w-full sm:max-w-xl bg-white dark:bg-slate-900 max-h-[calc(100svh-1.5rem)] sm:max-h-[min(850px,calc(100svh-2rem))] rounded-t-[28px] sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl border-t sm:border border-slate-200/80 dark:border-slate-800 animate-slide-up"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Pull Indicator cho Mobile */}
-        <div className="pt-2 pb-1 flex justify-center shrink-0 sm:hidden bg-white dark:bg-slate-900">
-          <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
-        </div>
-
-        {/* Modal Header */}
+      {/* Modal Header */}
         <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-2.5 sm:py-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 z-10">
           <div className="flex items-center space-x-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
@@ -481,7 +456,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         </div>
 
         {/* Sticky Bottom Action Bar */}
-        <div className="shrink-0 p-3 sm:p-4 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 z-30 pb-[max(14px,env(safe-area-inset-bottom))] w-full">
+        <div className="shrink-0 p-3 sm:p-4 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 z-30 app-modal-safe-footer w-full">
           <button
             type="button"
             disabled={threshold === undefined || unconfirmedDeficit || items.length === 0 || rejected.length > 0 || Boolean(creditConfirmation && approvedCredit !== creditConfirmation)}
@@ -500,7 +475,6 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
             </span>
           </button>
         </div>
-      </div>
-    </div>
+    </AppModal>
   );
 };

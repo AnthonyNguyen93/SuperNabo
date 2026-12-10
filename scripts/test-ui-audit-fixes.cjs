@@ -272,6 +272,51 @@ async function main() {
     assert.match(settingsSrc, /snapshotToDelete/);
   });
 
+  // 7. Kiến trúc Modal & Mobile Viewport thống nhất (chống che đầu bởi Dynamic Island / che đáy bởi bàn phím iOS)
+  test('Architecture guard: every modal/popup uses unified AppModal (zero raw <dialog> or fixed inset-0 overlays)', () => {
+    const walk = (dir) => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      const files = [];
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) files.push(...walk(full));
+        else if (entry.name.endsWith('.tsx')) files.push(full);
+      }
+      return files;
+    };
+    const tsxFiles = walk(path.resolve('src'));
+    const rawDialogs = [];
+    const rawOverlays = [];
+    for (const file of tsxFiles) {
+      const rel = path.relative(process.cwd(), file);
+      const src = fs.readFileSync(file, 'utf8');
+      if (/<dialog\b/.test(src)) rawDialogs.push(rel);
+      if (/fixed\s+inset-0/.test(src) && rel !== 'src/components/ui/AppModal.tsx') rawOverlays.push(rel);
+    }
+    assert.deepEqual(rawDialogs, [], `Found raw <dialog> outside AppModal: ${rawDialogs.join(', ')}`);
+    assert.deepEqual(rawOverlays, [], `Found raw fixed inset-0 overlay outside AppModal: ${rawOverlays.join(', ')}`);
+  });
+
+  test('Architecture guard: VisualViewportSync mounted in layout.tsx, AppModal uses Portal + live visualViewport + top safe-area', () => {
+    const layoutSrc = read('src/app/layout.tsx');
+    const modalSrc = read('src/components/ui/AppModal.tsx');
+    const cssSrc = read('src/app/globals.css');
+    const syncSrc = read('src/components/ui/VisualViewportSync.tsx');
+
+    assert.match(layoutSrc, /<VisualViewportSync\s*\/>/);
+    assert.match(modalSrc, /createPortal/);
+    assert.match(modalSrc, /app-modal-backdrop/);
+    assert.match(syncSrc, /window\.visualViewport/);
+    assert.match(syncSrc, /--vvh/);
+    assert.match(syncSrc, /--vvt/);
+    assert.match(syncSrc, /--kb/);
+    assert.match(cssSrc, /top:\s*var\(--vvt/);
+    assert.match(cssSrc, /height:\s*var\(--vvh/);
+    assert.match(cssSrc, /env\(safe-area-inset-top/);
+    assert.match(cssSrc, /font-size:\s*16px\s*!important/);
+    assert.match(cssSrc, /data-keyboard-open="true"\s*\]\s*\.app-bottom-nav/);
+  });
+
   console.log(`\nALL ${passed} UI audit regression tests passed!`);
 }
 

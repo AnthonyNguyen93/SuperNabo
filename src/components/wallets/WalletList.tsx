@@ -1082,7 +1082,7 @@ export const WalletList: React.FC<WalletListProps> = ({
       {deletingWallet && (() => {
         const usedBy = transactions.filter(tx => tx.walletId === deletingWallet.id || tx.toWalletId === deletingWallet.id).length;
         return (
-          <WalletDialog title="Xóa ví" onClose={() => setDeletingWallet(undefined)}>
+          <WalletDialog title="Xóa ví" onClose={() => setDeletingWallet(undefined)} placement="center" maxWidthClass="max-w-sm">
             <div className="mt-4 space-y-4">
               <p className="break-words font-semibold">{deletingWallet.name}</p>
               <p className="text-sm">

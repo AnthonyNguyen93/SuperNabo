@@ -24,7 +24,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 w-full z-40 bg-white/92 dark:bg-slate-950/92 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800/80 shadow-[0_-4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.3)] pb-[max(env(safe-area-inset-bottom,0px),8px)] select-none">
+    <nav className="app-bottom-nav fixed bottom-0 left-0 right-0 w-full z-40 bg-white/92 dark:bg-slate-950/92 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800/80 shadow-[0_-4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.3)] pb-[max(env(safe-area-inset-bottom,0px),8px)] select-none">
       <div className="max-w-lg mx-auto px-3">
         <div className="flex items-center justify-around h-16 relative">
           {/* Tab 1: Tổng quan */}

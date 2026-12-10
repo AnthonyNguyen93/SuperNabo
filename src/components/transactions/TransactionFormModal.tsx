@@ -2,7 +2,7 @@
 
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { CashbackTag, Transaction, TransactionType, WalletType } from '@/types';
@@ -17,6 +17,7 @@ import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression } from '@/lib/utils/calculator';
 import { maxManualTransactionVnd, validVndExpression } from '@/lib/utils/vndInput';
 import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConfirmation';
+import { AppModal } from '@/components/ui/AppModal';
 import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
 import { Calculator, Check, X } from 'lucide-react';
 
@@ -166,19 +167,6 @@ function OpenTransactionForm({
   const deficitKey = balanceConfirmationKey(warnings.negative);
   const creditConfirmation = warnings.cardCredits.length ? `${walletId}:${toWalletId}:${calculated}:${warnings.cardCredits[0].balance}` : '';
 
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [onClose]);
-
   function chooseWallet(id: string) {
     setWalletId(id);
     setMemberId(wallets.find(wallet => wallet.id === id)?.owner || defaultMember);
@@ -326,10 +314,8 @@ function OpenTransactionForm({
   };
 
 
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 sm:items-center sm:p-4"
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <form role="dialog" aria-modal="true" aria-labelledby="transaction-title" onSubmit={submit}
-      className="flex max-h-[calc(100svh-1.5rem)] sm:max-h-[calc(100svh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white text-slate-900 shadow-xl dark:bg-slate-900 dark:text-slate-100 sm:rounded-3xl">
+  return <AppModal onClose={onClose} placement="bottom" maxWidthClass="max-w-lg" ariaLabelledBy="transaction-title">
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">
         <h2 id="transaction-title" className="font-extrabold">
           {isFundOnly ? 'Chỉnh sửa giao dịch Quỹ tiết kiệm chung' : editingTransaction ? 'Chỉnh sửa giao dịch' : 'Thêm giao dịch mới'}
@@ -472,7 +458,7 @@ function OpenTransactionForm({
         </label>}
         {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
       </div>
-      <footer className="shrink-0 space-y-2 border-t border-slate-200 p-3 pb-[max(12px,env(safe-area-inset-bottom))] dark:border-slate-700">
+      <footer className="shrink-0 space-y-2 border-t border-slate-200 p-3 app-modal-safe-footer dark:border-slate-700">
         {editingTransaction && !editingTransaction.phoneTradeRole && onDeleteTransaction &&
           <button type="button" className="min-h-11 px-2 text-sm font-semibold text-rose-700 dark:text-rose-300 cursor-pointer"
             onClick={() => onDeleteTransaction(editingTransaction.id)}>Xóa giao dịch này</button>}
@@ -481,5 +467,5 @@ function OpenTransactionForm({
         </button>
       </footer>
     </form>
-  </div>;
+  </AppModal>;
 }
