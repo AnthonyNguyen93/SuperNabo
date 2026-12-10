@@ -468,17 +468,24 @@ export async function ingestBankAlert(familyCode: string, options: {
         return false;
       });
       if (existingTransfer) {
-        const newKeys = receipt.keys.filter(key => !Object.hasOwn(receipts, key));
+        const reconcileMarker = `reconcile:${receipt.externalId}`;
+        const updatedKeys = receipt.keys.filter(key => !Object.hasOwn(receipts, key) || receipts[key] === reconcileMarker);
         const dupEvent: IngestEvent = {
           ...log('duplicate'), externalId: receipt.externalId, txId: existingTransfer.id, walletId: wallet.id,
           amount: alert.amount, direction: alert.direction, occurredAt: alert.occurredAt,
           reportedBalance: alert.reportedBalance, balanceBefore: wallet.balance, balanceAfter: wallet.balance,
         };
+        const { [receipt.externalId]: _previouslyFailed, ...remainingFailed } = automation.failedMessageIds || {};
+        const { [receipt.externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+        const { [receipt.externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
         return record('duplicate', {
           ...automation,
+          failedMessageIds: remainingFailed,
+          reconcileQueue: remainingQueue,
+          dismissedReconcileIds: remainingDismissed,
           ingestEvents: { ...automation.ingestEvents, [receipt.externalId]: dupEvent },
           processedMessageIds: {
-            ...receipts, ...Object.fromEntries(newKeys.map(key => [key, existingTransfer.id])),
+            ...receipts, ...Object.fromEntries(updatedKeys.map(key => [key, existingTransfer.id])),
           },
         });
       }

@@ -217,6 +217,38 @@ async function check(name, fn) {
     assert.equal(db.data.transactions.length, 2);
     assert.equal(db.data.wallets.find(w => w.id === 'w-mb').balance, 10_000_000);
     assert.equal(db.data.wallets.find(w => w.id === 'w-vib').balance, 20_000_000);
+
+    // Thư đối ứng từng bị kẹt trong reconcileQueue khi quét lại gặp existingTransfer
+    // phải tự gỡ khỏi reconcileQueue và thay dấu reconcile:<id> bằng txId thật
+    db.data.bankAutomation.reconcileQueue = {
+      'gmail:vib-queued': {
+        externalId: 'gmail:vib-queued', reason: 'unmatched_wallet', receiptKeys: ['gmail:vib-queued'],
+        occurredAt: '2026-12-10T02:02:00.000Z', note: 'Queued VIB', candidateTxIds: [], createdAt: '2026-12-10T02:02:00.000Z',
+      },
+    };
+    db.data.bankAutomation.processedMessageIds['gmail:vib-queued'] = 'reconcile:gmail:vib-queued';
+    // Thêm 1 giao dịch MB→VIB mới (chỉ có 1 chiều DEBIT) để thư queued phía VIB ghép đối ứng
+    const mb3 = await ingestBankAlert('FAM', {
+      receipt: { externalId: 'gmail:mb-out-3', keys: ['gmail:mb-out-3'] },
+      alert: {
+        bankCode: 'MB', last4: '2668', walletType: WalletType.CHECKING, direction: 'DEBIT',
+        amount: 2_000_000, currency: 'VND', merchantOrNote: 'Chuyen VIB lan 3',
+        occurredAt: '2026-12-10T09:00:00.000Z', counterLast4: '5861', isTransfer: true,
+      },
+      source: 'PARSER_EMAIL', mode: 'manual',
+    });
+    const vibQueuedRes = await ingestBankAlert('FAM', {
+      receipt: { externalId: 'gmail:vib-queued', keys: ['gmail:vib-queued'] },
+      alert: {
+        bankCode: 'VIB', last4: '5861', walletType: WalletType.CHECKING, direction: 'CREDIT',
+        amount: 2_000_000, currency: 'VND', merchantOrNote: 'Nhan tu MB lan 3',
+        occurredAt: '2026-12-10T09:01:00.000Z', counterLast4: '2668', isTransfer: true,
+      },
+      source: 'PARSER_EMAIL', mode: 'manual',
+    });
+    assert.equal(vibQueuedRes.status, 'duplicate');
+    assert.equal(db.data.bankAutomation.reconcileQueue['gmail:vib-queued'], undefined, 'phải gỡ khỏi reconcileQueue sau khi ghép trùng');
+    assert.equal(db.data.bankAutomation.processedMessageIds['gmail:vib-queued'], mb3.tx.id, 'phải thay dấu reconcile:<id> bằng txId thật');
   });
 
   await check('P0 #3: rút ATM 2 lần cách >10 phút ghi đủ 2; tạo mã ATM 2 lần trong <=10 phút dedup thành 1', async () => {
