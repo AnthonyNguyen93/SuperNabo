@@ -7,7 +7,7 @@ import { dueCountdownLabel } from '@/lib/utils/calendar';
 
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { formatVND, calculateCreditCardCycle } from '@/lib/utils/formatters';
+import { formatFundDeduction, formatVND, calculateCreditCardCycle } from '@/lib/utils/formatters';
 import { TrendingUp, TrendingDown, Wallet, ArrowRight, CreditCard, AlertTriangle, Info } from 'lucide-react';
 import { WalletType } from '@/types';
 import { NavTab } from '../navigation/BottomNav';
@@ -28,7 +28,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
   // trả thẻ; Tài sản ròng = Tiền đang có − nợ thẻ; Tiền được phép tiêu =
   // Tài sản ròng − Quỹ tiết kiệm chung. Không trừ Siêu lãi MB nữa.
   const commonFund = commonSavingsFund(transactions, commonFundInitial);
-  const { total, forCards, creditBalance, cardDebt, netWorth, spendable } = householdMoney(wallets, commonFund);
+  const { total, creditBalance, cardDebt, netWorth, spendable } = householdMoney(wallets, commonFund);
   const [infoKey, setInfoKey] = useState<MoneyInfoKey | null>(null);
   const creditCards = wallets.filter(wallet => !wallet.isArchived && wallet.type === WalletType.CREDIT && (wallet.currency || 'VND') === 'VND');
   const totalCreditDebt = creditCards.reduce((sum, wallet) => sum + Math.max(0, -wallet.balance), 0);
@@ -48,7 +48,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
   const infoContent: Record<MoneyInfoKey, { title: string; formula: string; lines: MoneyInfoLine[]; note?: string }> = {
     total: {
       title: 'Tiền đang có',
-      formula: 'Tổng số dư tất cả tài khoản ngân hàng + tiền mặt',
+      formula: 'Tổng số dư tất cả tài khoản ngân hàng + tiền mặt + số dư có của thẻ',
       lines: [...totalParts, { label: 'Tổng cộng', value: formatVND(total), strong: true }],
       note: 'Gồm cả tiền bán máy trong tài khoản. Máy chưa bán không tính vào đây.',
     },
@@ -67,7 +67,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
       formula: 'Tài sản ròng − Quỹ tiết kiệm chung',
       lines: [
         { label: 'Tài sản ròng', value: formatVND(netWorth) },
-        { label: 'Quỹ tiết kiệm chung', value: `− ${formatVND(commonFund)}` },
+        { label: 'Quỹ tiết kiệm chung', value: formatFundDeduction(commonFund) },
         { label: 'Tiền được phép tiêu', value: formatVND(spendable), strong: true },
       ],
       note: 'Quỹ tiết kiệm chung là tiền để dành của cả nhà, nằm lẫn trong VIB / Siêu lãi MB nên không cộng riêng. Muốn tiêu quỹ thì rút từ quỹ ra (xem thẻ Quỹ tiết kiệm chung ở Ví & Thẻ).',
@@ -87,9 +87,11 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
       aria-label={`Xem cách tính ${label}`}
       title={`Xem cách tính ${label}`}
       onClick={(event) => { event.stopPropagation(); setInfoKey(key); }}
-      className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-white/40 bg-white/15 text-white hover:bg-white/30 active:scale-95"
+      className="inline-grid h-11 w-11 -m-3 shrink-0 place-items-center rounded-full text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
     >
-      <Info className="h-3 w-3" />
+      <span className="grid h-5 w-5 place-items-center rounded-full border border-white/40 bg-white/15 hover:bg-white/30 active:scale-95">
+        <Info className="h-3 w-3" />
+      </span>
     </button>
   );
 
@@ -113,6 +115,12 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         role="button"
         tabIndex={0}
         onClick={handleGoToWallets}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            handleGoToWallets();
+          }
+        }}
         className="wealth-hero-card p-4 sm:p-5 text-white active:scale-[0.99] transition-all cursor-pointer"
       >
         <div className="relative z-10 flex items-start justify-between gap-2 sm:items-center">
@@ -160,8 +168,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
               <dd className="text-xl font-black text-amber-200">{formatVND(spendable)}</dd>
             </div>
           </dl>
-          {(forCards > 0 || commonFund !== 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-emerald-100">
-            {forCards > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Tiền để riêng trả thẻ</dt><dd>{formatVND(forCards)}</dd></div>}
+          {(commonFund !== 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-emerald-100">
             {commonFund !== 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Quỹ tiết kiệm chung</dt><dd>{formatVND(commonFund)}</dd></div>}
             {creditBalance > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Số dư có của thẻ</dt><dd>{formatVND(creditBalance)}</dd></div>}
           </dl>}

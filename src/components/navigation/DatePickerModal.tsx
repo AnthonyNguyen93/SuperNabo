@@ -2,9 +2,9 @@
 
 import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { X, Calendar, ChevronLeft, ChevronRight, Check, Sparkles } from 'lucide-react';
+import { WalletDialog } from '@/components/wallets/WalletDialog';
+import { ChevronLeft, ChevronRight, Check, Sparkles } from 'lucide-react';
 import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 
 interface DatePickerModalProps {
   isOpen: boolean;
@@ -54,29 +54,9 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-scale-up p-5 sm:p-6 space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Chọn Thời Gian
-              </h3>
-              <p className="text-xs text-slate-400">Hôm nay: {todayFormatted}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <WalletDialog title="Chọn Thời Gian" onClose={onClose}>
+      <div className="mt-4 space-y-4">
+        <p className="text-xs text-slate-500 dark:text-slate-400">Hôm nay: {todayFormatted}</p>
 
         {/* Quick select buttons */}
         <div className="grid grid-cols-2 gap-2.5">
@@ -112,8 +92,9 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
           <button
             type="button"
             onClick={handlePrevYear}
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all flex items-center justify-center cursor-pointer active:scale-95"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all flex items-center justify-center cursor-pointer active:scale-95"
             title="Năm trước"
+            aria-label="Năm trước"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -125,8 +106,9 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
           <button
             type="button"
             onClick={handleNextYear}
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all flex items-center justify-center cursor-pointer active:scale-95"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all flex items-center justify-center cursor-pointer active:scale-95"
             title="Năm sau"
+            aria-label="Năm sau"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -165,6 +147,6 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
           })}
         </div>
       </div>
-    </div>
+    </WalletDialog>
   );
 };

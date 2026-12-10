@@ -11,7 +11,8 @@ import { fallbackCategory, internalPurpose, matchCategory, suggestsInternal } fr
 import { vietnamDate } from '@/lib/utils/calendar';
 import { defaultWallet, keepPurposeTarget, sourceWallets, transferPair } from '@/lib/parser/walletMatching';
 import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
-import { formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
+import { formatDisplayDate, formatVND, getBestCreditCardForToday } from '@/lib/utils/formatters';
+import { cashbackTagLabel } from '@/lib/utils/creditInsights';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { evaluateExpression } from '@/lib/utils/calculator';
 import { maxManualTransactionVnd, validVndExpression } from '@/lib/utils/vndInput';
@@ -47,7 +48,7 @@ const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) =
             key={preset}
             type="button"
             onClick={() => onKey(preset)}
-            className="px-3 py-1 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer"
+            className="min-h-10 px-3 py-1.5 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer"
           >
             {preset}
           </button>
@@ -92,7 +93,7 @@ const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) =
 };
 
 const field = 'block w-full min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2';
-const chip = 'rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold';
+const chip = 'min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold cursor-pointer';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block min-w-0 space-y-1"><span className="text-sm font-semibold">{label}</span>{children}</label>;
@@ -168,8 +169,15 @@ function OpenTransactionForm({
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previous; };
-  }, []);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
 
   function chooseWallet(id: string) {
     setWalletId(id);
@@ -321,12 +329,12 @@ function OpenTransactionForm({
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 sm:items-center sm:p-4"
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <form role="dialog" aria-modal="true" aria-labelledby="transaction-title" onSubmit={submit}
-      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white text-slate-900 shadow-xl dark:bg-slate-900 dark:text-slate-100 sm:rounded-3xl">
+      className="flex max-h-[calc(100svh-1.5rem)] sm:max-h-[calc(100svh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white text-slate-900 shadow-xl dark:bg-slate-900 dark:text-slate-100 sm:rounded-3xl">
       <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">
         <h2 id="transaction-title" className="font-extrabold">
           {isFundOnly ? 'Chỉnh sửa giao dịch Quỹ tiết kiệm chung' : editingTransaction ? 'Chỉnh sửa giao dịch' : 'Thêm giao dịch mới'}
         </h2>
-        <button type="button" aria-label="Đóng" onClick={onClose} className="grid h-10 w-10 place-items-center"><X size={20}/></button>
+        <button type="button" aria-label="Đóng" onClick={onClose} className="grid h-11 w-11 place-items-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"><X size={20}/></button>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
         {isFundOnly ? (
@@ -445,7 +453,9 @@ function OpenTransactionForm({
           <Field label="Nhóm chi tiêu cashback"><select className={field} value={tag}
             onChange={event => setTag(event.target.value as typeof tag)}>
             <option value="">Nhận diện từ ghi chú</option>
-            {(['shopee','tiktok','dining','supermarket','online','all'] as const).map(value => <option key={value}>{value}</option>)}
+            {(['shopee','tiktok','dining','supermarket','online','all'] as const).map(value => (
+              <option key={value} value={value}>{cashbackTagLabel(value)}</option>
+            ))}
           </select></Field>}
         <Field label="Ghi chú chi tiết"><input className={field} value={note} onChange={event => setNote(event.target.value)}/></Field>
         {!isFundOnly && type === TransactionType.EXPENSE && suggestsInternal(note) &&
@@ -453,10 +463,10 @@ function OpenTransactionForm({
             onClick={() => choosePurpose(internalPurpose(note) || 'internal')}>
             Khoản này giống giao dịch nội bộ. Chuyển sang Chuyển / Trả để giữ báo cáo chi tiêu chính xác.
           </button>}
-        <Field label="Ngày giao dịch"><input required type="date" className={field} value={date} onChange={event => setDate(event.target.value)}/></Field>
+        <Field label={`Ngày giao dịch${date ? ` (${formatDisplayDate(date)})` : ''}`}><input required type="date" className={field} value={date} onChange={event => setDate(event.target.value)}/></Field>
         <NegativeBalanceConfirmation wallets={warnings.negative} checked={approvedDeficit === deficitKey}
           onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
-        {creditConfirmation && <label className="flex items-start gap-2 rounded-xl bg-amber-100 p-3 text-sm font-semibold text-amber-950">
+        {creditConfirmation && <label className="flex items-start gap-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 p-3 text-sm font-semibold text-amber-950 dark:text-amber-200">
           <input type="checkbox" checked={approvedCredit === creditConfirmation} onChange={event => setApprovedCredit(event.target.checked ? creditConfirmation : '')}/>
           <span>{debt > 0 ? 'Khoản trả vượt dư nợ.' : 'Thẻ này đang không có dư nợ.'} Tôi xác nhận số dư có sau khi chuyển là {formatVND(warnings.cardCredits[0].balance)}.</span>
         </label>}
@@ -464,9 +474,9 @@ function OpenTransactionForm({
       </div>
       <footer className="shrink-0 space-y-2 border-t border-slate-200 p-3 pb-[max(12px,env(safe-area-inset-bottom))] dark:border-slate-700">
         {editingTransaction && !editingTransaction.phoneTradeRole && onDeleteTransaction &&
-          <button type="button" className="min-h-10 px-2 text-sm font-semibold text-rose-700 dark:text-rose-300"
+          <button type="button" className="min-h-11 px-2 text-sm font-semibold text-rose-700 dark:text-rose-300 cursor-pointer"
             onClick={() => onDeleteTransaction(editingTransaction.id)}>Xóa giao dịch này</button>}
-        <button type="submit" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 font-bold text-white">
+        <button type="submit" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 font-bold text-white cursor-pointer">
           <Check size={18}/> {editingTransaction ? 'Lưu thay đổi' : 'Ghi nhận giao dịch'}
         </button>
       </footer>

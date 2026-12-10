@@ -2,11 +2,12 @@
 
 import type { Category, Transaction } from '@/types';
 import { GmailSettings } from './GmailSettings';
+import { WalletDialog } from '@/components/wallets/WalletDialog';
 import { matchesStoredFamily } from '@/lib/utils/familyStorage';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
-import { useFinanceStore } from '@/store/useFinanceStore';
+import { DataSnapshot, useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { ProductPrices } from './ProductPrices';
 import type { useNotebookCloud } from './useNotebookCloud';
@@ -116,6 +117,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
   const [memberToDelete, setMemberToDelete] = useState<MemberProfile | null>(null);
+  const [snapshotToDelete, setSnapshotToDelete] = useState<DataSnapshot | null>(null);
 
   // Web Push Notifications state
   const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>('default');
@@ -296,7 +298,11 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
       <GmailSettings onOpenTriage={onOpenTriage} />
       {!openAccess && <button type="button" onClick={lockApp}
         className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}
-      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {notice && (
+        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+          {notice}
+        </p>
+      )}
       {confirmation && <ReplacementDialog action={confirmation.action} warnings={confirmation.warnings} onCancel={() => setConfirmation(null)}
         onConfirm={code => {
           try {
@@ -330,6 +336,19 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
           onCancel={() => setMemberToDelete(null)}
           onConfirm={() => { deleteMember(memberToDelete.id); setMemberToDelete(null); }}/>;
       })()}
+      {snapshotToDelete && (
+        <ConfirmDialog
+          title={`Xóa điểm khôi phục "${snapshotToDelete.title}"?`}
+          message={`Bản sao lưu lúc ${new Date(snapshotToDelete.timestamp).toLocaleString('vi-VN')} (${snapshotToDelete.txCount} giao dịch) sẽ bị xóa vĩnh viễn khỏi thiết bị này.`}
+          confirmLabel="Xóa mốc này"
+          onCancel={() => setSnapshotToDelete(null)}
+          onConfirm={() => {
+            deleteSnapshot(snapshotToDelete.id);
+            setSnapshotToDelete(null);
+            setNotice('Đã xóa điểm khôi phục.');
+          }}
+        />
+      )}
 
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
@@ -480,24 +499,25 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
       </div>
 
       {/* 2. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs space-y-4">
-        <div
-          role="button"
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+        <button
+          type="button"
+          aria-expanded={isDataManagementExpanded}
           onClick={() => setIsDataManagementExpanded(!isDataManagementExpanded)}
-          className="flex items-center justify-between cursor-pointer select-none"
+          className="w-full min-h-11 flex items-center justify-between gap-2 text-left cursor-pointer select-none"
         >
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center space-x-2">
               <span>Quản Lý & Sao Lưu Dữ Liệu</span>
             </h3>
-            <p className="text-xs text-slate-500 font-medium">
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
               Nạp dữ liệu mẫu, làm sạch về 0đ hoặc xuất/nhập file sao lưu JSON • Chạm để {isDataManagementExpanded ? 'thu gọn' : 'mở rộng'}
             </p>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-white/10 dark:border-white/10">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {isDataManagementExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
-        </div>
+        </button>
 
         {isDataManagementExpanded && (
           <div className="space-y-4 pt-2 animate-slide-up">
@@ -532,24 +552,24 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               <button
                 type="button"
                 onClick={handleExport}
-                className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-white/10 dark:border-white/10 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <Download className="w-4.5 h-4.5 text-slate-700 dark:text-slate-300" />
                 <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
-                <span className="text-[10px] text-slate-400 text-center font-medium">Tải bản sao lưu</span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 text-center font-medium">Tải bản sao lưu</span>
               </button>
 
               {/* Import JSON */}
-              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-white/10 dark:border-white/10 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
+              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
                 <Upload className="w-4.5 h-4.5 text-emerald-500" />
                 <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
-                <span className="text-[10px] text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
                 <input type="file" accept=".json" onChange={handleImport} className="hidden" />
               </label>
             </div>
 
             {/* Điểm Khôi Phục Tự Động (Time Machine Snapshots) */}
-            <div className="pt-3 border-t border-white/10 dark:border-white/10 space-y-3">
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center space-x-2">
                   <History className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -561,9 +581,9 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                   type="button"
                   onClick={() => {
                     createSnapshot();
-                    alert('Đã tạo điểm khôi phục an toàn thành công!');
+                    setNotice('Đã tạo điểm khôi phục an toàn thành công!');
                   }}
-                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-bold flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-bold flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer"
                 >
                   <Bookmark className="w-3.5 h-3.5" />
                   <span>Tạo mốc lưu ngay</span>
@@ -575,7 +595,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                   {snapshots.map((snap) => (
                     <div
                       key={snap.id}
-                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-white/10 dark:border-white/10/80 flex items-center justify-between gap-3 text-xs"
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center space-x-1.5">
@@ -584,7 +604,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                             {snap.title}
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block mt-0.5">
                           {new Date(snap.timestamp).toLocaleString('vi-VN')} • {snap.txCount} giao dịch
                         </span>
                       </div>
@@ -593,27 +613,28 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                         <button
                           type="button"
                           onClick={() => confirmReplacement('Khôi phục dữ liệu', code => restoreSnapshot(snap.id, code))}
-                          className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
+                          className="min-h-11 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
                         >
-                          <RotateCcw className="w-3 h-3" />
+                          <RotateCcw className="w-3.5 h-3.5" />
                           <span>Quay về mốc này</span>
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => deleteSnapshot(snap.id)}
-                          className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+                          aria-label={`Xóa mốc ${snap.title}`}
+                          onClick={() => setSnapshotToDelete(snap)}
+                          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400 dark:hover:bg-rose-950/40 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
                           title="Xóa mốc này"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-white/10 dark:border-white/10 text-center text-xs text-slate-500">
-                  Chưa có điểm khôi phục nào. Hệ thống sẽ tự động lưu trước khi xóa dữ liệu, hoặc bạn có thể bấm <strong>"Tạo mốc lưu ngay"</strong> bất kỳ lúc nào để tạo bản sao lưu dự phòng!
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Chưa có điểm khôi phục nào. Hệ thống sẽ tự động lưu trước khi xóa dữ liệu, hoặc bạn có thể bấm <strong>&quot;Tạo mốc lưu ngay&quot;</strong> bất kỳ lúc nào để tạo bản sao lưu dự phòng!
                 </div>
               )}
             </div>
@@ -622,29 +643,30 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
       </div>
 
       {/* 4. Quản Lý Thành Viên & Vai Trò (Mặc định thu gọn) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs space-y-4">
-        <div
-          role="button"
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+        <button
+          type="button"
+          aria-expanded={isMembersExpanded}
           onClick={() => setIsMembersExpanded(!isMembersExpanded)}
-          className="flex items-center justify-between cursor-pointer select-none"
+          className="w-full min-h-11 flex items-center justify-between gap-2 text-left cursor-pointer select-none"
         >
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center">
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center">
               <Users className="w-4.5 h-4.5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Quản Lý Thành Viên & Vai Trò ({members.length})
               </h3>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                 Tùy chỉnh tên, emoji đại diện và màu sắc cho Gia đình • Chạm để {isMembersExpanded ? 'thu gọn' : 'mở rộng'}
               </p>
             </div>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-white/10 dark:border-white/10">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {isMembersExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
-        </div>
+        </button>
 
         {isMembersExpanded && (
           <div className="pt-2 space-y-4 animate-slide-up">
@@ -674,35 +696,34 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                           {mem.name}
                         </span>
                         {mem.isDefault && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
                             Chung
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] text-slate-500 font-medium block break-all">
-                        Mã: {mem.id}
-                      </span>
                     </div>
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center space-x-1 shrink-0 ml-2">
+                  <div className="flex items-center space-x-1 shrink-0 ml-1">
                     <button
                       type="button"
+                      aria-label={`Chỉnh sửa thành viên ${mem.name}`}
                       onClick={() => handleOpenEditMember(mem)}
-                      className="w-8 h-8 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                       title="Chỉnh sửa thành viên"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-4 h-4" />
                     </button>
                     {!mem.isDefault && (
                       <button
                         type="button"
+                        aria-label={`Xóa thành viên ${mem.name}`}
                         onClick={() => setMemberToDelete(mem)}
-                        className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                         title="Xóa thành viên"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     )}
                   </div>
@@ -711,37 +732,38 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
             </div>
 
             {/* Form Thêm Thành Viên Mới */}
-            <form onSubmit={handleAddMember} className="pt-3 border-t border-white/10 dark:border-white/10 space-y-3">
+            <form onSubmit={handleAddMember} className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3">
               <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 block">
                 Thêm thành viên mới:
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-sm">
                 <input
                   type="text"
                   required
                   placeholder="Tên thành viên (VD: Con gái, Mẹ...)"
                   value={newMemberName}
                   onChange={(e) => setNewMemberName(e.target.value)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 />
                 <input
                   type="text"
                   placeholder="Emoji đại diện (VD: 👧, 🐶...)"
                   value={newMemberAvatar}
                   onChange={(e) => setNewMemberAvatar(e.target.value)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 />
                 <div className="flex items-center space-x-2">
                   <input
                     type="color"
+                    aria-label="Chọn màu đại diện"
                     value={newMemberColor}
                     onChange={(e) => setNewMemberColor(e.target.value)}
-                    className="w-10 h-10 rounded-xl cursor-pointer bg-transparent border-0 p-0"
+                    className="w-11 h-11 rounded-xl cursor-pointer bg-transparent border-0 p-0 shrink-0"
                     title="Chọn màu đại diện"
                   />
                   <button
                     type="submit"
-                    className="flex-1 min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-1.5"
+                    className="flex-1 min-h-11 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-sm font-semibold shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-1.5"
                   >
                     <UserPlus className="w-4 h-4" />
                     <span>Thêm</span>
@@ -754,24 +776,25 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
       </div>
 
       {/* 5. Quản Lý Danh Mục (Mặc định thu gọn) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs space-y-4">
-        <div
-          role="button"
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+        <button
+          type="button"
+          aria-expanded={isCategoriesExpanded}
           onClick={() => setIsCategoriesExpanded(!isCategoriesExpanded)}
-          className="flex items-center justify-between cursor-pointer select-none"
+          className="w-full min-h-11 flex items-center justify-between gap-2 text-left cursor-pointer select-none"
         >
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900 dark:text-white mb-0.5">
               Quản Lý Danh Mục ({categories.length})
             </h3>
-            <p className="text-xs text-slate-500 font-medium">
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
               Tùy chỉnh danh mục chi tiêu & thu nhập kèm từ khóa nhận diện tự động • Chạm để {isCategoriesExpanded ? 'thu gọn' : 'mở rộng'}
             </p>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-white/10 dark:border-white/10">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
             {isCategoriesExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
-        </div>
+        </button>
 
         {isCategoriesExpanded && (
           <div className="pt-2 space-y-4 animate-slide-up">
@@ -783,29 +806,29 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                     onSave={name => updateCategory(category.id, { name })} />}
                   <KeywordEditor key={JSON.stringify(category.keywords)} name={categoryDisplayName(category, members) || category.name} keywords={category.keywords || []}
                     onSave={keywords => updateCategory(category.id, { keywords })}/>
-                  {!category.isDefault && <button type="button" className="mt-2 text-xs text-rose-600"
+                  {!category.isDefault && <button type="button" className="mt-2 min-h-11 px-2 text-xs font-semibold text-rose-600 dark:text-rose-400 cursor-pointer"
                     onClick={() => setCategoryToDelete(category)}>Xóa danh mục</button>}
                 </details>
               ))}
             </div>
 
-            <form onSubmit={handleAddCategory} className="pt-4 border-t border-white/10 dark:border-white/10 space-y-3">
+            <form onSubmit={handleAddCategory} className="pt-4 border-t border-slate-200 dark:border-slate-700 space-y-3">
               <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 block">
                 Thêm danh mục mới:
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-sm">
                 <input
                   type="text"
                   required
                   placeholder="Tên danh mục (VD: Thú cưng)"
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 />
                 <select
                   value={newCatType}
                   onChange={(e) => setNewCatType(e.target.value as any)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 >
                   <option value="EXPENSE">Chi tiêu</option>
                   <option value="INCOME">Thu nhập</option>
@@ -815,7 +838,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                   placeholder="Từ khóa (VD: meo, cho, pet)"
                   value={newCatKeywords}
                   onChange={(e) => setNewCatKeywords(e.target.value)}
-                  className="min-h-[42px] px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 />
               </div>
               <button
@@ -831,94 +854,81 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
 
       {/* Edit Member Modal */}
       {editingMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 dark:border-white/10 animate-slide-up">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10 dark:border-white/10">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Chỉnh Sửa Thành Viên
-              </h3>
+        <WalletDialog title="Chỉnh Sửa Thành Viên" onClose={() => setEditingMember(null)}>
+          <form onSubmit={handleSaveEditMember} className="mt-4 space-y-4">
+            <div>
+              <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Tên thành viên *
+              </label>
+              <input
+                type="text"
+                required
+                value={editMemberName}
+                onChange={(e) => setEditMemberName(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Emoji đại diện
+              </label>
+              <div className="flex items-center space-x-2 overflow-x-auto py-1 no-scrollbar">
+                {['🧑', '👨', '👩', '👨‍👩‍👧', '💼', '🚗', '🐱', '⭐', '🚀', '👑'].map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`Chọn emoji ${emoji}`}
+                    onClick={() => setEditMemberAvatar(emoji)}
+                    className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-lg flex items-center justify-center transition-all cursor-pointer ${
+                      editMemberAvatar === emoji
+                        ? 'bg-indigo-600 text-white ring-2 ring-indigo-500/40 scale-105'
+                        : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200'
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Màu sắc đại diện
+              </label>
+              <div className="flex items-center space-x-2 overflow-x-auto py-1 no-scrollbar">
+                {['#3b82f6', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#14b8a6'].map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={`Chọn màu ${color}`}
+                    onClick={() => setEditMemberColor(color)}
+                    className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full transition-transform cursor-pointer ${
+                      editMemberColor === color ? 'scale-110 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
+                    }`}
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="flex space-x-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setEditingMember(null)}
-                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer active:scale-95"
+                className="flex-1 min-h-[44px] py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold hover:bg-slate-200 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="flex-1 min-h-[44px] py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
+              >
+                Lưu Thay Đổi
               </button>
             </div>
-
-            <form onSubmit={handleSaveEditMember} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Tên thành viên *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editMemberName}
-                  onChange={(e) => setEditMemberName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-2xl bg-slate-50 dark:bg-slate-800 border border-white/10 dark:border-white/10 text-slate-800 dark:text-slate-100 font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Emoji đại diện
-                </label>
-                <div className="flex items-center space-x-2 overflow-x-auto py-1">
-                  {['🧑', '👨', '👩', '👨‍👩‍👧', '💼', '🚗', '🐱', '⭐', '🚀', '👑'].map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setEditMemberAvatar(emoji)}
-                      className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-lg flex items-center justify-center transition-all cursor-pointer ${
-                        editMemberAvatar === emoji
-                          ? 'bg-indigo-600 text-white ring-2 ring-indigo-500/40 scale-105'
-                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200'
-                      }`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Màu sắc đại diện
-                </label>
-                <div className="flex items-center space-x-2 overflow-x-auto py-1">
-                  {['#3b82f6', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#14b8a6'].map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => setEditMemberColor(color)}
-                      className={`w-8 h-8 min-w-[32px] min-h-[32px] rounded-full transition-transform cursor-pointer ${
-                        editMemberColor === color ? 'scale-120 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: color }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex space-x-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingMember(null)}
-                  className="flex-1 min-h-[44px] py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold hover:bg-slate-200 cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 min-h-[44px] py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
-                >
-                  Lưu Thay Đổi
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </WalletDialog>
       )}
 
       {/* App Version Info */}
@@ -939,10 +949,10 @@ function CategoryNameEditor({ name, onSave }: { name: string; onSave: (name: str
   }}>
     <label className="block text-xs font-semibold">
       Tên danh mục
-      <input className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
+      <input className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
         value={value} onChange={event => setValue(event.target.value)} />
     </label>
-    <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Lưu tên</button>
+    <button type="submit" className="min-h-11 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer">Lưu tên</button>
   </form>;
 }
 
@@ -957,7 +967,7 @@ function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: str
       <textarea className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
         value={value} onChange={event => setValue(event.target.value)}/>
     </label>
-    <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Lưu từ khóa</button>
+    <button type="submit" className="min-h-11 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer">Lưu từ khóa</button>
   </form>;
 }
 
@@ -967,7 +977,8 @@ function ReplacementDialog({ action, warnings, onCancel, onConfirm }: { action: 
   const [error, setError] = useState('');
   useEffect(() => { modal.current?.showModal(); }, []);
   return <dialog ref={modal} aria-labelledby="replacement-confirmation-title" onCancel={onCancel}
-    className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
+    onClick={event => { if (event.target === modal.current) onCancel(); }}
+    className="m-auto max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
     <form className="space-y-4" onSubmit={event => {
       event.preventDefault();
       if (code === 'XAC NHAN') setError(onConfirm(code) || '');
@@ -980,13 +991,13 @@ function ReplacementDialog({ action, warnings, onCancel, onConfirm }: { action: 
         </ul>
       )}
       <label className="block text-sm font-semibold">Gõ XAC NHAN
-        <input className="mt-1 block w-full rounded-xl border p-2 dark:bg-slate-800" value={code} onChange={event => setCode(event.target.value)}
+        <input className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 dark:border-slate-700 p-2 dark:bg-slate-800" value={code} onChange={event => setCode(event.target.value)}
           autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
       </label>
-      {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" className="rounded-lg border px-3 py-2" onClick={onCancel}>Hủy</button>
-        <button disabled={code !== 'XAC NHAN'} className="rounded-lg bg-rose-700 px-3 py-2 font-bold text-white disabled:opacity-50">Xác nhận</button>
+        <button type="button" className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 cursor-pointer" onClick={onCancel}>Hủy</button>
+        <button disabled={code !== 'XAC NHAN'} className="min-h-11 rounded-xl bg-rose-700 px-4 py-2 font-bold text-white disabled:opacity-50 cursor-pointer">Xác nhận</button>
       </div>
     </form>
   </dialog>;
@@ -1000,13 +1011,14 @@ function ConfirmDialog({ title, message, confirmLabel, onCancel, onConfirm }: {
   const modal = useRef<HTMLDialogElement>(null);
   useEffect(() => { modal.current?.showModal(); }, []);
   return <dialog ref={modal} aria-label={title} onCancel={onCancel}
-    className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
+    onClick={event => { if (event.target === modal.current) onCancel(); }}
+    className="m-auto max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/60 dark:bg-slate-900 dark:text-white">
     <div className="space-y-4">
       <h2 className="font-bold">{title}</h2>
       <p className="text-sm">{message}</p>
       <div className="flex justify-end gap-2">
-        <button type="button" className="rounded-lg border px-3 py-2" onClick={onCancel}>Hủy</button>
-        <button type="button" className="rounded-lg bg-rose-700 px-3 py-2 font-bold text-white" onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 cursor-pointer" onClick={onCancel}>Hủy</button>
+        <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 py-2 font-bold text-white cursor-pointer" onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </div>
   </dialog>;

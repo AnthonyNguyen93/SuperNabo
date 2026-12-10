@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { commonSavingsFund, walletAssetValue } from '@/lib/utils/financeFlows';
-import { formatDisplayDate, formatNumberInputWithDots, formatVND, parseNumberInput } from '@/lib/utils/formatters';
+import { formatDisplayDate, formatFundInlineFormula, formatNumberInputWithDots, formatVND, parseNumberInput } from '@/lib/utils/formatters';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { Member, TransactionType, WalletType } from '@/types';
 import { PiggyBank, Plus, Minus, X } from 'lucide-react';
@@ -71,7 +71,7 @@ export const CommonSavingsFundCard: React.FC = () => {
   }
 
   return (
-    <div className="flat-card rounded-2xl p-5 sm:p-6 border border-white/10 dark:border-white/10 bg-white dark:bg-slate-900 shadow-xs">
+    <div className="flat-card rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
@@ -108,7 +108,7 @@ export const CommonSavingsFundCard: React.FC = () => {
         </span>
         <span className="text-slate-600 dark:text-slate-400">
           Tiền được phép tiêu: <strong className="text-slate-900 dark:text-white">{formatVND(spendable)}</strong>
-          <span className="text-xs"> (Tài sản ròng {formatVND(netWorth)} − Quỹ {formatVND(fund)})</span>
+          <span className="text-xs"> ({formatFundInlineFormula(netWorth, fund)})</span>
         </span>
       </div>
 
@@ -157,7 +157,7 @@ export const CommonSavingsFundCard: React.FC = () => {
                 onChange={(event) => setMember(event.target.value)}
                 className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
               >
-                <option value={Member.FAMILY}>Cả nhà (Chung)</option>
+                {!members.some((m) => m.id === Member.FAMILY) && <option value={Member.FAMILY}>Cả nhà (Chung)</option>}
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
@@ -174,7 +174,9 @@ export const CommonSavingsFundCard: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Ngày giao dịch</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Ngày giao dịch {date ? <span className="font-normal text-slate-500">({formatDisplayDate(date)})</span> : null}
+              </label>
               <input
                 type="date"
                 required

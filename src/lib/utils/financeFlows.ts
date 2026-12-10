@@ -111,3 +111,12 @@ export function walletAssetValue(wallet: Wallet) {
   if (wallet.isArchived || (wallet.currency || 'VND') !== 'VND') return 0;
   return wallet.type === WalletType.CREDIT ? Math.max(0, wallet.balance) : wallet.balance;
 }
+
+// Chuyển số tiền nhập tay trên thẻ tín dụng về đúng dấu lưu trữ:
+// mode='debt' (đang nợ thẻ) lưu âm (hoặc 0); mode='credit' (số dư có / trả thừa) lưu dương.
+export function creditWalletSignedBalance(amount: number, mode: 'debt' | 'credit'): number {
+  if (!Number.isFinite(amount)) return 0;
+  const abs = Math.abs(amount);
+  if (abs === 0) return 0;
+  return mode === 'credit' ? abs : -abs;
+}

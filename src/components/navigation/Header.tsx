@@ -51,7 +51,7 @@ export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
     }
   }
 
-  const iconButton = 'grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200';
+  const iconButton = 'grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200';
 
   return (
     <>
@@ -66,7 +66,7 @@ export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
                     SuperNaBo
                   </span>
                   <button type="button" onClick={syncNow} disabled={manualSync} aria-busy={pending}
-                    className="flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-1.5 text-xs font-semibold text-emerald-800 disabled:opacity-75 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 sm:px-2.5"
+                    className="flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-xs font-semibold text-emerald-800 disabled:opacity-75 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100 sm:px-2.5"
                     title="Làm mới dữ liệu đồng bộ">
                     <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
                     Đồng bộ
@@ -78,7 +78,7 @@ export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
             </div>
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button type="button" onClick={() => { playTapSound('tick'); setIsDatePickerOpen(true); }}
-                className="flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-800 sm:px-3"
+                className="flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-2.5 text-xs font-bold dark:border-slate-700 dark:bg-slate-800 sm:px-3"
                 aria-label={`Chọn tháng báo cáo, đang xem tháng ${selectedMonth}/${selectedYear}`}
                 title="Bấm để chọn tháng / ngày xem báo cáo">
                 <Calendar aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />

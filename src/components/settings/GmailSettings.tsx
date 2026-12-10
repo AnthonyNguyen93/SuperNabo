@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND } from '@/lib/utils/formatters';
-import { gmailConnectionFeedback, manualGmailSummary, requestManualGmailSync } from '@/lib/utils/gmailClient';
+import { gmailConnectionFeedback, manualGmailSummary, requestManualGmailSync, resolveLatestGmailScan } from '@/lib/utils/gmailClient';
 import { MANUAL_SCAN_MAX_ROUNDS } from '@/lib/utils/manualGmailReconcile';
 import { explainGmailLogStatus, groupGmailLogs } from '@/lib/utils/gmailLogs';
 
@@ -19,6 +19,7 @@ interface GmailSettingsData {
   manualMatched?: number;
   manualNeedsReview?: number;
   manualPartial?: boolean;
+  reconcileQueueCount?: number;
   mailboxes: { slot: number; state: 'ready' | 'empty' | 'invalid'; lastConnectedAt?: string;
     lastSyncedAt?: string; lastScanStatus?: 'complete' | 'partial' | 'error'; scanErrorStage?: keyof typeof scanStages; checked?: number; added?: number }[];
   triageThreshold: number;
@@ -34,7 +35,7 @@ const labels = {
 const date = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const time = (value: string) => new Date(value).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
 const disabled = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
-const control = 'min-h-10 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50 dark:border-slate-700';
+const control = 'min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50 dark:border-slate-700';
 
 async function loadSettings(): Promise<GmailSettingsData> {
   const response = await fetch('/api/sync/gmail', { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
@@ -52,6 +53,8 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
   const [manualProgress, setManualProgress] = useState('');
   const [manualResult, setManualResult] = useState<{ summary: string; errors: string[]; needsReview: number } | null>(null);
   const fetchFromCloud = useFinanceStore(state => state.fetchFromCloud);
+  const pendingTriageCount = useFinanceStore(state => state.transactions.filter(tx => tx.triageStatus === 'PENDING_TRIAGE').length);
+  const liveNeedsReview = pendingTriageCount + (data?.reconcileQueueCount ?? 0);
 
   useEffect(() => {
     if (disabled) return;
@@ -158,21 +161,16 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
   // Tóm tắt 1 dòng để vẫn thấy trạng thái khi mục đang thu gọn:
   // "2 tài khoản đã kết nối · Quét gần nhất 00:58 · 0 thư lưu".
   const connectedCount = data?.mailboxes.filter(mailbox => mailbox.state === 'ready' && mailbox.lastConnectedAt).length ?? 0;
-  const scannedMailboxes = data?.mailboxes.filter(mailbox => mailbox.checked !== undefined) ?? [];
-  // Dòng trạng thái phải phản ánh lần quét mới nhất: quét tay vừa lưu giao
-  // dịch nhưng dòng này chỉ cộng số của lịch tự động thì sẽ báo "lưu 0" sai.
-  const cronLastAt = data?.mailboxes.flatMap(mailbox => mailbox.lastConnectedAt || []).sort().at(-1);
-  const manualIsLatest = Boolean(data?.manualLastAt) && (!cronLastAt || (data?.manualLastAt ?? '') >= cronLastAt);
-  const totalChecked = manualIsLatest ? (data?.manualChecked ?? 0)
-    : scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.checked ?? 0), 0);
-  const totalAdded = manualIsLatest ? (data?.manualAdded ?? 0)
-    : scannedMailboxes.reduce((sum, mailbox) => sum + (mailbox.added ?? 0), 0);
+  const { manualIsLatest, scannedMailboxes, totalChecked, totalAdded, latestScanAt } = data
+    ? resolveLatestGmailScan(data)
+    : { manualIsLatest: false, scannedMailboxes: [], totalChecked: 0, totalAdded: 0, latestScanAt: undefined };
   const hasScanError = data?.mailboxes.some(mailbox => mailbox.lastScanStatus === 'error');
   const collapsedSummary = !data ? 'Quét Gmail tự động từ hộp thư ngân hàng'
     : connectedCount === 0 ? 'Chưa kết nối tài khoản Gmail nào'
     : `${connectedCount} tài khoản đã kết nối · ` +
-      (data.lastAttemptAt ? `Quét gần nhất ${time(data.lastAttemptAt)}` : 'Chưa quét lần nào') +
-      (scannedMailboxes.length ? ` · ${totalAdded} thư lưu` : '');
+      (latestScanAt ? `Quét gần nhất ${time(latestScanAt)}` : 'Chưa quét lần nào') +
+      ((manualIsLatest || scannedMailboxes.length) ? ` · ${totalAdded} thư lưu` : '') +
+      (liveNeedsReview > 0 ? ` · ${liveNeedsReview} khoản cần xem` : '');
   const errorMailboxes = data?.mailboxes.filter(mailbox => mailbox.lastScanStatus === 'error') ?? [];
   const partialMailboxes = data?.mailboxes.filter(mailbox => mailbox.lastScanStatus === 'partial') ?? [];
 
@@ -189,11 +187,14 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
           <button type="button" className={control} disabled={Boolean(busy)} onClick={() => void runManual()}>{busy === 'manual' ? 'Đang cập nhật…' : 'Cập nhật giao dịch'}</button>
         </div>
         <p className="text-sm text-slate-500">Đối chiếu chi tiêu 15 ngày gần nhất của cả nhà (chuyển khoản, quẹt thẻ, mua online) từ email ngân hàng, gồm cả Gmail 1 và Gmail 2. Trong bản xem thử Gmail đang tắt nên bấm nút sẽ báo rõ lý do thay vì quét thật.</p>
+        {liveNeedsReview > 0 && <div role="status" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+          <p className="font-bold text-amber-900 dark:text-amber-200">Hiện còn {liveNeedsReview} khoản cần xem ở Hộp Chờ / Cần đối chiếu.</p>
+          <button type="button" className={control} onClick={() => onOpenTriage?.()}>Mở Hộp Chờ Xác Nhận</button>
+        </div>}
         {manualProgress && <p role="status" className="text-sm">{manualProgress}</p>}
         {manualResult && <div role="status" className="space-y-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/40">
           <p className="font-bold">{manualResult.summary}</p>
           {manualResult.errors.map((error, index) => <p key={index} role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>)}
-          {manualResult.needsReview > 0 && <button type="button" className={control} onClick={() => onOpenTriage?.()}>Mở Hộp Chờ Xác Nhận</button>}
         </div>}
         {message && <p role="status" className="text-sm">{message}</p>}
       </> : <>
@@ -208,22 +209,25 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
         </div> : <p className="text-sm">{message ? 'Trạng thái kết nối chưa có' : 'Đang tải trạng thái Gmail…'}</p>}
         {data?.importFrom && <p className="text-sm">Nhận thư từ {date(data.importFrom)} (giờ Việt Nam)</p>}
         {data?.invalidImportFrom && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy sửa trong Vercel để quét Gmail.</p>}
-        {data && <p className="text-sm">{data.lastAttemptAt ? `Quét gần nhất ${date(data.lastAttemptAt)}` : 'Chưa quét lần nào'}{(manualIsLatest || scannedMailboxes.length) ? ` · Đã đọc ${totalChecked} thư, lưu ${totalAdded} giao dịch mới` : ''}</p>}
+        {data && <p className="text-sm">{latestScanAt ? `Quét gần nhất ${date(latestScanAt)}` : 'Chưa quét lần nào'}{(manualIsLatest || scannedMailboxes.length) ? ` · Đã đọc ${totalChecked} thư, lưu ${totalAdded} giao dịch mới` : ''}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={control} disabled={Boolean(busy) || !data?.configured || data.invalidImportFrom} onClick={() => void runManual()}>{busy === 'manual' ? 'Đang cập nhật…' : 'Cập nhật giao dịch'}</button>
           <button type="button" className={control} disabled={Boolean(busy) || !data?.configured} onClick={() => void run('check')}>Kiểm tra kết nối IMAP</button>
         </div>
         <p className="text-sm text-slate-500">Đối chiếu chi tiêu 15 ngày gần nhất của cả nhà (chuyển khoản, quẹt thẻ, mua online) từ email ngân hàng, gồm cả Gmail 1 và Gmail 2.</p>
         {data?.manualLastAt && <p className="text-sm">Cập nhật tay gần nhất {date(data.manualLastAt)}{data.manualPartial ? ' · Còn thư chưa quét hết, bấm lại để quét tiếp' : ''}</p>}
+        {liveNeedsReview > 0 && <div role="status" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+          <p className="font-bold text-amber-900 dark:text-amber-200">Hiện còn {liveNeedsReview} khoản cần xem ở Hộp Chờ / Cần đối chiếu.</p>
+          <button type="button" className={control} onClick={() => onOpenTriage?.()}>Mở Hộp Chờ Xác Nhận</button>
+        </div>}
         {manualProgress && <p role="status" className="text-sm">{manualProgress}</p>}
         {manualResult && <div role="status" className="space-y-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/40">
           <p className="font-bold">{manualResult.summary}</p>
           {manualResult.errors.map((error, index) => <p key={index} role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>)}
-          {manualResult.needsReview > 0 && <button type="button" className={control} onClick={() => onOpenTriage?.()}>Mở Hộp Chờ Xác Nhận</button>}
         </div>}
         <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); void run('threshold'); }}>
           <label className="min-w-0 text-sm">Ngưỡng đưa vào Hộp Chờ Xác Nhận (₫)
-            <input className="mt-1 block w-full rounded-lg border bg-white p-2 dark:border-slate-700 dark:bg-slate-950"
+            <input className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-950"
               value={threshold} onChange={event => setThreshold(event.target.value)} type="number" min="1" step="1" required disabled={!data || Boolean(busy)}/>
           </label>
           <button className={control} disabled={!data || Boolean(busy)}>Lưu ngưỡng</button>

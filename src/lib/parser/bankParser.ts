@@ -100,7 +100,7 @@ export class BankParserEngine {
     const has = (...keywords: string[]) => keywords.some(keyword => containsPhrase(noteText, keyword));
     const purpose = sms ? undefined : internalPurpose(noteText);
     const income = sms ? sms[1] === '+' : rawAmount.startsWith('+') ||
-      has('lương', 'salary', 'thưởng', 'thu nhập', 'tiền về', 'hoàn tiền', 'nhận được', 'được cho', 'lãi', 'bán hàng', 'làm thêm');
+      has('lương', 'salary', 'thưởng', 'thu nhập', 'tiền về', 'hoàn tiền', 'nhận tiền', 'nhận được', 'được cho', 'lãi', 'bán hàng', 'làm thêm');
     const type = purpose ? TransactionType.TRANSFER : income ? TransactionType.INCOME : TransactionType.EXPENSE;
     const candidates = sourceWallets(wallets, type);
     const named = members.filter(member => member.id !== Member.FAMILY && member.name.trim() && has(member.name))

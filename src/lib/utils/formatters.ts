@@ -22,6 +22,20 @@ export function formatVND(amount: number, showSign: boolean = false): string {
   return isNegative ? `-${formatted}` : formatted;
 }
 
+// Hiển thị phần trừ Quỹ tiết kiệm chung trong công thức "Tiền được phép tiêu":
+// tránh in hai dấu trừ ("− -1.000.000 ₫") khi quỹ đang âm.
+export function formatFundDeduction(fund: number): string {
+  if (fund < 0) return `+ ${formatVND(Math.abs(fund))} (quỹ đang âm)`;
+  return `− ${formatVND(fund)}`;
+}
+
+export function formatFundInlineFormula(netWorth: number, fund: number): string {
+  if (fund < 0) {
+    return `Tài sản ròng ${formatVND(netWorth)} + ${formatVND(Math.abs(fund))} (quỹ đang âm)`;
+  }
+  return `Tài sản ròng ${formatVND(netWorth)} − Quỹ ${formatVND(fund)}`;
+}
+
 /**
  * Format số tiền rút gọn (Ví dụ: 1.5 tr, 500k)
  */

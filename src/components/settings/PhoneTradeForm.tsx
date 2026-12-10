@@ -7,8 +7,8 @@ import { NegativeBalanceConfirmation } from '@/components/ui/NegativeBalanceConf
 import { balanceConfirmationKey, transactionWarnings } from '@/lib/utils/transactionWarnings';
 import { maxManualTransactionVnd } from '@/lib/utils/vndInput';
 import { phoneEntryId } from '@/lib/utils/phoneLedger';
-import { cashbackTags } from '@/lib/utils/creditInsights';
-import { formatVND } from '@/lib/utils/formatters';
+import { cashbackTagLabel, cashbackTags } from '@/lib/utils/creditInsights';
+import { formatDisplayDate, formatVND } from '@/lib/utils/formatters';
 import { vietnamDate } from '@/lib/utils/calendar';
 import { BankParserEngine } from '@/lib/parser/bankParser';
 import { TransactionType, WalletType } from '@/types';
@@ -99,7 +99,7 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
   return <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:grid-cols-2">
     <h4 className="font-bold sm:col-span-2">{initial?.id ? 'Sửa thông tin máy' : 'Ghi nhận một máy mới'}</h4>
     <NotebookField name="model" label="Tên máy (ghi cả dung lượng, vd iPhone 16 Pro Max 256GB)" value={initial?.model ? `${initial.model}${initial.version ? ` ${initial.version}` : ''}` : undefined} required/>
-    <label className="min-w-0 text-xs">Ngày mua *<input className={fieldClass} type="date" value={buyDate} onChange={event => setBuyDate(event.target.value)} required/></label>
+    <label className="min-w-0 text-xs">Ngày mua *{buyDate ? ` (${formatDisplayDate(buyDate)})` : ''}<input className={fieldClass} type="date" value={buyDate} onChange={event => setBuyDate(event.target.value)} required/></label>
     <label className="min-w-0 text-xs">Giá mua thực tế (đ) *<input className={fieldClass} type="number" min="1" max={1e12} value={cost} onChange={event => setCost(event.target.value)} required/></label>
     {(missingPurchase || missingSale) && <p className="text-sm text-amber-800 dark:text-amber-300 sm:col-span-2">
       Giao dịch đã liên kết không còn trong lịch sử. Nếu khoản tiền vẫn có thật, hãy chọn giao dịch đang có hoặc xác nhận ví để ghi lại.
@@ -108,13 +108,13 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
       locked={Boolean(initial?.linkedTransactionId && !missingPurchase)} wallets={purchaseWallets} transactions={transactions} phoneId={id}
       walletId={buyWallet} transactionId={buyTx} onWallet={setBuyWallet} onTransaction={value => selectTransaction(value, 'purchase')}/>
     {status === 'sold' && <>
-      <label className="min-w-0 text-xs">Ngày bán / nhận tiền *<input className={fieldClass} type="date" value={sellDate} onChange={event => setSellDate(event.target.value)} required/></label>
+      <label className="min-w-0 text-xs">Ngày bán / nhận tiền *{sellDate ? ` (${formatDisplayDate(sellDate)})` : ''}<input className={fieldClass} type="date" value={sellDate} onChange={event => setSellDate(event.target.value)} required/></label>
       <label className="min-w-0 text-xs">Tiền thực thu (đ) *<input className={fieldClass} type="number" min="1" max={1e12} value={sale} onChange={event => setSale(event.target.value)} required/></label>
       <LinkFields side="sale" enabled={saleLink} onToggle={setSaleLink}
         locked={Boolean(initial?.saleTransactionId && !missingSale)} wallets={saleWallets} transactions={transactions} phoneId={id}
         walletId={sellWallet} transactionId={sellTx} onWallet={setSellWallet} onTransaction={value => selectTransaction(value, 'sale')}/>
     </>}
-    <details className="rounded-xl border p-3 sm:col-span-2">
+    <details className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 sm:col-span-2">
       <summary className="cursor-pointer text-sm font-semibold">Thêm chi tiết (trạng thái, hoàn thẻ, chi phí, ghi chú)</summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
     <label className="min-w-0 text-xs">Trạng thái<select aria-label="Trạng thái máy" className={fieldClass} value={status} disabled={saleRequired}
@@ -137,7 +137,7 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
     <label className="min-w-0 text-xs">Nhóm hoàn thẻ khi mua
       <select name="purchaseTag" aria-label="Nhóm cashback khi mua" className={fieldClass} defaultValue={initial?.purchaseTag || ''}>
         <option value="">Nhận diện từ giao dịch</option>
-        {cashbackTags.map(tag => <option key={tag}>{tag}</option>)}
+        {cashbackTags.map(tag => <option key={tag} value={tag}>{cashbackTagLabel(tag)}</option>)}
       </select>
     </label>
     <NotebookField name="notes" label="Ghi chú" value={initial?.notes}/>
@@ -147,8 +147,8 @@ export function PhoneTradeForm({ initial, wallets, transactions, onSave, onCance
       onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
     {error && <p role="alert" className="sm:col-span-2 text-sm text-rose-600">{error}</p>}
     <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={actionClass}>Lưu máy</button>
-      <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm">Hủy</button>
-      {onDelete && <button type="button" onClick={onDelete} className="rounded-xl border px-3 py-2 text-sm font-semibold text-rose-700 dark:text-rose-300">Xóa máy</button>}</div>
+      <button type="button" onClick={onCancel} className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-sm">Hủy</button>
+      {onDelete && <button type="button" onClick={onDelete} className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold text-rose-700 dark:text-rose-300">Xóa máy</button>}</div>
   </form>;
 }
 
@@ -188,18 +188,18 @@ export function PhonePassForm({ phone, wallets, transactions, onSave, onCancel }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Chưa lưu được kết quả pass máy.'); }
   }
 
-  return <form onSubmit={submit} className="space-y-3 rounded-xl border p-3">
+  return <form onSubmit={submit} className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-3">
     <label className="block text-sm">Tiền thực thu (đ)
       <input className={fieldClass} name="sale" placeholder="39,4 tr" inputMode="decimal" value={sale}
         onChange={event => setSale(event.target.value)} readOnly={Boolean(transactionId)} required />
     </label>
-    <label className="block text-sm">Ngày pass
+    <label className="block text-sm">Ngày pass{sold ? ` (${formatDisplayDate(sold)})` : ''}
       <input className={fieldClass} type="date" value={sold} onChange={event => setSold(event.target.value)}
         readOnly={Boolean(transactionId)} required />
     </label>
     <LinkFields side="sale" enabled hideToggle locked={false} wallets={saleWallets} transactions={transactions} phoneId={phone.id}
       walletId={walletId} transactionId={transactionId} onWallet={setWalletId} onTransaction={selectSaleTransaction}/>
-    <details className="rounded-xl border p-3">
+    <details className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
       <summary className="cursor-pointer text-sm font-semibold">Thêm chi tiết (phí, hoàn thẻ)</summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">Chi phí thêm (đ)
@@ -213,7 +213,7 @@ export function PhonePassForm({ phone, wallets, transactions, onSave, onCancel }
     {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <button className={actionClass}>Lưu đã pass</button>
-      <button type="button" onClick={onCancel} className="rounded-xl border px-4">Hủy</button>
+      <button type="button" onClick={onCancel} className="min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 px-4">Hủy</button>
     </div>
   </form>;
 }
@@ -230,7 +230,7 @@ function LinkFields({ side, enabled, onToggle, hideToggle, locked, wallets, tran
   // Dropdown gắn giao dịch chỉ hiện khi thật sự có giao dịch để gắn — trước đây
   // nó chỉ có 1 lựa chọn "Ghi khoản mới" vẫn hiện, gây loạn.
   const showTxSelect = candidates.length > 0 || Boolean(transactionId);
-  return <fieldset className="min-w-0 space-y-2 rounded-xl border p-3 sm:col-span-2">
+  return <fieldset className="min-w-0 space-y-2 rounded-xl border border-slate-200 dark:border-slate-700 p-3 sm:col-span-2">
     {onToggle && !hideToggle && <label className="flex items-start gap-2 text-sm font-semibold">
       <input type="checkbox" disabled={locked} checked={enabled} onChange={event => onToggle(event.target.checked)}/>
       {buy ? 'Ghi nhận tiền mua vào ví hoặc thẻ' : 'Ghi nhận tiền bán vào tài khoản'}
@@ -248,7 +248,7 @@ function LinkFields({ side, enabled, onToggle, hideToggle, locked, wallets, tran
           <option value="">{buy ? 'Ghi khoản mua mới' : 'Ghi khoản nhận tiền mới'}</option>
           {transactionId && !candidates.some(tx => tx.id === transactionId) && <option value={transactionId}>Giao dịch đã liên kết</option>}
           {candidates.map(tx => <option key={tx.id} value={tx.id}>
-            {tx.date.slice(0, 10)} · {formatVND(tx.amount)} · {tx.note || wallets.find(wallet => wallet.id === tx.walletId)?.name}
+            {formatDisplayDate(tx.date)} · {formatVND(tx.amount)} · {tx.note || wallets.find(wallet => wallet.id === tx.walletId)?.name}
           </option>)}
         </select>
       </label>}

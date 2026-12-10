@@ -122,6 +122,7 @@ export function automationSettings(current: FamilyData) {
     lastSyncedAt: mailboxes.flatMap(mailbox => mailbox.completedAt || []).sort().at(-1) || automation?.lastSyncedAt,
     lastAttemptAt: automation?.lastAttemptAt,
     lastConnectedAt: mailboxes.flatMap(mailbox => mailbox.lastConnectedAt || []).sort().at(-1) || automation?.lastConnectedAt,
+    reconcileQueueCount: Object.keys(automation?.reconcileQueue || {}).length,
     logs: automation?.logs || [],
   };
 }
@@ -167,6 +168,7 @@ export async function finishManualGmailSync(familyCode: string, token: string,
     const automation = current.bankAutomation || {};
     if (automation.lock?.token !== token || automation.lock.until <= now) return { result: undefined };
     const updated = { ...automation, lock: undefined,
+      lastAttemptAt: new Date(now).toISOString(),
       ...(partial || failed ? {} : { cooldownUntil: now + cooldown }),
       manualGmailMailboxes: { ...automation.manualGmailMailboxes, ...mailboxes } };
     return { data: { ...current, bankAutomation: updated }, result: undefined };
@@ -184,7 +186,7 @@ export async function finishGmailSync(familyCode: string, token: string,
       const lastConnectedAt = [result.lastConnectedAt, mailboxes[key]?.lastConnectedAt].flatMap(value => value || []).sort().at(-1);
       mailboxes[key] = { ...result, lastConnectedAt };
     }
-    const updated = { ...automation, lock: undefined, cooldownUntil: now + cooldown,
+    const updated = { ...automation, lock: undefined, lastAttemptAt: at, cooldownUntil: now + cooldown,
       gmailMailboxes: mailboxes, gmailLegacyMigrated: automation.gmailLegacyMigrated || progress?.migratedPrimary };
     const scanned = Object.entries(progress?.mailboxes || {});
     const recovered = scanned.length > 0 && scanned.every(([, result]) => result.lastScanStatus === 'complete') &&
