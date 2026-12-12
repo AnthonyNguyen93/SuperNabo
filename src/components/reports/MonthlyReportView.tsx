@@ -345,7 +345,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
               <Bar dataKey="Thu Nhập" fill="#10b981" radius={[4, 4, 0, 0]} />
               <Bar dataKey="Chi Tiêu" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Tiết Kiệm" fill="#e66c37" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Tiết Kiệm" fill="#3b82f6" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -372,15 +372,15 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                 key={mem.id}
                 className="p-3 sm:p-3.5 rounded-xl border text-center transition-all"
                 style={{
-                  backgroundColor: mem.color ? `${mem.color}10` : '#c8511e10',
-                  borderColor: mem.color ? `${mem.color}30` : '#c8511e30',
+                  backgroundColor: mem.color ? `${mem.color}10` : '#2563eb10',
+                  borderColor: mem.color ? `${mem.color}30` : '#2563eb30',
                 }}
               >
                 <div className="flex items-center justify-center space-x-1.5">
                   <span className="text-sm">{mem.avatar || '👤'}</span>
                   <span
                     className="text-xs sm:text-sm font-semibold truncate"
-                    style={{ color: mem.color || '#c8511e' }}
+                    style={{ color: mem.color || '#2563eb' }}
                   >
                     {mem.name}
                   </span>
@@ -630,8 +630,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       <div
                         className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
                         style={{
-                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#c8511e20',
-                          color: isFund ? '#0d9488' : category?.color || '#c8511e',
+                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#2563eb20',
+                          color: isFund ? '#0d9488' : category?.color || '#2563eb',
                         }}
                       >
                         {isFund ? (

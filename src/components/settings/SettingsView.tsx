@@ -83,7 +83,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [newCatIcon, setNewCatIcon] = useState('Sparkles');
-  const [newCatColor, setNewCatColor] = useState('#e66c37');
+  const [newCatColor, setNewCatColor] = useState('#3b82f6');
   const [newCatKeywords, setNewCatKeywords] = useState('');
 
   // Form thêm thành viên mới
@@ -677,15 +677,15 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                   key={mem.id}
                   className="min-w-0 p-3 rounded-xl border flex items-center justify-between gap-2 transition-all"
                   style={{
-                    backgroundColor: mem.color ? `${mem.color}12` : '#c8511e12',
-                    borderColor: mem.color ? `${mem.color}30` : '#c8511e30',
+                    backgroundColor: mem.color ? `${mem.color}12` : '#2563eb12',
+                    borderColor: mem.color ? `${mem.color}30` : '#2563eb30',
                   }}
                 >
                   <div className="flex items-center space-x-2.5 min-w-0">
                     <div
                       className="w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 shadow-xs"
                       style={{
-                        backgroundColor: mem.color ? `${mem.color}25` : '#c8511e25',
+                        backgroundColor: mem.color ? `${mem.color}25` : '#2563eb25',
                       }}
                     >
                       {mem.avatar || '👤'}

@@ -8,7 +8,7 @@
   --card: rgba(255, 255, 255, 0.72);
   --card-foreground: #0f172a;
   --border: rgba(255, 255, 255, 0.45);
-  --primary: #c8511e;
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
 }
 
@@ -19,7 +19,7 @@
   --card: rgba(15, 23, 42, 0.62);
   --card-foreground: #f8fafc;
   --border: rgba(255, 255, 255, 0.12);
-  --primary: #c8511e;
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
 }
 
@@ -118,7 +118,7 @@ button, [role="button"], a {
 .dark .glass-card:hover, .dark .flat-card:hover {
   transform: translateY(-2px);
   background: rgba(20, 30, 52, 0.68);
-  border-color: rgba(248, 178, 148, 0.35);
+  border-color: rgba(147, 197, 253, 0.35);
   box-shadow: 
     0 24px 50px -8px rgba(0, 0, 0, 0.8),
     inset 0 1px 0 rgba(255, 255, 255, 0.25);
@@ -126,13 +126,13 @@ button, [role="button"], a {
 
 /* 3D Glass Wealth Hero Card */
 .wealth-hero-card {
-  background: linear-gradient(135deg, rgba(250, 210, 193, 0.95) 0%, rgba(248, 178, 148, 0.95) 55%, rgba(240, 147, 106, 0.95) 100%);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.97) 0%, rgba(29, 78, 216, 0.97) 52%, rgba(23, 37, 84, 0.98) 100%);
   backdrop-filter: blur(32px) saturate(200%);
   -webkit-backdrop-filter: blur(32px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(147, 197, 253, 0.55);
   border-radius: 1.75rem;
   box-shadow: 
-    0 20px 45px -8px rgba(230, 108, 55, 0.35),
+    0 20px 45px -8px rgba(37, 99, 235, 0.42),
     0 8px 20px -4px rgba(0, 0, 0, 0.35),
     inset 0 1px 1.5px rgba(255, 255, 255, 0.4);
   position: relative;
@@ -146,17 +146,17 @@ button, [role="button"], a {
   right: -10%;
   width: 70%;
   height: 140%;
-  background: radial-gradient(circle, rgba(251, 191, 36, 0.32) 0%, transparent 65%);
+  background: radial-gradient(circle, rgba(125, 211, 252, 0.38) 0%, transparent 65%);
   pointer-events: none;
 }
 
 /* Glass Tactile Buttons */
 .btn-3d-primary {
-  background: linear-gradient(135deg, #e66c37 0%, #c8511e 100%);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.35);
   box-shadow: 
-    0 8px 22px -2px rgba(200, 81, 30, 0.45),
+    0 8px 22px -2px rgba(37, 99, 235, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
   color: #ffffff;
   font-weight: 700;
@@ -164,9 +164,9 @@ button, [role="button"], a {
 }
 
 .btn-3d-primary:hover {
-  background: linear-gradient(135deg, #f0936a 0%, #c8511e 100%);
+  background: linear-gradient(135deg, #60a5fa 0%, #2563eb 100%);
   transform: translateY(-1.5px);
-  box-shadow: 0 12px 28px -2px rgba(200, 81, 30, 0.55);
+  box-shadow: 0 12px 28px -2px rgba(37, 99, 235, 0.55);
 }
 
 .btn-3d-primary:active {
@@ -201,7 +201,7 @@ button, [role="button"], a {
 .dark .calc-key-3d:active {
   transform: scale(0.95);
   background: rgba(51, 65, 85, 0.75);
-  border-color: rgba(248, 178, 148, 0.4);
+  border-color: rgba(147, 197, 253, 0.4);
 }
 
 /* Glass Floating Bottom Dock */
@@ -248,8 +248,8 @@ input, select, textarea {
 
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: #c8511e;
-  box-shadow: 0 0 0 3px rgba(200, 81, 30, 0.25);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
 }
 
 @media screen and (max-width: 768px) {
@@ -361,11 +361,11 @@ input[type='number'] {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(230, 108, 55, 0.4);
+  background: rgba(59, 130, 246, 0.4);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(200, 81, 30, 0.7);
+  background: rgba(37, 99, 235, 0.7);
 }
 
 .no-scrollbar {

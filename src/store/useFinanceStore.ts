@@ -883,7 +883,7 @@ export const useFinanceStore = create<FinanceState>()(
               dueDay: 5,
               gracePeriodDays: 45,
               currency: 'VND',
-              color: '#c8511e',
+              color: '#2563eb',
               icon: 'CreditCard',
               accountNumber: '2831',
               cardHolder: 'NGUYỄN THÀNH NAM',

@@ -87,9 +87,9 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
       aria-label={`Xem cách tính ${label}`}
       title={`Xem cách tính ${label}`}
       onClick={(event) => { event.stopPropagation(); setInfoKey(key); }}
-      className="inline-grid h-11 w-11 -m-3 shrink-0 place-items-center rounded-full text-[#4a2410] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4a2410]/50"
+      className="inline-grid h-11 w-11 -m-3 shrink-0 place-items-center rounded-full text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
     >
-      <span className="grid h-5 w-5 place-items-center rounded-full border border-[#4a2410]/25 bg-white/35 hover:bg-white/55 active:scale-95">
+      <span className="grid h-5 w-5 place-items-center rounded-full border border-white/30 bg-white/15 hover:bg-white/25 active:scale-95">
         <Info className="h-3 w-3" />
       </span>
     </button>
@@ -121,26 +121,26 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
             handleGoToWallets();
           }
         }}
-        className="wealth-hero-card p-4 sm:p-5 text-[#4a2410] active:scale-[0.99] transition-all cursor-pointer"
+        className="wealth-hero-card p-4 sm:p-5 text-white active:scale-[0.99] transition-all cursor-pointer"
       >
         <div className="relative z-10 flex items-start justify-between gap-2 sm:items-center">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white/35 border border-white/50 flex items-center justify-center shrink-0 shadow-xs backdrop-blur-sm">
-              <Wallet className="w-5 h-5 text-primary-700" />
+            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-xs backdrop-blur-sm">
+              <Wallet className="w-5 h-5 text-blue-100" />
             </div>
             <div>
-              <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#7a3c1c] sm:text-sm">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold text-blue-100 sm:text-sm">
                 Tiền đang có
                 <InfoButton infoKey="total" label="Tiền đang có" />
               </span>
-              <span className="text-[11px] text-[#8a4522] font-medium">
+              <span className="text-[11px] text-blue-100/85 font-medium">
                 Số dư hiện tại của ví, tài khoản, tiết kiệm và số dư có của thẻ (VND)
               </span>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <div className="hidden h-7 w-7 rounded-lg bg-white/35 sm:flex text-[#4a2410] hover:bg-white/55 items-center justify-center shrink-0 border border-white/50">
+            <div className="hidden h-7 w-7 rounded-lg bg-white/15 sm:flex text-white hover:bg-white/25 items-center justify-center shrink-0 border border-white/25">
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
           </div>
@@ -148,11 +148,11 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
 
         <div className="mt-3.5 relative z-10">
           <div className="flex items-baseline justify-between flex-wrap gap-2">
-            <span className="text-2xl sm:text-3xl font-black tracking-tight text-[#4a2410]">
+            <span className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               {formatVND(total)}
             </span>
           </div>
-          <dl className="mt-2 space-y-1 border-t border-[#4a2410]/15 pt-2">
+          <dl className="mt-2 space-y-1 border-t border-white/20 pt-2">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <dt className="flex items-center gap-1.5 text-sm font-bold">
                 Tài sản ròng
@@ -165,10 +165,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
                 Tiền được phép tiêu
                 <InfoButton infoKey="spendable" label="Tiền được phép tiêu" />
               </dt>
-              <dd className="text-xl font-black text-primary-800">{formatVND(spendable)}</dd>
+              <dd className="text-xl font-black text-white">{formatVND(spendable)}</dd>
             </div>
           </dl>
-          {(commonFund !== 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-[#7a3c1c]">
+          {(commonFund !== 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-blue-100">
             {commonFund !== 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Quỹ tiết kiệm chung</dt><dd>{formatVND(commonFund)}</dd></div>}
             {creditBalance > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Số dư có của thẻ</dt><dd>{formatVND(creditBalance)}</dd></div>}
           </dl>}
@@ -176,16 +176,16 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
           {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}
           {totalCreditDebt > 0 && (
             <div className="mt-2.5 pt-2.5 border-t border-primary-400/25 flex items-center justify-between flex-wrap gap-2 text-xs">
-              <div className="flex items-center gap-1.5 text-rose-800 font-bold">
-                <CreditCard className="w-4 h-4 text-rose-700 shrink-0" />
-                <span>Tổng dư nợ thẻ <strong className="text-rose-900 font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
+              <div className="flex items-center gap-1.5 text-rose-100 font-bold">
+                <CreditCard className="w-4 h-4 text-rose-200 shrink-0" />
+                <span>Tổng dư nợ thẻ <strong className="text-white font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
                 <InfoButton infoKey="debt" label="Tổng dư nợ thẻ" />
               </div>
               {urgentCard && (
-                <div className="text-[11px] text-[#7a3c1c] font-medium bg-white/45 px-2.5 py-0.5 rounded-full border border-white/60 flex items-center gap-1">
+                <div className="text-[11px] text-blue-100 font-medium bg-white/15 px-2.5 py-0.5 rounded-full border border-white/25 flex items-center gap-1">
                   <span>Hạn trả:</span>
-                  <strong className="text-primary-700 font-bold">{urgentCard.dueDateFormatted}</strong>
-                  <span className="text-rose-800 font-semibold">({dueCountdownLabel(urgentCard.daysUntilDue)})</span>
+                  <strong className="text-white font-bold">{urgentCard.dueDateFormatted}</strong>
+                  <span className="text-rose-100 font-semibold">({dueCountdownLabel(urgentCard.daysUntilDue)})</span>
                 </div>
               )}
             </div>

@@ -63,7 +63,7 @@ export function PasscodeGate({ children }: { children: (openAccess: boolean) => 
 
   return <main className="min-h-dvh grid place-items-center bg-slate-950 p-4 text-white">
     <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-3xl bg-slate-900 p-6">
-      <img src="/logo.png" alt="" className="h-14 w-14 rounded-xl" />
+      <img src="/logo.svg" alt="" className="h-14 w-14 rounded-xl" />
       <h1 className="text-2xl font-bold">SuperNaBo</h1>
       {pinRequired && <label className="block space-y-2">
         <span>Mã PIN</span>
