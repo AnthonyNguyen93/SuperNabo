@@ -475,7 +475,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                 type="button"
                 disabled={pushLoading}
                 onClick={handleSendTest}
-                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-bold text-xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/40 dark:hover:bg-pink-900/50 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/60 font-bold text-xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Thử chuông ngay</span>
@@ -560,8 +560,8 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               </button>
 
               {/* Import JSON */}
-              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-emerald-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
-                <Upload className="w-4.5 h-4.5 text-emerald-500" />
+              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-pink-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
+                <Upload className="w-4.5 h-4.5 text-pink-500" />
                 <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
                 <input type="file" accept=".json" onChange={handleImport} className="hidden" />
@@ -572,7 +572,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
             <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center space-x-2">
-                  <History className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <History className="w-4 h-4 text-pink-600 dark:text-pink-400" />
                   <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     Điểm Khôi Phục Gần Nhất ({snapshots?.length || 0}/10)
                   </span>
@@ -583,7 +583,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                     createSnapshot();
                     setNotice('Đã tạo điểm khôi phục an toàn thành công!');
                   }}
-                  className="min-h-11 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-bold flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-pink-50 dark:bg-pink-950/50 hover:bg-pink-100 text-pink-700 dark:text-pink-300 border border-pink-300 dark:border-pink-800 text-xs font-bold flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer"
                 >
                   <Bookmark className="w-3.5 h-3.5" />
                   <span>Tạo mốc lưu ngay</span>

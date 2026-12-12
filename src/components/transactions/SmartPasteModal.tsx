@@ -463,7 +463,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
             onClick={handleSaveAllTransactions}
             className={`w-full min-h-[48px] py-3 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center space-x-2 transition-all shadow-lg cursor-pointer active:scale-98 ${
               items.length > 0
-                ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-emerald-600 text-white shadow-amber-500/25'
+                ? 'bg-gradient-to-r from-pink-500 via-rose-500 to-pink-600 text-white shadow-pink-500/25'
                 : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed shadow-none'
             }`}
           >

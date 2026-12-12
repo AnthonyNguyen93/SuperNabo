@@ -125,15 +125,15 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
       >
         <div className="relative z-10 flex items-start justify-between gap-2 sm:items-center">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-400/20 border border-emerald-300/40 flex items-center justify-center shrink-0 shadow-xs backdrop-blur-sm">
+            <div className="w-9 h-9 rounded-xl bg-pink-400/20 border border-pink-300/40 flex items-center justify-center shrink-0 shadow-xs backdrop-blur-sm">
               <Wallet className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-100 sm:text-sm">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold text-pink-100 sm:text-sm">
                 Tiền đang có
                 <InfoButton infoKey="total" label="Tiền đang có" />
               </span>
-              <span className="text-[11px] text-emerald-200/90 font-medium">
+              <span className="text-[11px] text-pink-200/90 font-medium">
                 Số dư hiện tại của ví, tài khoản, tiết kiệm và số dư có của thẻ (VND)
               </span>
             </div>
@@ -168,14 +168,14 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
               <dd className="text-xl font-black text-amber-200">{formatVND(spendable)}</dd>
             </div>
           </dl>
-          {(commonFund !== 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-emerald-100">
+          {(commonFund !== 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-pink-100">
             {commonFund !== 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Quỹ tiết kiệm chung</dt><dd>{formatVND(commonFund)}</dd></div>}
             {creditBalance > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Số dư có của thẻ</dt><dd>{formatVND(creditBalance)}</dd></div>}
           </dl>}
 
           {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}
           {totalCreditDebt > 0 && (
-            <div className="mt-2.5 pt-2.5 border-t border-emerald-400/25 flex items-center justify-between flex-wrap gap-2 text-xs">
+            <div className="mt-2.5 pt-2.5 border-t border-pink-400/25 flex items-center justify-between flex-wrap gap-2 text-xs">
               <div className="flex items-center gap-1.5 text-rose-300 font-bold">
                 <CreditCard className="w-4 h-4 text-rose-400 shrink-0" />
                 <span>Tổng dư nợ thẻ <strong className="text-rose-200 font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
@@ -193,7 +193,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
         </div>
 
         {/* Mini Chart: Xu Hướng Dòng Tiền Tích Lũy */}
-        <div className="mt-3 pt-3 border-t border-emerald-400/20 relative z-10">
+        <div className="mt-3 pt-3 border-t border-pink-400/20 relative z-10">
           <CashflowTrendChart />
         </div>
       </div>

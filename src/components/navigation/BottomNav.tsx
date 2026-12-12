@@ -33,7 +33,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('dashboard')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'dashboard'
-                ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
+                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >
@@ -47,7 +47,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('wallets')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'wallets'
-                ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
+                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >
@@ -60,7 +60,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             <button
               type="button"
               onClick={handleAddClick}
-              className="w-13 h-13 sm:w-14 sm:h-14 min-w-[52px] min-h-[52px] rounded-full btn-3d-emerald flex items-center justify-center text-white ring-4 ring-white dark:ring-slate-950 cursor-pointer shadow-lg active:scale-95 transition-transform"
+              className="w-13 h-13 sm:w-14 sm:h-14 min-w-[52px] min-h-[52px] rounded-full btn-3d-primary flex items-center justify-center text-white ring-4 ring-white dark:ring-slate-950 cursor-pointer shadow-lg active:scale-95 transition-transform"
               title="Thêm giao dịch mới"
             >
               <Plus className="w-7 h-7 stroke-[2.8]" />
@@ -73,7 +73,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('reports')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'reports'
-                ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
+                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >
@@ -87,7 +87,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('settings')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'settings'
-                ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
+                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >

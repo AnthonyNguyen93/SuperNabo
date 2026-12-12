@@ -8,7 +8,7 @@
   --card: rgba(255, 255, 255, 0.72);
   --card-foreground: #0f172a;
   --border: rgba(255, 255, 255, 0.45);
-  --primary: #10b981;
+  --primary: #ec4899;
   --primary-foreground: #ffffff;
 }
 
@@ -19,7 +19,7 @@
   --card: rgba(15, 23, 42, 0.62);
   --card-foreground: #f8fafc;
   --border: rgba(255, 255, 255, 0.12);
-  --primary: #10b981;
+  --primary: #ec4899;
   --primary-foreground: #ffffff;
 }
 
@@ -118,7 +118,7 @@ button, [role="button"], a {
 .dark .glass-card:hover, .dark .flat-card:hover {
   transform: translateY(-2px);
   background: rgba(20, 30, 52, 0.68);
-  border-color: rgba(52, 211, 153, 0.3);
+  border-color: rgba(244, 114, 182, 0.3);
   box-shadow: 
     0 24px 50px -8px rgba(0, 0, 0, 0.8),
     inset 0 1px 0 rgba(255, 255, 255, 0.25);
@@ -126,13 +126,13 @@ button, [role="button"], a {
 
 /* 3D Glass Wealth Hero Card */
 .wealth-hero-card {
-  background: linear-gradient(135deg, rgba(5, 150, 105, 0.88) 0%, rgba(4, 120, 87, 0.78) 50%, rgba(2, 44, 34, 0.88) 100%);
+  background: linear-gradient(135deg, rgba(219, 39, 119, 0.88) 0%, rgba(190, 24, 93, 0.78) 50%, rgba(80, 7, 36, 0.88) 100%);
   backdrop-filter: blur(32px) saturate(200%);
   -webkit-backdrop-filter: blur(32px) saturate(200%);
-  border: 1px solid rgba(110, 231, 183, 0.35);
+  border: 1px solid rgba(249, 168, 212, 0.35);
   border-radius: 1.75rem;
   box-shadow: 
-    0 20px 45px -8px rgba(5, 150, 105, 0.4),
+    0 20px 45px -8px rgba(219, 39, 119, 0.4),
     0 8px 20px -4px rgba(0, 0, 0, 0.35),
     inset 0 1px 1.5px rgba(255, 255, 255, 0.4);
   position: relative;
@@ -151,25 +151,25 @@ button, [role="button"], a {
 }
 
 /* Glass Tactile Buttons */
-.btn-3d-emerald {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+.btn-3d-primary {
+  background: linear-gradient(135deg, #ec4899 0%, #db2777 100%);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.35);
   box-shadow: 
-    0 8px 22px -2px rgba(16, 185, 129, 0.5),
+    0 8px 22px -2px rgba(236, 72, 153, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
   color: #ffffff;
   font-weight: 700;
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.btn-3d-emerald:hover {
-  background: linear-gradient(135deg, #34d399 0%, #059669 100%);
+.btn-3d-primary:hover {
+  background: linear-gradient(135deg, #f472b6 0%, #db2777 100%);
   transform: translateY(-1.5px);
-  box-shadow: 0 12px 28px -2px rgba(16, 185, 129, 0.6);
+  box-shadow: 0 12px 28px -2px rgba(236, 72, 153, 0.6);
 }
 
-.btn-3d-emerald:active {
+.btn-3d-primary:active {
   transform: translateY(1px) scale(0.96);
 }
 
@@ -201,7 +201,7 @@ button, [role="button"], a {
 .dark .calc-key-3d:active {
   transform: scale(0.95);
   background: rgba(51, 65, 85, 0.75);
-  border-color: rgba(52, 211, 153, 0.35);
+  border-color: rgba(244, 114, 182, 0.35);
 }
 
 /* Glass Floating Bottom Dock */
@@ -248,8 +248,8 @@ input, select, textarea {
 
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+  border-color: #ec4899;
+  box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.25);
 }
 
 @media screen and (max-width: 768px) {
@@ -361,11 +361,11 @@ input[type='number'] {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(16, 185, 129, 0.35);
+  background: rgba(236, 72, 153, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.7);
+  background: rgba(236, 72, 153, 0.7);
 }
 
 .no-scrollbar {

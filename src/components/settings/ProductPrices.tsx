@@ -47,7 +47,7 @@ export function ProductPrices({ openNotebook, focusTrade, bankTransaction, sync 
     persist({...data,trades:[phone,{...phone,id:crypto.randomUUID(),model:'iPhone 17',cost:23000000,status:'holding',sold:'',sale:0}]});
   }
   return <section className="flat-card p-4 sm:p-5" aria-label="Máy mua bán">
-    <h2><button type="button" aria-expanded={expanded} aria-controls={contentId} onClick={()=>setExpanded(value=>!value)} className="w-full flex items-center justify-between gap-3 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+    <h2><button type="button" aria-expanded={expanded} aria-controls={contentId} onClick={()=>setExpanded(value=>!value)} className="w-full flex items-center justify-between gap-3 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">
       <span><span className="block text-base font-semibold text-slate-900 dark:text-white">Máy mua bán</span><span className="block text-xs text-slate-500 font-medium mt-1">Máy đã mua, đã pass và kết quả từng tháng</span></span>
       <span className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">{expanded?<ChevronUp aria-hidden="true" className="w-4 h-4"/>:<ChevronDown aria-hidden="true" className="w-4 h-4"/>}</span>
     </button></h2>

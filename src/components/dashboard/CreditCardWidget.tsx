@@ -26,7 +26,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
       {/* 1. Header Widget */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <CreditCard className="w-4 h-4 text-emerald-500" />
+          <CreditCard className="w-4 h-4 text-pink-500" />
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
             Theo Dõi Thẻ Tín Dụng & Sao Kê
           </h3>
@@ -48,7 +48,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               onSelectCardForDetail?.(bestCardRec.bestCard);
             }
           }}
-          className="relative overflow-hidden rounded-2xl p-3.5 bg-gradient-to-r from-amber-500/15 via-emerald-500/15 to-indigo-500/15 backdrop-blur-xl border border-amber-400/30 shadow-md flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all group"
+          className="relative overflow-hidden rounded-2xl p-3.5 bg-gradient-to-r from-amber-500/15 via-pink-500/15 to-indigo-500/15 backdrop-blur-xl border border-amber-400/30 shadow-md flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center space-x-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 border border-amber-400/30">
@@ -114,8 +114,8 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                 cycle?.isUrgent
                   ? 'border-rose-500/40 bg-rose-500/10 shadow-lg shadow-rose-500/10'
                   : isBestCard
-                  ? 'border-emerald-500/40 bg-emerald-500/10'
-                  : 'border-slate-200 dark:border-slate-700 hover:border-emerald-500/40'
+                  ? 'border-pink-500/40 bg-pink-500/10'
+                  : 'border-slate-200 dark:border-slate-700 hover:border-pink-500/40'
               }`}
             >
               {/* Header Thẻ */}
@@ -129,7 +129,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                   </div>
                   <div>
                     <div className="flex items-center space-x-1.5">
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-500 transition-colors">
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-pink-500 transition-colors">
                         {wallet.name}
                       </h4>
                       {isBestCard && (
