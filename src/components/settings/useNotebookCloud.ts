@@ -31,11 +31,23 @@ export function useNotebookCloud(kind:ResourceKind) {
     const generation = epoch.current;busy.current = generation;
     const active = () => generation === epoch.current;
     try {
-      const response = await fetch(endpoint,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000)});
+      // Bản trên thiết bị không có sửa chưa gửi và đã có revision cloud:
+      // poll kèm revision để server trả gọn vài byte khi không có gì mới.
+      // Có sửa chưa gửi thì phải đọc đủ bản cloud để ghép nên không gửi rev.
+      const clean = working.current ? sameData(working.current.cache.data,working.current.cache.base.data) : false;
+      const baseRevision = working.current?.cache.base.revision ?? 0;
+      const pollEndpoint = clean && baseRevision > 0
+        ? `${endpoint}${endpoint.includes('?') ? '&' : '?'}rev=${baseRevision}` : endpoint;
+      const response = await fetch(pollEndpoint,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000)});
       if (!active()) return;
       if (response.status===401) {window.dispatchEvent(new Event('supernabo:session-expired'));return;}
       if (!response.ok) throw Error('Cloud unavailable');
-      const remote = readSnapshot(kind,await response.json());if (!active()) return;
+      const payload = await response.json();if (!active()) return;
+      if (payload && payload.unchanged === true) {
+        if (!paused.current) {setStatus('synced');setMessage('Đã đồng bộ.');}
+        return;
+      }
+      const remote = readSnapshot(kind,payload);if (!active()) return;
       if (paused.current) return; // Do not replace an open form's source/base beneath its draft.
       const current = working.current!;
       const merged = reconcileSnapshot(kind,current.cache,remote,sandbox);
@@ -114,7 +126,9 @@ export function useNotebookCloud(kind:ResourceKind) {
       } catch {if (generation === epoch.current) {setStatus('locked');setMessage('Không đọc được bản đã lưu. Đã khóa ghi để giữ nguyên dữ liệu cũ.');}}
     }
     void initialize();
-    const interval = window.setInterval(()=>{if (document.visibilityState==='visible') void synchronize();},5000);
+    // Poll 60 giây/lần khi đang hiện trên màn hình (server trả gọn vài
+    // byte nếu revision không đổi); quay lại app vẫn đồng bộ ngay qua wake.
+    const interval = window.setInterval(()=>{if (document.visibilityState==='visible') void synchronize();},60000);
     const wake = () => {void synchronize();};
     const visible = () => {if (document.visibilityState==='visible') wake();};
     document.addEventListener('visibilitychange',visible);

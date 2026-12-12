@@ -246,15 +246,19 @@ function load(file) {
     const [cmd] = args;
     if (cmd === 'GET') return { ok: true, json: async () => ({ result: raw }) };
     assert.equal(cmd, 'EVAL');
+    assert.equal(args[2], 2);
     assert.equal(args[3], 'familyfin_TEST-ONLY');
+    assert.equal(args[4], 'familyfin_rev_TEST-ONLY');
     if (++casCount === 1) {
       const concurrent = { ...tx, id: 'concurrent', amount: 50 };
       raw = JSON.stringify({ wallets: [{ ...wallet, initialBalance: 1000 }], transactions: [tx, concurrent], categories: [] });
       return { ok: true, json: async () => ({ result: 0 }) };
     }
-    assert.equal(args[4], raw);
-    raw = args[5];
-    return { ok: true, json: async () => ({ result: 1 }) };
+    // CAS so hash SHA1 của bản cũ thay vì gửi kèm cả bản cũ (chống đốt
+    // băng thông); script SET dữ liệu + INCR revision rồi trả revision mới.
+    assert.equal(args[5], require('node:crypto').createHash('sha1').update(raw).digest('hex'));
+    raw = args[6];
+    return { ok: true, json: async () => ({ result: 7 }) };
   };
   const saved = await CloudDbManager.saveFamilyData('TEST-ONLY', { categories: [category] });
   assert.equal(saved.transactions.length, 2);

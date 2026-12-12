@@ -25,6 +25,14 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
 
 let isPushingLock = false;
 let pendingPush = false;
+// Revision dữ liệu server mà máy này đang giữ (kèm mã gia đình để không lẫn
+// khi đổi mã): poll gửi kèm, server không đổi thì trả gọn vài byte thay vì
+// cả cục dữ liệu. Không lưu bền: tải lại trang thì lần kéo đầu lấy đủ dữ liệu.
+let lastServerRev: { family: string; rev: string } | null = null;
+function rememberServerRev(family: string, rev: unknown) {
+  if (typeof rev === 'string' && rev) lastServerRev = { family, rev };
+  else if (typeof rev === 'number' && Number.isSafeInteger(rev)) lastServerRev = { family, rev: String(rev) };
+}
 function deletionTime(updatedAt?: string) {
   return new Date(Math.max(Date.now(), Date.parse(updatedAt || '') || 0)).toISOString();
 }
@@ -323,8 +331,10 @@ export const useFinanceStore = create<FinanceState>()(
         fetchFromCloud: async (force: boolean = false) => {
           if (dataSandbox || !get().familySyncCode) return false;
           try {
+            const family = get().familySyncCode;
+            const knownRev = lastServerRev?.family === family ? lastServerRev.rev : null;
             const res = await fetch(
-              `/api/v1/sync`,
+              knownRev ? `/api/v1/sync?rev=${encodeURIComponent(knownRev)}` : '/api/v1/sync',
               {
                 headers: { 'Cache-Control': 'no-cache' },
                 cache: 'no-store',
@@ -338,7 +348,19 @@ export const useFinanceStore = create<FinanceState>()(
             }
 
             const json = await res.json();
+            // Server xác nhận revision không đổi: dữ liệu đang giữ đã là mới
+            // nhất, chỉ cập nhật trạng thái (và đẩy bản chờ ghi nếu có).
+            if (json.success && json.unchanged) {
+              rememberServerRev(family, json.rev);
+              const current = get();
+              if (current.pendingCloudWrite && !isPushingLock) return await get().pushToCloud();
+              if (current.syncStatus !== 'synced') {
+                set({ syncStatus: isPushingLock ? 'syncing' : 'synced', lastSyncedAt: new Date().toISOString() });
+              }
+              return true;
+            }
             if (json.success && json.data) {
+              rememberServerRev(family, json.rev);
               const serverData = json.data;
               const serverLastUpdated = serverData.lastUpdated;
               const current = get();
@@ -412,6 +434,7 @@ export const useFinanceStore = create<FinanceState>()(
             if (res.ok) {
               const json = await res.json();
               if (!json.success || !json.data) throw Error('Unconfirmed cloud write');
+              rememberServerRev(state.familySyncCode, json.rev);
               applyServerData(json.data);
               set({
                 isSyncing: false,

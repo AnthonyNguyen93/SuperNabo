@@ -49,6 +49,9 @@ interface AlertInput {
   html?: string;
   bankCode?: BankCode;
   receivedAt?: Date;
+  // Địa chỉ người gửi (đã qua kiểm tra tin cậy ở gmailImap), để nhận diện
+  // thư sao kê gửi từ hộp thư riêng của ngân hàng (vd saokethebidv@...).
+  sender?: string;
 }
 
 function htmlText(html: string) {
@@ -97,7 +100,23 @@ function alertDate(body: string, fallback: Date) {
   return (Number.isFinite(fallback.getTime()) ? fallback : new Date()).toISOString();
 }
 
-export type BankAlertParseResult = { alert: BankAlert; reason?: undefined; skip?: undefined } | { alert?: undefined; reason: string; skip?: boolean };
+export type BankAlertParseResult = { alert: BankAlert; reason?: undefined; skip?: undefined; skipKind?: undefined } |
+  { alert?: undefined; reason: string; skip?: boolean; skipKind?: 'statement' | 'mb-card-mail-cutoff' };
+
+// Thư sao kê (sao kê thẻ/tài khoản hàng tháng) chỉ để đối chiếu: nội dung
+// liệt kê nhiều giao dịch cũ + số dư kỳ, parser thường bóc nhầm từng dòng
+// thành giao dịch mới (đã xảy ra với sao kê BIDV/VPBank: ghi chi/thu rác
+// lên ví của Hà). Nhận diện chặt theo người gửi + tiêu đề, không theo nội
+// dung (thư biến động thật có thể nhắc "sao kê" ở chân thư): khi còn phân
+// vân thì cứ đọc như cũ để không sót giao dịch thật. Thư hoàn hạn mức do
+// thanh toán sao kê của MB có tiêu đề thư giao dịch thẻ nên không bị chặn.
+export function isStatementMail(subject?: string, sender?: string): boolean {
+  const localPart = sender?.trim().toLowerCase().split('@')[0] || '';
+  if (localPart.includes('saoke')) return true;
+  const normalizedSubject = normalizeVi(subject || '');
+  if (/\bsao ke\b/.test(normalizedSubject)) return true;
+  return /\b(monthly statement|e-statement|statement of account|credit card statement|bank statement)\b/.test(normalizedSubject);
+}
 
 // Thư giao dịch thẻ MB nhận trước mốc này đã nằm trong số dư thẻ chỉnh tay
 // (ngày 2026-12-09) nên phải bỏ qua hẳn, không ghi lại và không đưa vào
@@ -142,7 +161,7 @@ function parseMbCardMail(input: AlertInput, text: string, flat: string): BankAle
   const arrivalMs = input.receivedAt ? new Date(input.receivedAt).getTime() : NaN;
   const refMs = Number.isFinite(arrivalMs) ? arrivalMs : Date.parse(occurredAt);
   if (Number.isFinite(refMs) && refMs < MB_CARD_MAIL_CUTOFF_MS) {
-    return { reason: 'thư giao dịch thẻ MB trước 2026-12-10 đã nằm trong số dư thẻ chỉnh tay', skip: true };
+    return { reason: 'thư giao dịch thẻ MB trước 2026-12-10 đã nằm trong số dư thẻ chỉnh tay', skip: true, skipKind: 'mb-card-mail-cutoff' };
   }
   // Nội dung ở nhãn "Nội dung"; bỏ dấu | của bảng markdown ở hai đầu.
   // Không nuốt "Giao dịch" đầu giá trị (nhãn thư thẻ chỉ là "Nội dung",
@@ -334,6 +353,11 @@ export function parseBankAlert(input: AlertInput) {
 }
 
 export function parseBankAlertWithReason(input: AlertInput): BankAlertParseResult {
+  // Thư sao kê bỏ qua hẳn trước khi đọc nội dung: không ghi giao dịch,
+  // không đưa vào Hộp Chờ (ingest đánh dấu đã xử lý theo skip).
+  if (isStatementMail(input.subject, input.sender)) {
+    return { reason: 'thư sao kê ngân hàng, chỉ để đối chiếu nên bỏ qua không ghi giao dịch', skip: true, skipKind: 'statement' };
+  }
   const plain = input.plainText?.trim();
   const html = input.html ? htmlText(input.html) : '';
   const fromPlain = plain ? parseBody(input, plain) : undefined;

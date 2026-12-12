@@ -15,7 +15,11 @@ export async function GET(request:NextRequest) {
     const family = resourceFamily(request);
     if (!family) return previewMode() ? apiError(400,'INVALID_FAMILY','Phạm vi preview chưa hợp lệ.') :
       apiError(403,'FAMILY_FORBIDDEN','Không có quyền truy cập gia đình này.');
-    return NextResponse.json(await getResource(family,kind),{headers:{'Cache-Control':'no-store'}});
+    // Client poll gửi revision đang giữ (?rev=): khớp thì trả gọn
+    // {unchanged:true} thay vì cả cục sổ máy.
+    const revParam = request.nextUrl.searchParams.get('rev');
+    const knownRevision = revParam !== null && /^\d{1,15}$/.test(revParam) ? Number(revParam) : null;
+    return NextResponse.json(await getResource(family,kind,knownRevision),{headers:{'Cache-Control':'no-store'}});
   } catch {return apiError(503,'UNAVAILABLE','Chưa đọc được cloud. Giữ nguyên bản trên thiết bị.');}
 }
 export async function PUT(request:NextRequest) {

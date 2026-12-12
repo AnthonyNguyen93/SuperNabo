@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { createHash } from 'crypto';
 import { DEFAULT_CATEGORIES, DEFAULT_CLEAN_WALLETS, DEFAULT_MEMBERS } from '@/lib/constants/seedData';
 import { migrateCategories } from '@/lib/utils/categoryDefaults';
 import type { BankAutomation } from '@/lib/server/bankIngest';
@@ -8,6 +9,11 @@ import { mergeFullState, migrateWalletBalances, SyncPayload } from '@/lib/sync/m
 const isVercel = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
 const DATA_DIR = isVercel ? path.join('/tmp', 'familyfin') : path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'family-db.json');
+// Số hiệu bản dữ liệu (revision) lưu riêng từng gia đình: client poll chỉ
+// cần hỏi số này (vài byte) thay vì tải cả cục JSON mỗi lần. Mọi đường ghi
+// qua updateFamilyData đều tăng revision trong cùng thao tác ghi nguyên tử.
+const REV_FILE = path.join(DATA_DIR, 'family-db.rev.json');
+const revisionKey = (familyCode: string) => `familyfin_rev_${familyCode}`;
 
 export interface FamilyData extends SyncPayload {
   bankAutomation?: BankAutomation;
@@ -56,6 +62,25 @@ function writeLocalFile(allData: Record<string, FamilyData>) {
   const temp = DB_FILE + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(allData, null, 2), 'utf-8');
   fs.renameSync(temp, DB_FILE);
+}
+
+function readLocalRevisions(): Record<string, number> {
+  if (!fs.existsSync(REV_FILE)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(REV_FILE, 'utf-8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch { return {}; }
+}
+
+function bumpLocalRevision(familyCode: string): string {
+  const revisions = readLocalRevisions();
+  const next = (Number.isSafeInteger(revisions[familyCode]) ? revisions[familyCode] : 0) + 1;
+  revisions[familyCode] = next;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temp = REV_FILE + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(revisions), 'utf-8');
+  fs.renameSync(temp, REV_FILE);
+  return String(next);
 }
 
 function remoteConnection() {
@@ -111,8 +136,45 @@ export class CloudDbManager {
     return existing ? prepareLegacyData(existing) : getDefaultFamilyData();
   }
 
+  // Đọc dữ liệu kèm revision cho client poll: client gửi revision nó đang
+  // giữ, nếu khớp thì chỉ trả {unchanged:true} mà không đọc cục JSON từ
+  // Redis (tiết kiệm gần như toàn bộ băng thông poll khi không có gì mới).
+  // Client cũ không gửi revision vẫn nhận đủ dữ liệu như trước. Revision
+  // đọc TRƯỚC cục dữ liệu: nếu có ghi chen giữa hai lần đọc, revision trả về
+  // cũ hơn dữ liệu nên lần poll sau client sẽ kéo lại, không bị sót cập nhật.
+  static async getFamilyDataWithRevision(familyCode: string, knownRevision?: string | null): Promise<
+    { unchanged: true; revision: string } | { unchanged: false; data: FamilyData; revision: string | null }
+  > {
+    const connection = remoteConnection();
+    if (connection) {
+      const rawRevision = await redis(connection, ['GET', revisionKey(familyCode)]);
+      const revision = typeof rawRevision === 'string' && rawRevision ? rawRevision : null;
+      if (knownRevision && revision !== null && revision === knownRevision) {
+        return { unchanged: true, revision };
+      }
+      const data = decode(await redis(connection, ['GET', `familyfin_${familyCode}`]));
+      return { unchanged: false, data, revision };
+    }
+    const revisions = readLocalRevisions();
+    const revision = Number.isSafeInteger(revisions[familyCode]) ? String(revisions[familyCode]) : null;
+    if (knownRevision && revision !== null && revision === knownRevision) {
+      return { unchanged: true, revision };
+    }
+    return { unchanged: false, data: await this.getFamilyData(familyCode), revision };
+  }
+
   static async saveFamilyData(familyCode: string, incoming: Partial<SyncPayload>): Promise<FamilyData> {
-    return this.updateFamilyData(familyCode, current => {
+    const { result } = await this.saveFamilyDataWithRevision(familyCode, incoming);
+    return result;
+  }
+
+  // Như saveFamilyData nhưng trả thêm revision mới để client cập nhật mốc
+  // poll ngay, và cho phép bên gọi xem dữ liệu trước khi merge (khỏi đọc
+  // thêm một lần cả cục JSON chỉ để so sánh gửi thông báo).
+  static async saveFamilyDataWithRevision(familyCode: string, incoming: Partial<SyncPayload>,
+    onCurrent?: (current: FamilyData) => void): Promise<{ result: FamilyData; revision: string | null }> {
+    return this.updateFamilyDataWithRevision(familyCode, current => {
+      onCurrent?.(current);
       const data = combine(current, incoming);
       return { data, result: data };
     });
@@ -121,6 +183,16 @@ export class CloudDbManager {
   static async updateFamilyData<T>(familyCode: string, update: (current: FamilyData) => {
     data?: FamilyData; result: T;
   }): Promise<T> {
+    const { result } = await this.updateFamilyDataWithRevision(familyCode, update);
+    return result;
+  }
+
+  // Mọi đường ghi dữ liệu gia đình (đồng bộ client, quét Gmail, khôi phục
+  // sao lưu qua push, webhook) đều qua đây nên revision luôn được tăng
+  // trong cùng thao tác ghi nguyên tử với dữ liệu.
+  static async updateFamilyDataWithRevision<T>(familyCode: string, update: (current: FamilyData) => {
+    data?: FamilyData; result: T;
+  }): Promise<{ result: T; revision: string | null }> {
     const connection = remoteConnection();
     if (!connection) {
       // All local writes run under the same OS-backed directory lock.
@@ -138,8 +210,9 @@ export class CloudDbManager {
           const all = readLocalFile();
           const current = Object.hasOwn(all, familyCode) ? prepareLegacyData(all[familyCode]) : getDefaultFamilyData();
           const { data, result } = update(current);
-          if (data) writeLocalFile({ ...all, [familyCode]: data });
-          return result;
+          if (!data) return { result, revision: null };
+          writeLocalFile({ ...all, [familyCode]: data });
+          return { result, revision: bumpLocalRevision(familyCode) };
         } finally {
           fs.rmdirSync(lock);
         }
@@ -151,12 +224,16 @@ export class CloudDbManager {
     for (let attempt = 0; attempt < 6; attempt++) {
       const raw = await redis(connection, ['GET', key]);
       const { data, result } = update(decode(raw));
-      if (!data) return result;
+      if (!data) return { result, revision: null };
+      // CAS so hash SHA1 của bản cũ thay vì gửi kèm cả bản cũ (tiết kiệm
+      // ~1/3 băng thông mỗi lần ghi); SET dữ liệu + INCR revision nguyên tử
+      // trong cùng script. redis.sha1hex có sẵn trong Lua của Redis/Upstash.
+      const oldHash = createHash('sha1').update(typeof raw === 'string' ? raw : '').digest('hex');
       const stored = await redis(connection, [
-        'EVAL', "local current=redis.call('GET',KEYS[1]); if (current or '')~=ARGV[1] then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1",
-        1, key, raw ?? '', JSON.stringify(data),
+        'EVAL', "local current=redis.call('GET',KEYS[1]); if redis.sha1hex(current or '')~=ARGV[1] then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return redis.call('INCR',KEYS[2])",
+        2, key, revisionKey(familyCode), oldHash, JSON.stringify(data),
       ]);
-      if (stored === 1) return result;
+      if (typeof stored === 'number' && stored > 0) return { result, revision: String(stored) };
       if (stored !== 0) throw Error('Không xác nhận được lưu dữ liệu tài chính.');
     }
     throw Error('Dữ liệu vừa cập nhật trên thiết bị khác. Hãy thử lại.');
