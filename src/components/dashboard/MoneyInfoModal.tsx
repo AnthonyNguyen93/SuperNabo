@@ -23,7 +23,7 @@ export function MoneyInfoModal({ title, formula, lines, note, onClose }: MoneyIn
   return (
     <WalletDialog title={title} onClose={onClose} placement="center">
       <div className="mt-4 space-y-3">
-        <p className="rounded-xl bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+        <p className="rounded-xl bg-primary-50 px-3 py-2 text-sm font-bold text-primary-900 dark:bg-primary-950 dark:text-primary-200">
           {formula}
         </p>
         <dl className="space-y-1.5 text-sm">
@@ -38,7 +38,7 @@ export function MoneyInfoModal({ title, formula, lines, note, onClose }: MoneyIn
         <button
           type="button"
           onClick={onClose}
-          className="min-h-11 w-full rounded-xl bg-indigo-600 px-4 font-bold text-white active:scale-95"
+          className="min-h-11 w-full rounded-xl bg-primary-600 px-4 font-bold text-white active:scale-95"
         >
           Đã hiểu
         </button>

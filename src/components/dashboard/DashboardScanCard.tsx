@@ -59,10 +59,10 @@ export function DashboardScanCard() {
   return (
     <section
       aria-label="Cập nhật giao dịch từ Gmail"
-      className="rounded-2xl border border-pink-200 bg-pink-50 p-4 dark:border-pink-900 dark:bg-pink-950/40 sm:p-5"
+      className="rounded-2xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-900 dark:bg-primary-950/40 sm:p-5"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-pink-600 text-white">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white">
           <MailSearch aria-hidden="true" className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -82,7 +82,7 @@ export function DashboardScanCard() {
           type="button"
           disabled={buttonDisabled}
           onClick={() => void runManual()}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-pink-600 px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-pink-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 disabled:opacity-50 sm:w-auto"
+          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50 sm:w-auto"
         >
           <RefreshCw aria-hidden="true" className={`h-5 w-5 ${scanning ? 'animate-spin' : ''}`} />
           {scanning ? 'Đang cập nhật…' : 'Cập nhật giao dịch'}

@@ -269,7 +269,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                     onClose();
                     onPayCreditCard(wallet.id);
                   }}
-                  className="min-h-11 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md active:scale-95 transition-all whitespace-nowrap"
+                  className="min-h-11 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-bold shadow-md active:scale-95 transition-all whitespace-nowrap"
                 >
                   Trả nợ thẻ
                 </button>
@@ -282,7 +282,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                     onClose();
                     onOpenAddModalForWallet(wallet.id, TransactionType.EXPENSE);
                   }}
-                  className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-600 hover:text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
+                  className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-primary-600 hover:text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
                   title="Ghi chép giao dịch mới cho ví này"
                   aria-label="Ghi chép giao dịch mới cho ví này"
                 >
@@ -295,7 +295,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
           {/* Filter Toggle */}
           <div className="px-4 sm:px-5 pt-3 pb-2 flex items-center justify-between gap-2 text-xs sm:text-sm">
             <h4 className="font-bold text-slate-800 dark:text-slate-200 flex items-center space-x-1.5">
-              <Calendar className="w-4 h-4 text-indigo-500 shrink-0" />
+              <Calendar className="w-4 h-4 text-primary-500 shrink-0" />
               <span>Lịch sử giao dịch ({walletTransactions.length})</span>
             </h4>
 
@@ -305,7 +305,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                 onClick={() => setFilterPeriod('MONTH')}
                 className={`min-h-[36px] px-3 py-1 rounded-lg transition-all ${
                   filterPeriod === 'MONTH'
-                    ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                    ? 'bg-white dark:bg-slate-700 text-primary-600 dark:text-primary-400 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -316,7 +316,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                 onClick={() => setFilterPeriod('ALL')}
                 className={`min-h-[36px] px-3 py-1 rounded-lg transition-all ${
                   filterPeriod === 'ALL'
-                    ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                    ? 'bg-white dark:bg-slate-700 text-primary-600 dark:text-primary-400 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -329,7 +329,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
           <div className="px-4 sm:px-5 pb-5 divide-y divide-slate-100 dark:divide-slate-800 space-y-1">
             {walletTransactions.length === 0 ? (
               <div className="py-12 text-center text-slate-400">
-                <CreditCard className="w-10 h-10 mx-auto mb-2 opacity-40 text-indigo-400" />
+                <CreditCard className="w-10 h-10 mx-auto mb-2 opacity-40 text-primary-400" />
                 <p className="text-sm font-bold">Chưa có giao dịch nào qua {wallet.name}</p>
                 <p className="text-xs mt-1">Các giao dịch quẹt thẻ hoặc nạp/rút tiền sẽ xuất hiện tại đây.</p>
               </div>
@@ -364,7 +364,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                         }}
                       >
                         {isTransfer ? (
-                          <ArrowRightLeft className="w-5 h-5 text-indigo-500" />
+                          <ArrowRightLeft className="w-5 h-5 text-primary-500" />
                         ) : (
                           <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-5 h-5" />
                         )}
@@ -419,7 +419,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                           onClose();
                           if (onEditTransaction) onEditTransaction(tx);
                         }}
-                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-400 hover:text-primary-500 hover:bg-primary-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                         title="Chỉnh sửa giao dịch"
                         aria-label="Chỉnh sửa giao dịch"
                       >

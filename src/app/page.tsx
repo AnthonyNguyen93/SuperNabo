@@ -264,7 +264,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
         {activeTab === 'wallets' && (
           <div className="animate-fade-in">
-            <button type="button" className="mb-3 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"
+            <button type="button" className="mb-3 rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white"
               onClick={() => openNotebook()}>Mở Máy mua bán</button>
             <CardDraftPreview>{(cards, count, controls) => <WalletList
               additionalCards={cards}

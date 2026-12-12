@@ -66,14 +66,14 @@ export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
                     SuperNaBo
                   </span>
                   <button type="button" onClick={syncNow} disabled={manualSync} aria-busy={pending}
-                    className="flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg border border-pink-200 bg-pink-50 px-2 text-xs font-semibold text-pink-800 disabled:opacity-75 dark:border-pink-800 dark:bg-pink-950 dark:text-pink-100 sm:px-2.5"
+                    className="flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg border border-primary-200 bg-primary-50 px-2 text-xs font-semibold text-primary-800 disabled:opacity-75 dark:border-primary-800 dark:bg-primary-950 dark:text-primary-100 sm:px-2.5"
                     title="Làm mới dữ liệu đồng bộ">
                     <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
                     Đồng bộ
                     <RefreshCw aria-hidden="true" className={`hidden h-3 w-3 sm:block ${pending ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
-                <p className="hidden text-xs font-medium text-pink-600 dark:text-pink-400 md:block">Tài chính gia đình &amp; tối ưu thẻ</p>
+                <p className="hidden text-xs font-medium text-primary-600 dark:text-primary-400 md:block">Tài chính gia đình &amp; tối ưu thẻ</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -81,12 +81,12 @@ export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
                 className="flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-2.5 text-xs font-bold dark:border-slate-700 dark:bg-slate-800 sm:px-3"
                 aria-label={`Chọn tháng báo cáo, đang xem tháng ${selectedMonth}/${selectedYear}`}
                 title="Bấm để chọn tháng / ngày xem báo cáo">
-                <Calendar aria-hidden="true" className="h-4 w-4 shrink-0 text-pink-600" />
+                <Calendar aria-hidden="true" className="h-4 w-4 shrink-0 text-primary-600" />
                 <span className="whitespace-nowrap">{!isCurrentPeriod ? `T${selectedMonth}` : period}<span className="hidden sm:inline">{!isCurrentPeriod ? `/${selectedYear}` : ''}</span></span>
               </button>
               <button type="button" onClick={() => { playTapSound('pop'); onOpenSmartPaste(); }}
                 className={iconButton} title="Nhập nhanh (Smart Paste ⚡)" aria-label="Nhập nhanh (Smart Paste ⚡)">
-                <Zap aria-hidden="true" className="h-5 w-5 fill-pink-500/20 text-pink-600 dark:text-pink-400" />
+                <Zap aria-hidden="true" className="h-5 w-5 fill-primary-500/20 text-primary-600 dark:text-primary-400" />
               </button>
               <button type="button" onClick={() => { playTapSound('tick'); toggleDarkMode(); }}
                 className={iconButton} aria-label="Chuyển đổi giao diện Sáng/Tối" title="Chuyển đổi giao diện Sáng/Tối">

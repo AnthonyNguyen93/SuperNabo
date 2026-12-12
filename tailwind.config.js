@@ -11,18 +11,21 @@ module.exports = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        // Màu chủ đạo hồng đào mềm quanh mẫu #f8b294 (300).
+        // 600/700 đủ đậm cho chữ trắng trên nút; chữ nhấn trên nền trắng dùng 600/700,
+        // trên nền tối dùng 300/400.
         primary: {
-          50: '#fdf2f8',
-          100: '#fce7f3',
-          200: '#fbcfe8',
-          300: '#f9a8d4',
-          400: '#f472b6',
-          500: '#ec4899',
-          600: '#db2777',
-          700: '#be185d',
-          800: '#9d174d',
-          900: '#831843',
-          950: '#500724',
+          50: '#fef5f0',
+          100: '#fde7dd',
+          200: '#fad2c1',
+          300: '#f8b294',
+          400: '#f0936a',
+          500: '#e66c37',
+          600: '#c8511e',
+          700: '#a7451b',
+          800: '#893b1a',
+          900: '#673018',
+          950: '#401f11',
         },
         emerald: {
           400: '#34d399',

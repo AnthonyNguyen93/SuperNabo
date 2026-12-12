@@ -24,10 +24,10 @@ export function CreditProgressView({ wallet, details = false, compact = false }:
         <p className="break-words font-semibold">{rule.applicableTags.map(cashbackTagLabel).join(', ')} · {rule.capPeriod === 'STATEMENT_CYCLE' ? 'Kỳ sao kê' : 'Tháng dương lịch'}</p>
         <p>{progress.cycle ? `${formatVND(progress.spend)} / ${formatVND(rule.minCycleSpend)}` : 'Cần cấu hình ngày chốt sao kê'}
           {remainingSpend ? ` · Còn thiếu ${formatVND(remainingSpend)}` : ''}</p>
-        <progress aria-label="Tiến độ doanh số" className="block h-2 w-full accent-indigo-600" max={Math.max(1, rule.minCycleSpend)}
+        <progress aria-label="Tiến độ doanh số" className="block h-2 w-full accent-primary-600" max={Math.max(1, rule.minCycleSpend)}
           value={rule.minCycleSpend ? Math.min(progress.spend, rule.minCycleSpend) : 1}/>
         <p>Cashback dự kiến: <strong>{rewardText(reward, rule.rewardUnit)} / {rewardText(rule.capAmount, rule.rewardUnit)}</strong></p>
-        <progress aria-label={`Tiến độ cashback ${rule.rewardUnit}`} className="block h-2 w-full accent-pink-600" max={rule.capAmount} value={reward}/>
+        <progress aria-label={`Tiến độ cashback ${rule.rewardUnit}`} className="block h-2 w-full accent-primary-600" max={rule.capAmount} value={reward}/>
       </div>
     ))}
     {!compact && !progress.rewards.length && <p>Chưa cấu hình quy tắc cashback.</p>}

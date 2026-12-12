@@ -345,7 +345,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
               <Bar dataKey="Thu Nhập" fill="#10b981" radius={[4, 4, 0, 0]} />
               <Bar dataKey="Chi Tiêu" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Tiết Kiệm" fill="#6366f1" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Tiết Kiệm" fill="#e66c37" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -354,7 +354,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
       {/* 5. Phân tích Chi Tiêu Theo Thành Viên */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
         <div className="flex items-center space-x-2 mb-3">
-          <Users className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          <Users className="w-5 h-5 text-primary-600 dark:text-primary-400" />
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
             Phân Bổ Chi Tiêu Theo Thành Viên ({members.length})
           </h3>
@@ -372,15 +372,15 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                 key={mem.id}
                 className="p-3 sm:p-3.5 rounded-xl border text-center transition-all"
                 style={{
-                  backgroundColor: mem.color ? `${mem.color}10` : '#6366f110',
-                  borderColor: mem.color ? `${mem.color}30` : '#6366f130',
+                  backgroundColor: mem.color ? `${mem.color}10` : '#c8511e10',
+                  borderColor: mem.color ? `${mem.color}30` : '#c8511e30',
                 }}
               >
                 <div className="flex items-center justify-center space-x-1.5">
                   <span className="text-sm">{mem.avatar || '👤'}</span>
                   <span
                     className="text-xs sm:text-sm font-semibold truncate"
-                    style={{ color: mem.color || '#6366f1' }}
+                    style={{ color: mem.color || '#c8511e' }}
                   >
                     {mem.name}
                   </span>
@@ -406,7 +406,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
           className="w-full min-h-11 flex items-center justify-between text-left cursor-pointer"
         >
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800 flex items-center justify-center shrink-0">
               <Target className="w-4.5 h-4.5" />
             </div>
             <div>
@@ -506,7 +506,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                           type="button"
                           aria-label={`Đặt hạn mức ngân sách cho ${item.name}`}
                           onClick={() => catObj && handleOpenBudgetModal(catObj)}
-                          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                           title="Đặt hạn mức ngân sách"
                         >
                           <Edit3 className="w-4 h-4" />
@@ -551,7 +551,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800 flex items-center justify-center shrink-0">
               <PieIcon className="w-4 h-4" />
             </div>
             <div>
@@ -630,8 +630,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                       <div
                         className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
                         style={{
-                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#4f46e520',
-                          color: isFund ? '#0d9488' : category?.color || '#4f46e5',
+                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#c8511e20',
+                          color: isFund ? '#0d9488' : category?.color || '#c8511e',
                         }}
                       >
                         {isFund ? (
@@ -653,7 +653,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                                 ? 'text-emerald-600 dark:text-emerald-400'
                                 : isExpense
                                 ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-indigo-600 dark:text-indigo-400'
+                                : 'text-primary-600 dark:text-primary-400'
                             }`}
                           >
                             {isFund
@@ -682,7 +682,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                           type="button"
                           aria-label="Sửa giao dịch"
                           onClick={(e) => { e.stopPropagation(); onEditTransaction(tx); }}
-                          className="w-11 h-11 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                          className="w-11 h-11 rounded-xl text-slate-500 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                           title="Sửa giao dịch"
                         >
                           <Edit3 className="w-4 h-4" />
@@ -734,7 +734,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
               </button>
               <button
                 type="submit"
-                className="flex-1 min-h-11 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
+                className="flex-1 min-h-11 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
               >
                 Lưu Ngân Sách
               </button>

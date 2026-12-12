@@ -49,7 +49,7 @@ const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) =
             key={preset}
             type="button"
             onClick={() => onKey(preset)}
-            className="min-h-10 px-3 py-1.5 text-xs font-black rounded-full bg-pink-100 dark:bg-pink-950/70 text-pink-800 dark:text-pink-300 border border-pink-300 dark:border-pink-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer"
+            className="min-h-10 px-3 py-1.5 text-xs font-black rounded-full bg-primary-100 dark:bg-primary-950/70 text-primary-800 dark:text-primary-300 border border-primary-300 dark:border-primary-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer"
           >
             {preset}
           </button>
@@ -60,32 +60,32 @@ const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) =
       <div className="grid grid-cols-4 gap-1.5 sm:gap-2 text-base font-bold select-none w-full">
         {/* Row 1: C, ÷, ×, ⌫ */}
         <button type="button" onClick={() => onKey('C')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800 active:scale-95 font-black">C</button>
-        <button type="button" onClick={() => onKey('÷')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-xl font-black">÷</button>
-        <button type="button" onClick={() => onKey('×')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-xl font-black">×</button>
+        <button type="button" onClick={() => onKey('÷')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-primary-100 dark:bg-primary-950/70 text-primary-700 dark:text-primary-300 border border-primary-300 dark:border-primary-800 active:scale-95 text-xl font-black">÷</button>
+        <button type="button" onClick={() => onKey('×')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-primary-100 dark:bg-primary-950/70 text-primary-700 dark:text-primary-300 border border-primary-300 dark:border-primary-800 active:scale-95 text-xl font-black">×</button>
         <button type="button" onClick={() => onKey('⌫')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 active:scale-95 text-lg font-black">⌫</button>
 
         {/* Row 2: 7, 8, 9, - */}
         <button type="button" onClick={() => onKey('7')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">7</button>
         <button type="button" onClick={() => onKey('8')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">8</button>
         <button type="button" onClick={() => onKey('9')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">9</button>
-        <button type="button" onClick={() => onKey('-')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-2xl font-black">-</button>
+        <button type="button" onClick={() => onKey('-')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-primary-100 dark:bg-primary-950/70 text-primary-700 dark:text-primary-300 border border-primary-300 dark:border-primary-800 active:scale-95 text-2xl font-black">-</button>
 
         {/* Row 3: 4, 5, 6, + */}
         <button type="button" onClick={() => onKey('4')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">4</button>
         <button type="button" onClick={() => onKey('5')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">5</button>
         <button type="button" onClick={() => onKey('6')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">6</button>
-        <button type="button" onClick={() => onKey('+')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 active:scale-95 text-2xl font-black">+</button>
+        <button type="button" onClick={() => onKey('+')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-primary-100 dark:bg-primary-950/70 text-primary-700 dark:text-primary-300 border border-primary-300 dark:border-primary-800 active:scale-95 text-2xl font-black">+</button>
 
         {/* Row 4: 1, 2, 3, = */}
         <button type="button" onClick={() => onKey('1')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">1</button>
         <button type="button" onClick={() => onKey('2')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">2</button>
         <button type="button" onClick={() => onKey('3')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">3</button>
-        <button type="button" onClick={() => onKey('=')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-gradient-to-r from-pink-600 to-pink-600 text-white shadow-md active:scale-95 text-2xl font-black">=</button>
+        <button type="button" onClick={() => onKey('=')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-gradient-to-r from-primary-600 to-primary-600 text-white shadow-md active:scale-95 text-2xl font-black">=</button>
 
         {/* Row 5: 0, 000, Xong (span 2) */}
         <button type="button" onClick={() => onKey('0')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">0</button>
         <button type="button" onClick={() => onKey('000')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-slate-200/80 dark:bg-slate-700/80 text-slate-800 dark:text-slate-200 active:scale-95 text-xs sm:text-sm font-black">000</button>
-        <button type="button" onClick={onClose} className="col-span-2 min-w-0 h-11 sm:h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-md active:scale-95 text-xs sm:text-sm font-black flex items-center justify-center space-x-1 cursor-pointer">
+        <button type="button" onClick={onClose} className="col-span-2 min-w-0 h-11 sm:h-12 rounded-xl bg-primary-600 hover:bg-primary-700 text-white shadow-md active:scale-95 text-xs sm:text-sm font-black flex items-center justify-center space-x-1 cursor-pointer">
           <span>Xong ✓</span>
         </button>
       </div>
@@ -343,7 +343,7 @@ function OpenTransactionForm({
               [TransactionType.EXPENSE, 'Chi tiêu'], [TransactionType.INCOME, 'Thu nhập'],
               [TransactionType.TRANSFER, 'Chuyển / Trả'],
             ] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={type === value}
-              className={`${chip} ${type === value ? 'bg-indigo-600 text-white' : ''}`} onClick={() => changeType(value)}>{label}</button>)}
+              className={`${chip} ${type === value ? 'bg-primary-600 text-white' : ''}`} onClick={() => changeType(value)}>{label}</button>)}
           </div>
         )}
 
@@ -393,7 +393,7 @@ function OpenTransactionForm({
             </optgroup>}
           </select>
         </Field>}
-        {bestCard && <button type="button" className="text-left text-sm font-semibold text-indigo-600 dark:text-indigo-300"
+        {bestCard && <button type="button" className="text-left text-sm font-semibold text-primary-600 dark:text-primary-300"
           title={bestCard.reason} onClick={() => chooseWallet(bestCard.bestCard.id)}>{bestCard.bestCard.name} · Miễn lãi tới {bestCard.daysFree} ngày</button>}
         {!isFundOnly && isTransfer && <Field label="Sang Ví (Đích / Trả thẻ)">
           <select className={field} value={toWalletId} onChange={event => setToWalletId(event.target.value)}>
@@ -421,7 +421,7 @@ function OpenTransactionForm({
             <option value="INTERNAL">Nội bộ</option>
           </select>
         </Field>}
-        {!isFundOnly && !isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-pink-200 bg-pink-50 p-3 text-sm font-semibold text-pink-900 dark:border-pink-800 dark:bg-pink-950 dark:text-pink-100">
+        {!isFundOnly && !isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-primary-200 bg-primary-50 p-3 text-sm font-semibold text-primary-900 dark:border-primary-800 dark:bg-primary-950 dark:text-primary-100">
           <input type="checkbox" checked={fundTag} onChange={event => setFundTag(event.target.checked)} className="mt-0.5" />
           <span>
             {type === TransactionType.INCOME
@@ -462,7 +462,7 @@ function OpenTransactionForm({
         {editingTransaction && !editingTransaction.phoneTradeRole && onDeleteTransaction &&
           <button type="button" className="min-h-11 px-2 text-sm font-semibold text-rose-700 dark:text-rose-300 cursor-pointer"
             onClick={() => onDeleteTransaction(editingTransaction.id)}>Xóa giao dịch này</button>}
-        <button type="submit" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 font-bold text-white cursor-pointer">
+        <button type="submit" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-600 px-4 font-bold text-white cursor-pointer">
           <Check size={18}/> {editingTransaction ? 'Lưu thay đổi' : 'Ghi nhận giao dịch'}
         </button>
       </footer>

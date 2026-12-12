@@ -56,7 +56,7 @@ export function BalanceReconciliationDialog({ walletId, onClose }: { walletId: s
             <p role="status" className="break-words text-sm font-semibold">Chênh lệch {delta > 0 ? '+' : '−'}{formatVND(Math.abs(delta))}</p>
             <div className="flex flex-wrap gap-2">
               {choices.map(([choice, label]) => <button key={choice} type="button" aria-pressed={kind === choice}
-                className={`${button} aria-pressed:bg-indigo-100 dark:aria-pressed:bg-indigo-950`}
+                className={`${button} aria-pressed:bg-primary-100 dark:aria-pressed:bg-primary-950`}
                 onClick={() => { setKind(choice); setError(''); }}>{label}</button>)}
             </div>
             {kind === 'transfer' && <label className="block text-sm">Ví đối ứng
