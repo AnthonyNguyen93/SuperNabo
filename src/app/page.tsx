@@ -14,6 +14,7 @@ import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 import { Header } from '@/components/navigation/Header';
 import { BottomNav, NavTab } from '@/components/navigation/BottomNav';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
+import { DashboardScanCard } from '@/components/dashboard/DashboardScanCard';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
 import { WalletList } from '@/components/wallets/WalletList';
 import { CardDraftPreview } from '@/components/wallets/CardDraftPreview';
@@ -219,6 +220,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
           <div className="grid min-w-0 gap-5 animate-fade-in lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
             <div className="min-w-0 space-y-5">
               <SummaryCards onNavigateTab={setActiveTab} />
+              <DashboardScanCard />
               <RecentTransactions onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
                 onEditTransaction={handleOpenEditModal} onViewTransaction={handleOpenDetailModal} onDeleteTransaction={openDelete} />
             </div>
