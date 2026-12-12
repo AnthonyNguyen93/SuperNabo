@@ -69,7 +69,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     ? 'text-emerald-600 dark:text-emerald-400'
     : isExpense
     ? 'text-rose-600 dark:text-rose-400'
-    : 'text-indigo-600 dark:text-indigo-400';
+    : 'text-primary-600 dark:text-primary-400';
 
   const rows: { label: string; value: string }[] = [
     { label: 'Loại', value: typeLabel },
@@ -99,8 +99,8 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             <div
               className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
               style={{
-                backgroundColor: isFund ? '#0d9488' : isTransfer ? '#4f46e5' : category?.color ? `${category.color}20` : '#4f46e520',
-                color: isFund || isTransfer ? '#ffffff' : category?.color || '#4f46e5',
+                backgroundColor: isFund ? '#0d9488' : isTransfer ? '#c8511e' : category?.color ? `${category.color}20` : '#c8511e20',
+                color: isFund || isTransfer ? '#ffffff' : category?.color || '#c8511e',
               }}
             >
               {isFund ? (
@@ -154,7 +154,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
               onClose();
               onEditTransaction(tx);
             }}
-            className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md active:scale-95 transition-all flex items-center space-x-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold shadow-md active:scale-95 transition-all flex items-center space-x-1.5 cursor-pointer"
           >
             <Edit3 className="w-4 h-4" />
             <span>Sửa</span>

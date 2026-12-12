@@ -73,8 +73,8 @@ export function PasscodeGate({ children }: { children: (openAccess: boolean) => 
       </label>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
       {pending ? <p role="status">Đang kiểm tra…</p> : pinRequired ?
-        <button className="w-full rounded-xl bg-indigo-600 p-3 font-bold">Mở khóa</button> :
-        <button type="button" onClick={() => void check()} className="w-full rounded-xl bg-indigo-600 p-3 font-bold">Thử lại</button>}
+        <button className="w-full rounded-xl bg-primary-600 p-3 font-bold">Mở khóa</button> :
+        <button type="button" onClick={() => void check()} className="w-full rounded-xl bg-primary-600 p-3 font-bold">Thử lại</button>}
     </form>
   </main>;
 }

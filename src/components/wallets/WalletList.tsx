@@ -282,7 +282,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                 setBankId('OTHER');
                 setIsAddModalOpen(true);
               }}
-              className="min-h-12 min-w-0 flex items-center justify-center gap-1 px-2 py-2 rounded-xl leading-tight sm:gap-2 sm:px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
+              className="min-h-12 min-w-0 flex items-center justify-center gap-1 px-2 py-2 rounded-xl leading-tight sm:gap-2 sm:px-3 bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span className="sm:hidden">Thêm ví</span>
@@ -297,7 +297,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           </div>
           <div className="flex items-center space-x-3 text-xs sm:text-sm font-medium mt-2 sm:mt-0 text-slate-600 dark:text-slate-400">
             <span>
-              Tổng tài sản: <strong className="text-pink-600 dark:text-pink-400 font-semibold">{formatVND(totalAssets)}</strong>
+              Tổng tài sản: <strong className="text-primary-600 dark:text-primary-400 font-semibold">{formatVND(totalAssets)}</strong>
             </span>
             <span>•</span>
             <span>
@@ -318,7 +318,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           aria-pressed={filterType === 'ALL'}
           className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'ALL'
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
@@ -330,7 +330,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           aria-pressed={filterType === 'CHECKING'}
           className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'CHECKING'
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
@@ -342,7 +342,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           aria-pressed={filterType === 'CREDIT'}
           className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'CREDIT'
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
@@ -354,7 +354,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           aria-pressed={filterType === 'CASH_SAVINGS'}
           className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
             filterType === 'CASH_SAVINGS'
-              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
@@ -365,7 +365,7 @@ export const WalletList: React.FC<WalletListProps> = ({
       {limits.limit > 0 && <p className="text-sm text-slate-600 dark:text-slate-300">Tổng hạn mức thẻ: <span title={formatVND(limits.limit)}>{formatCompactVND(limits.limit)}</span> · Khả dụng: <span title={formatVND(limits.available)}>{formatCompactVND(limits.available)}</span></p>}
       {recommended && (filterType === 'ALL' || filterType === WalletType.CREDIT) &&
         <button type="button" onClick={() => onSelectWalletForDetail?.(recommended.bestCard)}
-          className="w-full rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-left text-sm dark:border-indigo-800 dark:bg-indigo-950">
+          className="w-full rounded-xl border border-primary-200 bg-primary-50 p-3 text-left text-sm dark:border-primary-800 dark:bg-primary-950">
           <strong>{recommended.bestCard.name}</strong> · Miễn lãi tới {recommended.daysFree} ngày
           <span className="mt-1 block text-xs">{recommended.reason}</span>
         </button>}
@@ -386,9 +386,9 @@ export const WalletList: React.FC<WalletListProps> = ({
           const isLightBankCard = Boolean(bankBrand);
 
           // Luminous Glassmorphic Palettes for each card type
-          let glassBg = 'linear-gradient(135deg, rgba(219, 39, 119, 0.82) 0%, rgba(236, 72, 153, 0.68) 50%, rgba(190, 24, 93, 0.82) 100%)';
-          let borderGlass = 'rgba(249, 168, 212, 0.35)';
-          let shadowGlass = '0 20px 40px -10px rgba(219, 39, 119, 0.35)';
+          let glassBg = 'linear-gradient(135deg, rgba(200, 81, 30, 0.82) 0%, rgba(230, 108, 55, 0.68) 50%, rgba(167, 69, 27, 0.82) 100%)';
+          let borderGlass = 'rgba(248, 178, 148, 0.35)';
+          let shadowGlass = '0 20px 40px -10px rgba(200, 81, 30, 0.35)';
 
           if (isCredit) {
             glassBg = 'linear-gradient(135deg, rgba(79, 70, 229, 0.84) 0%, rgba(99, 102, 241, 0.68) 50%, rgba(49, 46, 129, 0.84) 100%)';
@@ -424,7 +424,7 @@ export const WalletList: React.FC<WalletListProps> = ({
               {onSelectWalletForDetail && (
                 <button type="button" aria-label={`Xem chi tiết ${wallet.name}`}
                   onClick={() => onSelectWalletForDetail(wallet)}
-                  className="absolute inset-0 z-10 rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-indigo-500" />
+                  className="absolute inset-0 z-10 rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary-500" />
               )}
               <div>
                 {/* Card Top: Badge & Actions */}
@@ -727,7 +727,7 @@ export const WalletList: React.FC<WalletListProps> = ({
               {/* Cấu hình Thẻ Tín Dụng */}
               {type === WalletType.CREDIT ? (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
-                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
+                  <span className="text-xs font-black text-primary-700 dark:text-primary-300 uppercase tracking-wide">
                     💳 Cấu hình Thẻ Tín Dụng
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -822,7 +822,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                         aria-label={`Chọn màu ${c}`}
                         onClick={() => setColor(c)}
                         className={`w-10 h-10 shrink-0 rounded-lg transition-transform cursor-pointer flex items-center justify-center ${
-                          color === c ? 'scale-110 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
+                          color === c ? 'scale-110 ring-2 ring-primary-500 ring-offset-2' : 'hover:scale-105'
                         }`}
                         style={{ backgroundColor: c }}
                       />
@@ -844,7 +844,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs active:scale-95 transition-all cursor-pointer"
+                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-extrabold shadow-xs active:scale-95 transition-all cursor-pointer"
                 >
                   Tạo Ví Ngay
                 </button>
@@ -945,7 +945,7 @@ export const WalletList: React.FC<WalletListProps> = ({
 
               {editingWallet.type === WalletType.CREDIT ? (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
-                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
+                  <span className="text-xs font-black text-primary-700 dark:text-primary-300 uppercase tracking-wide">
                     💳 Cấu hình Thẻ Tín Dụng
                   </span>
                   <div className="space-y-1.5">
@@ -1071,7 +1071,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs active:scale-95 transition-all cursor-pointer"
+                  className="flex-1 min-h-[46px] py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-extrabold shadow-xs active:scale-95 transition-all cursor-pointer"
                 >
                   Lưu Thay Đổi
                 </button>

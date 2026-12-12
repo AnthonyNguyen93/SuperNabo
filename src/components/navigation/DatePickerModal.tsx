@@ -65,8 +65,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
             onClick={handleSelectToday}
             className={`min-h-[44px] p-2.5 rounded-2xl border text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95 ${
               selectedMonth === currentMonth && selectedYear === currentYear
-                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-500'
+                ? 'bg-primary-600 text-white border-primary-600 shadow-md shadow-primary-600/20'
+                : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-primary-500'
             }`}
           >
             <Sparkles className="w-4 h-4" />
@@ -81,7 +81,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
               setSelectedMonth(lastMonth, lastYear);
               onClose();
             }}
-            className="min-h-[44px] p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-indigo-500 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95"
+            className="min-h-[44px] p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-primary-500 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95"
           >
             <span>Tháng trước (T{currentMonth === 1 ? 12 : currentMonth - 1})</span>
           </button>
@@ -127,20 +127,20 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
                 onClick={() => handleSelectMonth(m.num)}
                 className={`min-h-[50px] py-3 px-2 rounded-2xl text-xs sm:text-sm font-bold border transition-all flex flex-col items-center justify-center relative cursor-pointer active:scale-95 ${
                   isSelected
-                    ? 'bg-gradient-to-br from-indigo-600 to-indigo-700 text-white border-indigo-600 shadow-md shadow-indigo-600/30'
+                    ? 'bg-gradient-to-br from-primary-600 to-primary-700 text-white border-primary-600 shadow-md shadow-primary-600/30'
                     : isCurrent
-                    ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-300 dark:border-indigo-800'
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/60 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                    ? 'bg-primary-50 dark:bg-primary-950/40 text-primary-600 dark:text-primary-400 border-primary-300 dark:border-primary-800'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/60 text-slate-700 dark:text-slate-300 hover:border-primary-400'
                 }`}
               >
                 <span>{m.label}</span>
                 {isCurrent && (
-                  <span className={`text-[10px] mt-0.5 ${isSelected ? 'text-indigo-200' : 'text-indigo-500 font-bold'}`}>
+                  <span className={`text-[10px] mt-0.5 ${isSelected ? 'text-primary-200' : 'text-primary-600 font-bold'}`}>
                     Hiện tại
                   </span>
                 )}
                 {isSelected && (
-                  <Check className="w-3.5 h-3.5 absolute top-1.5 right-1.5 text-indigo-200" />
+                  <Check className="w-3.5 h-3.5 absolute top-1.5 right-1.5 text-primary-200" />
                 )}
               </button>
             );

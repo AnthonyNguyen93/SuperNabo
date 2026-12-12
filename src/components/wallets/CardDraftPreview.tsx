@@ -92,7 +92,7 @@ export function CardDraftPreview({children}: {children: (cards: React.ReactNode,
           <input type="number" name="debt" required min="0" step="1" className="mt-1 block w-full rounded-lg border bg-white p-2"/>
         </label>}
       <div className="flex flex-wrap gap-2">
-        <button className="rounded-lg bg-indigo-600 px-3 py-2 text-xs text-white">Xác nhận chuyển</button>
+        <button className="rounded-lg bg-primary-600 px-3 py-2 text-xs text-white">Xác nhận chuyển</button>
         <button type="button" className="px-3 py-2 text-xs" onClick={() => setActivating(null)}>Hủy</button>
       </div>
     </form> : <button type="button" disabled={!ready} className="mt-3 rounded-lg border px-3 py-2 text-sm font-semibold"

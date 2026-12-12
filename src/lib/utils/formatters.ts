@@ -134,7 +134,7 @@ export function getMemberLabel(
   if (found) {
     return {
       name: found.name, tag: found.name, avatar: found.avatar || '👤', color: found.color || '#3b82f6',
-      badgeColor: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
+      badgeColor: 'bg-primary-500/15 text-primary-700 dark:text-primary-300 border-primary-500/30',
     };
   }
 

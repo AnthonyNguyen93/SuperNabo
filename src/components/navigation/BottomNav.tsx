@@ -33,7 +33,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('dashboard')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'dashboard'
-                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
+                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >
@@ -47,7 +47,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('wallets')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'wallets'
-                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
+                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >
@@ -73,7 +73,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('reports')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'reports'
-                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
+                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >
@@ -87,7 +87,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, on
             onClick={() => handleTabClick('settings')}
             className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
               activeTab === 'settings'
-                ? 'text-pink-600 dark:text-pink-400 font-extrabold'
+                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
             }`}
           >

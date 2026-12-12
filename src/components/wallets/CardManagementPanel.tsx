@@ -138,7 +138,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
       </>}
       {error && <p role="alert" className="text-rose-600">{error}</p>}
       <div className="flex gap-2">
-        <button className="min-h-11 px-4 py-2 bg-slate-900 text-white rounded-lg dark:bg-indigo-600">Lưu thông tin</button>
+        <button className="min-h-11 px-4 py-2 bg-slate-900 text-white rounded-lg dark:bg-primary-600">Lưu thông tin</button>
         <button type="button" className="min-h-11 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700" onClick={() => setEditing(false)}>Hủy</button>
       </div>
     </form>}

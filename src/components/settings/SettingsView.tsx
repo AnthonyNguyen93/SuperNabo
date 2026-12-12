@@ -83,7 +83,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [newCatIcon, setNewCatIcon] = useState('Sparkles');
-  const [newCatColor, setNewCatColor] = useState('#ec4899');
+  const [newCatColor, setNewCatColor] = useState('#e66c37');
   const [newCatKeywords, setNewCatKeywords] = useState('');
 
   // Form thêm thành viên mới
@@ -351,10 +351,10 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
       )}
 
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/40 bg-gradient-to-br from-indigo-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 shadow-xs space-y-4">
+      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-primary-200/50 dark:border-primary-800/40 bg-gradient-to-br from-primary-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-primary-950/20 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
+            <div className="w-9 h-9 rounded-xl bg-primary-600 text-white flex items-center justify-center shadow-md shadow-primary-500/20">
               <BellRing className="w-5 h-5 animate-pulse" />
             </div>
             <div>
@@ -362,7 +362,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   Thông Báo Tức Thì Trên iPhone
                 </h3>
-                <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-950/70 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800">
                   Web Push
                 </span>
               </div>
@@ -417,7 +417,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                     aria-pressed={isSelected}
                     className={`min-h-[44px] min-w-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-500/30 ring-2 ring-indigo-500/20'
+                        ? 'bg-primary-600 text-white border-primary-600 shadow-sm shadow-primary-500/30 ring-2 ring-primary-500/20'
                         : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -454,7 +454,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               className={`flex-1 min-h-[44px] px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95 shadow-xs ${
                 isPushSubscribed
                   ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/25 ring-2 ring-indigo-500/30'
+                  : 'bg-primary-600 hover:bg-primary-700 text-white shadow-md shadow-primary-500/25 ring-2 ring-primary-500/30'
               }`}
             >
               {isPushSubscribed ? (
@@ -475,7 +475,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                 type="button"
                 disabled={pushLoading}
                 onClick={handleSendTest}
-                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/40 dark:hover:bg-pink-900/50 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/60 font-bold text-xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-primary-50 hover:bg-primary-100 dark:bg-primary-950/40 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800/60 font-bold text-xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer active:scale-95"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Thử chuông ngay</span>
@@ -491,7 +491,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               </li>)}</ul> : <p className="mt-2">{devices ? 'Chưa có thiết bị nào.' : 'Đang tải danh sách…'}</p>}
           </details>}
           {pushMessage && (
-            <div className="text-xs font-semibold text-center text-indigo-600 dark:text-indigo-400 animate-fade-in">
+            <div className="text-xs font-semibold text-center text-primary-600 dark:text-primary-400 animate-fade-in">
               {pushMessage}
             </div>
           )}
@@ -526,11 +526,11 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               <button
                 type="button"
                 onClick={() => confirmReplacement('Nạp dữ liệu mẫu', loadSampleDemoData)}
-                className="min-h-[76px] p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="min-h-[76px] p-3 rounded-xl bg-primary-50/70 dark:bg-primary-950/30 border border-primary-200 dark:border-primary-800/60 hover:bg-primary-100 dark:hover:bg-primary-900/40 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
-                <Sparkles className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
-                <span className="text-xs sm:text-sm font-semibold text-indigo-900 dark:text-indigo-200 text-center">Nạp dữ liệu mẫu</span>
-                <span className="text-[10px] text-indigo-500 text-center font-medium">Dùng thử biểu đồ</span>
+                <Sparkles className="w-4.5 h-4.5 text-primary-600 dark:text-primary-400" />
+                <span className="text-xs sm:text-sm font-semibold text-primary-900 dark:text-primary-200 text-center">Nạp dữ liệu mẫu</span>
+                <span className="text-[10px] text-primary-600 text-center font-medium">Dùng thử biểu đồ</span>
               </button>
 
               {/* Xóa Sạch Về 0đ */}
@@ -552,7 +552,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               <button
                 type="button"
                 onClick={handleExport}
-                className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-indigo-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-primary-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <Download className="w-4.5 h-4.5 text-slate-700 dark:text-slate-300" />
                 <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Xuất file JSON</span>
@@ -560,8 +560,8 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               </button>
 
               {/* Import JSON */}
-              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-pink-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
-                <Upload className="w-4.5 h-4.5 text-pink-500" />
+              <label className="min-h-[76px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 hover:border-primary-500 flex flex-col items-center justify-center space-y-1 transition-all active:scale-95 cursor-pointer shadow-xs">
+                <Upload className="w-4.5 h-4.5 text-primary-500" />
                 <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 text-center">Nhập file JSON</span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 text-center font-medium">Khôi phục dữ liệu</span>
                 <input type="file" accept=".json" onChange={handleImport} className="hidden" />
@@ -572,7 +572,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
             <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center space-x-2">
-                  <History className="w-4 h-4 text-pink-600 dark:text-pink-400" />
+                  <History className="w-4 h-4 text-primary-600 dark:text-primary-400" />
                   <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     Điểm Khôi Phục Gần Nhất ({snapshots?.length || 0}/10)
                   </span>
@@ -583,7 +583,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                     createSnapshot();
                     setNotice('Đã tạo điểm khôi phục an toàn thành công!');
                   }}
-                  className="min-h-11 px-3.5 py-2 rounded-xl bg-pink-50 dark:bg-pink-950/50 hover:bg-pink-100 text-pink-700 dark:text-pink-300 border border-pink-300 dark:border-pink-800 text-xs font-bold flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-primary-50 dark:bg-primary-950/50 hover:bg-primary-100 text-primary-700 dark:text-primary-300 border border-primary-300 dark:border-primary-800 text-xs font-bold flex items-center space-x-1.5 active:scale-95 transition-all cursor-pointer"
                 >
                   <Bookmark className="w-3.5 h-3.5" />
                   <span>Tạo mốc lưu ngay</span>
@@ -613,7 +613,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                         <button
                           type="button"
                           onClick={() => confirmReplacement('Khôi phục dữ liệu', code => restoreSnapshot(snap.id, code))}
-                          className="min-h-11 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
+                          className="min-h-11 px-3 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 active:scale-95 text-white font-bold text-xs flex items-center space-x-1 transition-all cursor-pointer shadow-xs"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Quay về mốc này</span>
@@ -651,7 +651,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
           className="w-full min-h-11 flex items-center justify-between gap-2 text-left cursor-pointer select-none"
         >
           <div className="flex items-center space-x-2.5 min-w-0">
-            <div className="w-8 h-8 shrink-0 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800 flex items-center justify-center">
               <Users className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
@@ -677,15 +677,15 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                   key={mem.id}
                   className="min-w-0 p-3 rounded-xl border flex items-center justify-between gap-2 transition-all"
                   style={{
-                    backgroundColor: mem.color ? `${mem.color}12` : '#6366f112',
-                    borderColor: mem.color ? `${mem.color}30` : '#6366f130',
+                    backgroundColor: mem.color ? `${mem.color}12` : '#c8511e12',
+                    borderColor: mem.color ? `${mem.color}30` : '#c8511e30',
                   }}
                 >
                   <div className="flex items-center space-x-2.5 min-w-0">
                     <div
                       className="w-9 h-9 rounded-xl flex items-center justify-center text-base shrink-0 shadow-xs"
                       style={{
-                        backgroundColor: mem.color ? `${mem.color}25` : '#6366f125',
+                        backgroundColor: mem.color ? `${mem.color}25` : '#c8511e25',
                       }}
                     >
                       {mem.avatar || '👤'}
@@ -710,7 +710,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                       type="button"
                       aria-label={`Chỉnh sửa thành viên ${mem.name}`}
                       onClick={() => handleOpenEditMember(mem)}
-                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                       title="Chỉnh sửa thành viên"
                     >
                       <Edit3 className="w-4 h-4" />
@@ -763,7 +763,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                   />
                   <button
                     type="submit"
-                    className="flex-1 min-h-11 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-sm font-semibold shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-1.5"
+                    className="flex-1 min-h-11 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 active:scale-95 text-white text-sm font-semibold shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-1.5"
                   >
                     <UserPlus className="w-4 h-4" />
                     <span>Thêm</span>
@@ -843,7 +843,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               </div>
               <button
                 type="submit"
-                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-500/20 transition-all cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-primary-600 hover:bg-primary-700 active:scale-95 text-white text-xs sm:text-sm font-bold shadow-md shadow-primary-500/20 transition-all cursor-pointer"
               >
                 Thêm Danh Mục
               </button>
@@ -882,7 +882,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                     onClick={() => setEditMemberAvatar(emoji)}
                     className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-lg flex items-center justify-center transition-all cursor-pointer ${
                       editMemberAvatar === emoji
-                        ? 'bg-indigo-600 text-white ring-2 ring-indigo-500/40 scale-105'
+                        ? 'bg-primary-600 text-white ring-2 ring-primary-500/40 scale-105'
                         : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200'
                     }`}
                   >
@@ -904,7 +904,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
                     aria-label={`Chọn màu ${color}`}
                     onClick={() => setEditMemberColor(color)}
                     className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full transition-transform cursor-pointer ${
-                      editMemberColor === color ? 'scale-110 ring-2 ring-indigo-500 ring-offset-2' : 'hover:scale-105'
+                      editMemberColor === color ? 'scale-110 ring-2 ring-primary-500 ring-offset-2' : 'hover:scale-105'
                     }`}
                     style={{ backgroundColor: color }}
                   />
@@ -922,7 +922,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
               </button>
               <button
                 type="submit"
-                className="flex-1 min-h-[44px] py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
+                className="flex-1 min-h-[44px] py-2.5 rounded-2xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-primary-500/20 active:scale-95 transition-all cursor-pointer"
               >
                 Lưu Thay Đổi
               </button>
@@ -952,7 +952,7 @@ function CategoryNameEditor({ name, onSave }: { name: string; onSave: (name: str
       <input className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
         value={value} onChange={event => setValue(event.target.value)} />
     </label>
-    <button type="submit" className="min-h-11 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer">Lưu tên</button>
+    <button type="submit" className="min-h-11 rounded-xl bg-primary-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer">Lưu tên</button>
   </form>;
 }
 
@@ -967,7 +967,7 @@ function KeywordEditor({ name, keywords, onSave }: { name: string; keywords: str
       <textarea className="mt-1 block w-full rounded-xl border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
         value={value} onChange={event => setValue(event.target.value)}/>
     </label>
-    <button type="submit" className="min-h-11 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer">Lưu từ khóa</button>
+    <button type="submit" className="min-h-11 rounded-xl bg-primary-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer">Lưu từ khóa</button>
   </form>;
 }
 
