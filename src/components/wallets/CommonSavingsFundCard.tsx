@@ -74,7 +74,7 @@ export const CommonSavingsFundCard: React.FC = () => {
     <div className="flat-card rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 flex items-center justify-center shrink-0">
             <PiggyBank className="w-5 h-5" />
           </div>
           <div>
@@ -88,7 +88,7 @@ export const CommonSavingsFundCard: React.FC = () => {
           <button
             type="button"
             onClick={() => openMode('IN')}
-            className="min-h-11 flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white active:scale-95"
+            className="min-h-11 flex items-center gap-1.5 rounded-xl bg-pink-600 px-4 py-2 text-sm font-bold text-white active:scale-95"
           >
             <Plus className="w-4 h-4" /> Nạp vào quỹ
           </button>
@@ -104,7 +104,7 @@ export const CommonSavingsFundCard: React.FC = () => {
 
       <div className="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
         <span>
-          Số quỹ hiện tại: <strong className={`text-lg ${fund < 0 ? 'text-rose-600' : 'text-teal-700 dark:text-teal-300'}`}>{formatVND(fund)}</strong>
+          Số quỹ hiện tại: <strong className={`text-lg ${fund < 0 ? 'text-rose-600' : 'text-pink-700 dark:text-pink-300'}`}>{formatVND(fund)}</strong>
         </span>
         <span className="text-slate-600 dark:text-slate-400">
           Tiền được phép tiêu: <strong className="text-slate-900 dark:text-white">{formatVND(spendable)}</strong>

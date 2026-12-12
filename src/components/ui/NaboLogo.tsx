@@ -55,17 +55,17 @@ export const NaboLogo: React.FC<NaboLogoProps> = ({
           <stop offset="100%" stopColor="#fef08a" />
         </linearGradient>
 
-        {/* 3D Piggy Body Gradient (Emerald Jade & Gold Accent) */}
+        {/* 3D Piggy Body Gradient (Pink & Gold Accent) */}
         <linearGradient id="piggy-body" x1="15%" y1="10%" x2="85%" y2="90%">
-          <stop offset="0%" stopColor="#34d399" />
-          <stop offset="30%" stopColor="#10b981" />
-          <stop offset="75%" stopColor="#059669" />
-          <stop offset="100%" stopColor="#047857" />
+          <stop offset="0%" stopColor="#f472b6" />
+          <stop offset="30%" stopColor="#ec4899" />
+          <stop offset="75%" stopColor="#db2777" />
+          <stop offset="100%" stopColor="#be185d" />
         </linearGradient>
 
         <linearGradient id="piggy-belly-highlight" x1="50%" y1="0%" x2="50%" y2="100%">
           <stop offset="0%" stopColor="#6ee7b7" stopOpacity="0.8" />
-          <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+          <stop offset="100%" stopColor="#ec4899" stopOpacity="0" />
         </linearGradient>
 
         {/* Snout Gradient */}
@@ -95,7 +95,7 @@ export const NaboLogo: React.FC<NaboLogoProps> = ({
       />
 
       {showGlow && (
-        <circle cx="60" cy="65" r="32" fill="#10b981" fillOpacity="0.2" />
+        <circle cx="60" cy="65" r="32" fill="#ec4899" fillOpacity="0.2" />
       )}
 
       {/* ========================================================= */}
@@ -122,15 +122,15 @@ export const NaboLogo: React.FC<NaboLogoProps> = ({
       {/* Back Tail (Đuôi xoắn may mắn) */}
       <path
         d="M22 68C17 66 15 60 18 56C21 52 26 55 24 59"
-        stroke="#34d399"
+        stroke="#f472b6"
         strokeWidth="3.5"
         strokeLinecap="round"
         fill="none"
       />
 
       {/* Piggy Feet (4 Chân vững chắc) */}
-      <rect x="36" y="86" width="10" height="12" rx="5" fill="#047857" />
-      <rect x="74" y="86" width="10" height="12" rx="5" fill="#047857" />
+      <rect x="36" y="86" width="10" height="12" rx="5" fill="#be185d" />
+      <rect x="74" y="86" width="10" height="12" rx="5" fill="#be185d" />
       <rect x="28" y="88" width="10" height="11" rx="5" fill="#065f46" />
       <rect x="66" y="88" width="10" height="11" rx="5" fill="#065f46" />
 
@@ -145,7 +145,7 @@ export const NaboLogo: React.FC<NaboLogoProps> = ({
       />
 
       {/* Top Slot on Piggy Back (Khe nhét tiền) */}
-      <ellipse cx="60" cy="43" rx="11" ry="3" fill="#047857" stroke="#34d399" strokeWidth="1" />
+      <ellipse cx="60" cy="43" rx="11" ry="3" fill="#be185d" stroke="#f472b6" strokeWidth="1" />
       <ellipse cx="60" cy="43" rx="8" ry="1.5" fill="#022c22" />
 
       {/* Piggy Body Top 3D Highlight */}

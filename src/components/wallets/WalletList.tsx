@@ -297,7 +297,7 @@ export const WalletList: React.FC<WalletListProps> = ({
           </div>
           <div className="flex items-center space-x-3 text-xs sm:text-sm font-medium mt-2 sm:mt-0 text-slate-600 dark:text-slate-400">
             <span>
-              Tổng tài sản: <strong className="text-emerald-600 dark:text-emerald-400 font-semibold">{formatVND(totalAssets)}</strong>
+              Tổng tài sản: <strong className="text-pink-600 dark:text-pink-400 font-semibold">{formatVND(totalAssets)}</strong>
             </span>
             <span>•</span>
             <span>
@@ -386,9 +386,9 @@ export const WalletList: React.FC<WalletListProps> = ({
           const isLightBankCard = Boolean(bankBrand);
 
           // Luminous Glassmorphic Palettes for each card type
-          let glassBg = 'linear-gradient(135deg, rgba(5, 150, 105, 0.82) 0%, rgba(13, 148, 136, 0.68) 50%, rgba(15, 118, 110, 0.82) 100%)';
-          let borderGlass = 'rgba(110, 231, 183, 0.35)';
-          let shadowGlass = '0 20px 40px -10px rgba(5, 150, 105, 0.35)';
+          let glassBg = 'linear-gradient(135deg, rgba(219, 39, 119, 0.82) 0%, rgba(236, 72, 153, 0.68) 50%, rgba(190, 24, 93, 0.82) 100%)';
+          let borderGlass = 'rgba(249, 168, 212, 0.35)';
+          let shadowGlass = '0 20px 40px -10px rgba(219, 39, 119, 0.35)';
 
           if (isCredit) {
             glassBg = 'linear-gradient(135deg, rgba(79, 70, 229, 0.84) 0%, rgba(99, 102, 241, 0.68) 50%, rgba(49, 46, 129, 0.84) 100%)';

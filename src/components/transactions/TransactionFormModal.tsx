@@ -49,7 +49,7 @@ const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) =
             key={preset}
             type="button"
             onClick={() => onKey(preset)}
-            className="min-h-10 px-3 py-1.5 text-xs font-black rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer"
+            className="min-h-10 px-3 py-1.5 text-xs font-black rounded-full bg-pink-100 dark:bg-pink-950/70 text-pink-800 dark:text-pink-300 border border-pink-300 dark:border-pink-700 shadow-2xs active:scale-95 transition-all shrink-0 cursor-pointer"
           >
             {preset}
           </button>
@@ -80,7 +80,7 @@ const CalculatorKeypad: React.FC<CalculatorKeypadProps> = ({ onKey, onClose }) =
         <button type="button" onClick={() => onKey('1')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">1</button>
         <button type="button" onClick={() => onKey('2')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">2</button>
         <button type="button" onClick={() => onKey('3')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">3</button>
-        <button type="button" onClick={() => onKey('=')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md active:scale-95 text-2xl font-black">=</button>
+        <button type="button" onClick={() => onKey('=')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-gradient-to-r from-pink-600 to-pink-600 text-white shadow-md active:scale-95 text-2xl font-black">=</button>
 
         {/* Row 5: 0, 000, Xong (span 2) */}
         <button type="button" onClick={() => onKey('0')} className="min-w-0 h-11 sm:h-12 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 active:scale-95 text-xl shadow-2xs font-extrabold">0</button>
@@ -421,7 +421,7 @@ function OpenTransactionForm({
             <option value="INTERNAL">Nội bộ</option>
           </select>
         </Field>}
-        {!isFundOnly && !isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-semibold text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100">
+        {!isFundOnly && !isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-pink-200 bg-pink-50 p-3 text-sm font-semibold text-pink-900 dark:border-pink-800 dark:bg-pink-950 dark:text-pink-100">
           <input type="checkbox" checked={fundTag} onChange={event => setFundTag(event.target.checked)} className="mt-0.5" />
           <span>
             {type === TransactionType.INCOME
