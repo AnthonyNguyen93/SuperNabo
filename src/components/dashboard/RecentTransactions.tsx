@@ -367,12 +367,12 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                         ? '#2563eb'
                         : category?.color
                         ? `${category.color}20`
-                        : '#c8511e20',
+                        : '#2563eb20',
                       color: isFund
                         ? '#0d9488'
                         : isTransfer
                         ? '#ffffff'
-                        : category?.color || '#c8511e',
+                        : category?.color || '#2563eb',
                     }}
                   >
                     {isFund ? (

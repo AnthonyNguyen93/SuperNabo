@@ -84,7 +84,7 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
       tabIndex={isClickable ? 0 : undefined}
       onClick={handleClick}
       className={`flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 transition-all shadow-xs ${
-        isClickable ? 'hover:border-amber-500 active:scale-[0.99] cursor-pointer' : ''
+        isClickable ? 'hover:border-primary-500 active:scale-[0.99] cursor-pointer' : ''
       } ${className}`}
     >
       {/* Header: Tiêu đề & Mũi tên tăng trưởng */}
@@ -108,14 +108,14 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
         </div>
       </div>
 
-      {/* Biểu Đồ Sóng Màu Vàng (Golden AreaChart with Smooth Wave) */}
+      {/* Biểu đồ sóng xanh dương fintech */}
       <div className="h-36 sm:h-44 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.35} />
-                <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0} />
+                <stop offset="5%" stopColor="#2563eb" stopOpacity={0.35} />
+                <stop offset="95%" stopColor="#2563eb" stopOpacity={0.0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
@@ -136,7 +136,7 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
                   const data = payload[0].payload;
                   return (
                     <div className="bg-slate-900 text-white text-xs rounded-xl p-2.5 shadow-lg border border-slate-700">
-                      <p className="font-bold text-amber-300 mb-1">
+                      <p className="font-bold text-blue-300 mb-1">
                         Tháng {data.monthNum}/{data.year}
                       </p>
                       <p className="font-semibold text-emerald-400">
@@ -154,13 +154,13 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
             <Area
               type="monotone"
               dataKey="Dòng Tiền Tích Lũy"
-              stroke="#f59e0b"
+              stroke="#2563eb"
               strokeWidth={2.5}
               fillOpacity={1}
               fill={`url(#${gradientId})`}
               isAnimationActive={false}
-              dot={{ r: 3.5, fill: '#f59e0b', strokeWidth: 1.5, stroke: '#ffffff' }}
-              activeDot={{ r: 5.5, fill: '#d97706', stroke: '#ffffff', strokeWidth: 2 }}
+              dot={{ r: 3.5, fill: '#2563eb', strokeWidth: 1.5, stroke: '#ffffff' }}
+              activeDot={{ r: 5.5, fill: '#1d4ed8', stroke: '#ffffff', strokeWidth: 2 }}
             />
           </AreaChart>
         </ResponsiveContainer>

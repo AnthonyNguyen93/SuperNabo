@@ -46,6 +46,6 @@ export function activateCardProfile(card: CardDraft, wallets: Wallet[], members:
     bankId: card.bankId, cardHolder: card.holder, accountNumber: card.last4,
     creditLimit: card.limit, statementDay: card.statementDay ?? undefined, dueDay: card.dueDay ?? undefined,
     balance, initialBalance: balance, owner: foundOwner?.id || Member.FAMILY, currency: 'VND',
-    color: '#c8511e', icon: 'CreditCard', isArchived: false, creditDetails, createdAt: now, updatedAt: now,
+    color: '#2563eb', icon: 'CreditCard', isArchived: false, creditDetails, createdAt: now, updatedAt: now,
   };
 }

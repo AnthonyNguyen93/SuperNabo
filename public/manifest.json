@@ -4,10 +4,16 @@
   "description": "Hệ thống Quản lý Tài chính & Tích lũy Tiết kiệm SuperNaBo",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#080c14",
-  "theme_color": "#080c14",
+  "background_color": "#172554",
+  "theme_color": "#172554",
   "orientation": "portrait-primary",
   "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/apple-touch-icon.png",
       "sizes": "180x180",

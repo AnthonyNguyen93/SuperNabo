@@ -386,22 +386,22 @@ export const WalletList: React.FC<WalletListProps> = ({
           const isLightBankCard = Boolean(bankBrand);
 
           // Luminous Glassmorphic Palettes for each card type
-          let glassBg = 'linear-gradient(135deg, rgba(200, 81, 30, 0.82) 0%, rgba(230, 108, 55, 0.68) 50%, rgba(167, 69, 27, 0.82) 100%)';
-          let borderGlass = 'rgba(248, 178, 148, 0.35)';
-          let shadowGlass = '0 20px 40px -10px rgba(200, 81, 30, 0.35)';
+          let glassBg = 'linear-gradient(135deg, rgba(37, 99, 235, 0.82) 0%, rgba(59, 130, 246, 0.68) 50%, rgba(29, 78, 216, 0.82) 100%)';
+          let borderGlass = 'rgba(147, 197, 253, 0.35)';
+          let shadowGlass = '0 20px 40px -10px rgba(37, 99, 235, 0.35)';
 
           if (isCredit) {
-            glassBg = 'linear-gradient(135deg, rgba(79, 70, 229, 0.84) 0%, rgba(99, 102, 241, 0.68) 50%, rgba(49, 46, 129, 0.84) 100%)';
-            borderGlass = 'rgba(199, 210, 254, 0.35)';
-            shadowGlass = '0 20px 40px -10px rgba(79, 70, 229, 0.38)';
+            glassBg = 'linear-gradient(135deg, rgba(124, 58, 237, 0.86) 0%, rgba(147, 51, 234, 0.7) 50%, rgba(76, 29, 149, 0.88) 100%)';
+            borderGlass = 'rgba(221, 214, 254, 0.4)';
+            shadowGlass = '0 20px 40px -10px rgba(124, 58, 237, 0.4)';
           } else if (isCash) {
             glassBg = 'linear-gradient(135deg, rgba(217, 119, 6, 0.84) 0%, rgba(245, 158, 11, 0.68) 50%, rgba(146, 64, 14, 0.84) 100%)';
             borderGlass = 'rgba(253, 230, 138, 0.35)';
             shadowGlass = '0 20px 40px -10px rgba(217, 119, 6, 0.35)';
           } else if (isSavings) {
-            glassBg = 'linear-gradient(135deg, rgba(2, 132, 199, 0.84) 0%, rgba(14, 165, 233, 0.68) 50%, rgba(7, 89, 133, 0.84) 100%)';
-            borderGlass = 'rgba(186, 230, 253, 0.35)';
-            shadowGlass = '0 20px 40px -10px rgba(2, 132, 199, 0.35)';
+            glassBg = 'linear-gradient(135deg, rgba(15, 118, 110, 0.86) 0%, rgba(20, 184, 166, 0.68) 50%, rgba(19, 78, 74, 0.88) 100%)';
+            borderGlass = 'rgba(153, 246, 228, 0.38)';
+            shadowGlass = '0 20px 40px -10px rgba(15, 118, 110, 0.38)';
           }
 
           if (isLightBankCard) {

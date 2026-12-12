@@ -48,10 +48,10 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
               onSelectCardForDetail?.(bestCardRec.bestCard);
             }
           }}
-          className="relative overflow-hidden rounded-2xl p-3.5 bg-gradient-to-r from-amber-500/15 via-primary-300/30 to-primary-500/15 backdrop-blur-xl border border-amber-400/30 shadow-md flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all group"
+          className="relative overflow-hidden rounded-2xl p-3.5 bg-gradient-to-r from-primary-500/15 via-primary-300/30 to-primary-500/15 backdrop-blur-xl border border-primary-300/50 dark:border-primary-700/60 shadow-md flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center space-x-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 border border-amber-400/30">
+            <div className="w-8 h-8 rounded-xl bg-primary-500/15 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0 border border-primary-300/50 dark:border-primary-700/60">
               <Lightbulb className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -59,7 +59,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                 <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   Hôm nay nên quẹt:
                 </span>
-                <span className="text-xs font-black text-amber-600 dark:text-amber-400 truncate">
+                <span className="text-xs font-black text-primary-700 dark:text-primary-300 truncate">
                   {bestCardRec.bestCard.name}
                 </span>
               </div>
@@ -78,7 +78,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
             <span className="hidden text-[10px] font-bold px-2 py-1 rounded-lg bg-white/40 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border border-white/20 shadow-2xs backdrop-blur-md">
               {bestCardRec.reason}
             </span>
-            <ChevronRight className="w-4 h-4 text-amber-500 group-hover:translate-x-0.5 transition-transform" />
+            <ChevronRight className="w-4 h-4 text-primary-500 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </div>
       )}
@@ -123,7 +123,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                 <div className="flex items-center space-x-2.5">
                   <div
                     className="w-8 h-8 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0 group-hover:scale-105 transition-transform"
-                    style={{ backgroundColor: wallet.color || '#c8511e' }}
+                    style={{ backgroundColor: wallet.color || '#2563eb' }}
                   >
                     <CreditCard className="w-4 h-4" />
                   </div>
@@ -133,7 +133,7 @@ export const CreditCardWidget: React.FC<CreditCardWidgetProps> = ({ onPayCard, o
                         {wallet.name}
                       </h4>
                       {isBestCard && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-500 border border-amber-400/30">
+                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-primary-500/15 text-primary-700 dark:text-primary-300 border border-primary-300/50 dark:border-primary-700/60">
                           Tối ưu
                         </span>
                       )}

@@ -99,8 +99,8 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             <div
               className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
               style={{
-                backgroundColor: isFund ? '#0d9488' : isTransfer ? '#c8511e' : category?.color ? `${category.color}20` : '#c8511e20',
-                color: isFund || isTransfer ? '#ffffff' : category?.color || '#c8511e',
+                backgroundColor: isFund ? '#0d9488' : isTransfer ? '#2563eb' : category?.color ? `${category.color}20` : '#2563eb20',
+                color: isFund || isTransfer ? '#ffffff' : category?.color || '#2563eb',
               }}
             >
               {isFund ? (
