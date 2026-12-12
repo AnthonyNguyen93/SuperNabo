@@ -102,12 +102,14 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
       void autoSyncSubscriptionIfNeeded(members);
     });
 
-    // Chu kỳ đồng bộ nền khi ứng dụng đang mở (10 giây/lần)
+    // Chu kỳ đồng bộ nền khi ứng dụng đang mở (60 giây/lần, chỉ khi đang
+    // hiện trên màn hình; server trả gọn vài byte nếu revision không đổi).
+    // Quay lại app/chạm vào màn hình vẫn kéo ngay qua các handler dưới.
     const syncInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         fetchFromCloud(false);
       }
-    }, 10000);
+    }, 60000);
 
     // Tự động kéo dữ liệu tức thì khi người dùng quay lại Safari hoặc PWA icon
     let lastUserSyncTime = Date.now();

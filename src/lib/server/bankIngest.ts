@@ -82,7 +82,9 @@ export const digest = (text: string) => createHash('sha256').update(text).digest
 
 // Tăng số này mỗi khi sửa parser/ghép ví Gmail: thư từng lỗi sẽ được thử lại
 // một lần với parser mới, thay vì bị bỏ qua vĩnh viễn.
-export const GMAIL_PARSER_VERSION = 5;
+// v6: bỏ qua thư sao kê ngân hàng (trước đây sao kê BIDV/VPBank bị bóc thành
+// giao dịch rác); thư sao kê từng kẹt lỗi/hàng chờ sẽ được thử lại và bỏ qua.
+export const GMAIL_PARSER_VERSION = 6;
 
 export function normalizeMessageId(value?: string) {
   const clean = value?.trim().replace(/^<\s*|\s*>$/g, '').trim().toLowerCase();
@@ -258,11 +260,12 @@ export async function ingestBankAlert(familyCode: string, options: {
   // "Tạo giao dịch mới" trong Hộp Chờ).
   skipManualMatch?: boolean;
   // Thư cũ bỏ qua theo quyết định của parser (vd thư giao dịch thẻ MB trước
-  // 2026-12-10 đã nằm trong số dư thẻ chỉnh tay): đánh dấu đã xử lý, không
-  // tạo giao dịch và không đưa vào Hộp Chờ.
+  // 2026-12-10 đã nằm trong số dư thẻ chỉnh tay, hoặc thư sao kê ngân hàng):
+  // đánh dấu đã xử lý, không tạo giao dịch và không đưa vào Hộp Chờ.
   skip?: boolean;
+  skipKind?: 'statement' | 'mb-card-mail-cutoff';
 }): Promise<IngestResult> {
-  const { receipt, alert, parseReason, source, gmailLock, mode = 'cron', bankCode, receivedAt, skipManualMatch, skip } = options;
+  const { receipt, alert, parseReason, source, gmailLock, mode = 'cron', bankCode, receivedAt, skipManualMatch, skip, skipKind } = options;
   return CloudDbManager.updateFamilyData<IngestResult>(familyCode, current => {
     const automation = current.bankAutomation || {};
     const now = new Date().toISOString();
@@ -307,16 +310,16 @@ export async function ingestBankAlert(familyCode: string, options: {
         ...receipts, ...Object.fromEntries(newKeys.map(key => [key, existing])),
       } });
     }
-    // Thư cũ bỏ qua theo quyết định của parser (vd thư giao dịch thẻ MB trước
-    // 2026-12-10 đã nằm trong số dư thẻ chỉnh tay): đánh dấu đã xử lý để lần
-    // quét sau không thử lại, ghi log, không tạo giao dịch và không đưa vào
-    // Hộp Chờ.
+    // Thư bỏ qua theo quyết định của parser (thư sao kê ngân hàng, hoặc thư
+    // giao dịch thẻ MB trước 2026-12-10 đã nằm trong số dư thẻ chỉnh tay):
+    // đánh dấu đã xử lý để lần quét sau không thử lại, ghi log, không tạo
+    // giao dịch và không đưa vào Hộp Chờ.
     if (skip) {
       const { [receipt.externalId]: _failed, ...remainingFailed } = automation.failedMessageIds || {};
       const { [receipt.externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
       return record('skipped', { ...automation, failedMessageIds: remainingFailed, reconcileQueue: remainingQueue,
         processedMessageIds: { ...receipts,
-          ...Object.fromEntries(receipt.keys.map(key => [key, 'skipped:mb-card-mail-cutoff'])) } },
+          ...Object.fromEntries(receipt.keys.map(key => [key, `skipped:${skipKind ?? 'mb-card-mail-cutoff'}`])) } },
         parseReason || 'thư cũ đã nằm trong số dư chỉnh tay nên bỏ qua');
     }
     // Thư từng lỗi với parser hiện tại thì lịch tự động bỏ qua, không ghi log

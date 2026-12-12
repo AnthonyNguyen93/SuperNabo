@@ -231,6 +231,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         let alert;
         let parseReason: string | undefined;
         let skip: boolean | undefined;
+        let skipKind: 'statement' | 'mb-card-mail-cutoff' | undefined;
         let bankCode: ReturnType<typeof trustedSender>;
         if (row && row.source && row.size !== undefined && row.size <= maximumSourceSize) {
           try {
@@ -241,10 +242,12 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
               const parsed = parseBankAlertWithReason({
                 bankCode, subject: mail.subject, plainText: mail.text, html: mail.html || undefined,
                 receivedAt: row.internalDate ? new Date(row.internalDate) : mail.date,
+                sender: mail.from?.value.length === 1 ? mail.from.value[0].address : undefined,
               });
               alert = parsed.alert;
               parseReason = parsed.reason;
               skip = parsed.skip;
+              skipKind = parsed.skipKind;
             } else {
               parseReason = 'người gửi không nằm trong danh sách ngân hàng tin cậy hoặc xác thực DMARC không đạt';
             }
@@ -254,7 +257,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         }
         scanErrorStage = 'save';
         const result = await ingestBankAlert(familyCode, { receipt, alert, parseReason, source: 'PARSER_EMAIL',
-          gmailLock: lock, mode, bankCode, skip,
+          gmailLock: lock, mode, bankCode, skip, skipKind,
           receivedAt: row && row.internalDate ? new Date(row.internalDate).toISOString() : undefined });
         if (result.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
         if (result.status === 'matched') {

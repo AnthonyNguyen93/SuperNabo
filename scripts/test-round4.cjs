@@ -87,11 +87,24 @@ async function fakeRedis(url, options) {
   let result;
   if (command === 'GET') result = saved.get(args[0]) ?? null;
   else if (command === 'EVAL') {
-    const [script, keyCount, key, expected, replacement] = args;
-    assert.equal(keyCount, 1);
+    // CAS 2 key: so hash SHA1 của bản cũ (không gửi kèm cả bản cũ), SET dữ
+    // liệu + tăng/ghi revision nguyên tử. cloudDb dùng INCR và nhận revision
+    // mới; notebook SET revision tường minh và nhận 1.
+    const [script, keyCount, key, revKey, expectedHash, replacement, revValue] = args;
+    assert.equal(keyCount, 2);
     assert.match(script, /SET/);
-    result = (saved.get(key) ?? '') === expected ? 1 : 0;
-    if (result) saved.set(key, replacement);
+    const currentHash = require('node:crypto').createHash('sha1').update(saved.get(key) ?? '').digest('hex');
+    if (currentHash !== expectedHash) result = 0;
+    else {
+      saved.set(key, replacement);
+      if (/INCR/.test(script)) {
+        result = (parseInt(saved.get(revKey), 10) || 0) + 1;
+        saved.set(revKey, String(result));
+      } else {
+        saved.set(revKey, revValue);
+        result = 1;
+      }
+    }
   } else assert.fail('Unexpected Redis command: ' + command);
   return { ok: true, json: async () => ({ result }) };
 }

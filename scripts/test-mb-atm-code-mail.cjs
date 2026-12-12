@@ -61,7 +61,7 @@ const { parseBankAlertWithReason } = load('src/lib/email-parsers/index.ts');
 const { ingestBankAlert, GMAIL_PARSER_VERSION } = load('src/lib/server/bankIngest.ts');
 const { WalletType, TransactionType } = load('src/types/index.ts');
 
-assert.equal(GMAIL_PARSER_VERSION, 5, 'GMAIL_PARSER_VERSION phải là 5 sau khi sửa parser thư tạo mã rút tiền ATM');
+assert.equal(GMAIL_PARSER_VERSION, 6, 'GMAIL_PARSER_VERSION phải là 6 sau khi thêm bỏ qua thư sao kê');
 
 // --- Fixture: thư tạo mã rút tiền thật 08/12/2026 (mã rút tiền đã đổi thành 000000) ---
 const CODE_MAIL_SUBJECT = 'Giao dich tao ma rut tien tai ATM MB thanh cong';

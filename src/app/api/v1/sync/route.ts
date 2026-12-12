@@ -12,21 +12,30 @@ export async function GET(req: NextRequest) {
   try {
     const familyCode = familyScope(req.nextUrl.searchParams.get('familyCode'));
     if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
-    const data = await CloudDbManager.getFamilyData(familyCode);
+    // Client poll gửi revision đang giữ: không đổi thì trả gọn vài byte,
+    // không đọc/tải cả cục dữ liệu (chống đốt băng thông Upstash khi poll).
+    const knownRevision = req.nextUrl.searchParams.get('rev');
+    const result = await CloudDbManager.getFamilyDataWithRevision(familyCode, knownRevision);
+    const headers = {
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      Pragma: 'no-cache',
+      Expires: '0',
+    };
+    if (result.unchanged) {
+      return NextResponse.json(
+        { success: true, unchanged: true, rev: result.revision, serverTime: new Date().toISOString() },
+        { headers }
+      );
+    }
 
     return NextResponse.json(
       {
         success: true,
-        data: financeDataForClient(data),
+        data: financeDataForClient(result.data),
+        rev: result.revision,
         serverTime: new Date().toISOString(),
       },
-      {
-        headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          Pragma: 'no-cache',
-          Expires: '0',
-        },
-      }
+      { headers }
     );
   } catch (error: any) {
     return NextResponse.json(
@@ -55,11 +64,11 @@ export async function POST(req: NextRequest) {
     const familyCode = familyScope(body.familyCode);
     if (!familyCode) return NextResponse.json({ success: false }, { status: 403 });
 
-    // 1. Lấy dữ liệu trước khi merge để phát hiện giao dịch mới / sửa
-    const previousData = await CloudDbManager.getFamilyData(familyCode);
-
-    // 2. Hợp nhất và lưu dữ liệu (Smart Merge an toàn 100%)
-    const mergedData = await CloudDbManager.saveFamilyData(familyCode, {
+    // 1+2. Hợp nhất và lưu dữ liệu (Smart Merge an toàn 100%); dữ liệu trước
+    // merge lấy ngay trong cùng lần ghi để phát hiện giao dịch mới/sửa cho
+    // thông báo, khỏi đọc thêm một lần cả cục JSON.
+    let previousData: any;
+    const { result: mergedData, revision } = await CloudDbManager.saveFamilyDataWithRevision(familyCode, {
       wallets,
       transactions,
       categories,
@@ -72,7 +81,7 @@ export async function POST(req: NextRequest) {
         ? { commonFundInitial, commonFundInitialUpdatedAt }
         : {}),
       updatedBy,
-    });
+    }, current => { previousData = current; });
 
     // 3. Kích hoạt gửi thông báo Web Push tới tất cả các máy trong gia đình
     try {
@@ -92,6 +101,7 @@ export async function POST(req: NextRequest) {
         success: true,
         message: 'Đồng bộ dữ liệu gia đình thành công!',
         data: financeDataForClient(mergedData),
+        rev: revision,
         serverTime: new Date().toISOString(),
       },
       {
