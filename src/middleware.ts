@@ -15,6 +15,9 @@ export async function middleware(request: NextRequest) {
       'Cần mở khóa bằng mã PIN hoặc cung cấp khóa hợp lệ.' : 'Yêu cầu bị từ chối.');
   }
   if (path === '/api/auth/session') return NextResponse.next();
+  // Icon PNG công khai cho iOS home screen/manifest/push: iOS tải icon
+  // không kèm session nên phải mở đúng hai đường dẫn này.
+  if (path === '/api/icon/180' || path === '/api/icon/192') return NextResponse.next();
   if (isDataSandbox(process.env.VERCEL_ENV, process.env.DATA_SANDBOX)) {
     if (path.startsWith('/api/notebook/')) return NextResponse.next();
     return error(403, 'Preview: cloud/API disabled');

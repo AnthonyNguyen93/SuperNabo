@@ -251,8 +251,8 @@ export class PushNotificationManager {
     const payload = JSON.stringify({
       title,
       body,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/api/icon/192',
+      badge: '/api/icon/192',
       tag: tag || `familyfin-${Date.now()}`,
       data,
     });
@@ -317,8 +317,8 @@ export class PushNotificationManager {
     const payload = JSON.stringify({
       title: '🔔 SuperNaBo - Thử Nghiệm Chuông Báo',
       body: 'Thiết bị của bạn đã sẵn sàng nhận thông báo từ gia đình!',
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/api/icon/192',
+      badge: '/api/icon/192',
       tag: 'familyfin-test',
       data: { url: '/' },
     });

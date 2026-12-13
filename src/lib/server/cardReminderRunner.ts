@@ -38,7 +38,7 @@ export async function deliverCardReminders(family: string, plans: CardReminder[]
       await deps.send(subscription, JSON.stringify({
         title: plan.kind === 'review' ? 'SuperNaBo · Kiểm tra sao kê' : 'SuperNaBo · Nhắc thanh toán thẻ',
         body: plan.kind === 'review' ? 'Đến lịch dự kiến kiểm tra sao kê thẻ. Mở app để xem tình trạng thực tế.' : plan.days === 0 ? 'Có kỳ sao kê đến hạn hôm nay. Mở app để kiểm tra.' : `Có kỳ sao kê đến hạn sau ${plan.days} ngày. Mở app để kiểm tra.`,
-        icon: '/icon-192.png', badge: '/icon-192.png', tag: `card-reminder-${hash}`,
+        icon: '/api/icon/192', badge: '/api/icon/192', tag: `card-reminder-${hash}`,
         data: {url: '/'},
       }));
       result.sent++;
