@@ -197,7 +197,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="flex flex-col items-center space-y-4">
           <div className="w-20 h-20 rounded-3xl overflow-hidden shadow-2xl shadow-blue-600/40 ring-4 ring-blue-400/50 animate-pulse bg-blue-500/10 flex items-center justify-center">
-            <img src="/logo.svg" alt="SuperNaBo Logo" className="w-full h-full object-cover" />
+            <img src="/logo.svg" alt="SuperNaBo pink bodybuilder pig logo" className="w-full h-full object-cover" />
           </div>
           <span className="text-sm font-bold text-slate-300 tracking-wide">Đang khởi tạo SuperNaBo...</span>
         </div>
