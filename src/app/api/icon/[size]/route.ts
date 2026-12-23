@@ -1,7 +1,7 @@
 import { ICON_PNG_BASE64 } from '@/lib/server/iconPngData';
 
 /**
- * Trả PNG icon heo hồng thể hình cho iOS home screen (apple-touch-icon),
+ * Trả PNG icon lợn đất kính neon cho iOS home screen (apple-touch-icon),
  * manifest và push notification. PNG được nhúng base64 trong iconPngData.ts
  * vì đường push GitHub hiện tại chỉ nhận file text, không thay trực tiếp
  * được các file PNG cũ trong public/.
