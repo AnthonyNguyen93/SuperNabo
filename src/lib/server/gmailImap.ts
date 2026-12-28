@@ -7,6 +7,7 @@ import { acquireGmailSync, digest, finishGmailSync, finishManualGmailSync, gmail
 import { cronScanStart, manualScanWindow, type ManualMailboxProgress } from '@/lib/utils/manualGmailReconcile';
 import { CloudDbManager } from './cloudDb';
 import { bankAutomationDisabled } from './bankAuth';
+import { parseBankAlertWithGemini } from './aiEmailParser';
 
 const day = 86_400_000;
 const maximumSourceSize = 256 * 1024;
@@ -179,10 +180,13 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
       }, { uid: true });
       const uids = (found || []).filter(uid => uid > (saved?.uid ?? 0)).sort((a, b) => a - b);
       let lastUid = saved?.uid ?? 0;
-      let scanned = 0;
       let loggedDuplicate = false;
+      const batchLimit = 30;
+      const pendingUids: number[] = [];
+
+      // Tách nhanh các thư đã xử lý mà không tốn lượt gọi IMAP.
       for (const uid of uids) {
-        if (scanned >= 30 || Date.now() - started > 28_000) break;
+        if (pendingUids.length >= batchLimit || Date.now() - started > 28_000) break;
         const uidReceipt = gmailReceipt(account.user, uidValidity, uid);
         const processedValue = automation?.processedMessageIds?.[uidReceipt.externalId];
         // Thư từng vào Hộp Chờ đối chiếu ("reconcile:<id>") chưa phải đã ghi
@@ -210,22 +214,103 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
             if (duplicate.status === 'lock_lost') throw Error('Phiên quét Gmail đã hết hạn.');
             loggedDuplicate = true;
           }
+          if (pendingUids.length === 0) lastUid = uid;
+          continue;
+        }
+        pendingUids.push(uid);
+      }
+
+      type FetchedRow = { uid?: number; emailId?: string; size?: number; source?: Buffer; internalDate?: Date | string };
+      const prefetchedRows = new Map<number, FetchedRow | null>();
+      const oversizedUids = new Set<number>();
+      const skippedCutoffUids = new Set<number>();
+      const canBatchFetch = pendingUids.length > 1 && typeof client.fetchAll === 'function';
+
+      if (canBatchFetch) {
+        scanErrorStage = 'read';
+        // Lượt 1: tải hàng loạt metadata (ngày nhận & kích thước) trong 1 round-trip IMAP.
+        const metas = await client.fetchAll(pendingUids.join(','), { uid: true, internalDate: true, size: true }, { uid: true });
+        const metaByUid = new Map<number, FetchedRow>();
+        for (const meta of metas) {
+          if (typeof meta.uid === 'number') metaByUid.set(meta.uid, meta);
+        }
+        const toDownload: number[] = [];
+        for (const uid of pendingUids) {
+          const meta = metaByUid.get(uid);
+          if (!meta) {
+            prefetchedRows.set(uid, null);
+            continue;
+          }
+          if (effectiveCutoff !== undefined) {
+            const receivedAt = new Date(meta.internalDate ?? '').getTime();
+            if (!Number.isFinite(receivedAt)) throw Error('Gmail chưa trả về thời điểm nhận thư.');
+            if (receivedAt < effectiveCutoff) {
+              skippedCutoffUids.add(uid);
+              continue;
+            }
+          }
+          if (meta.size !== undefined && meta.size > maximumSourceSize) {
+            oversizedUids.add(uid);
+            prefetchedRows.set(uid, meta);
+            continue;
+          }
+          toDownload.push(uid);
+        }
+        // Lượt 2: chỉ tải nội dung (BODY.PEEK[]) hàng loạt cho các thư hợp lệ.
+        if (toDownload.length > 0) {
+          const rows = await client.fetchAll(toDownload.join(','), {
+            uid: true, emailId: true, size: true, source: { start: 0, maxLength: maximumSourceSize }, internalDate: true,
+          }, { uid: true });
+          for (const row of rows) {
+            if (typeof row.uid === 'number') prefetchedRows.set(row.uid, row);
+          }
+        }
+      }
+
+      // Giải mã MIME song song cho các thư đã tải hàng loạt để giảm thời gian CPU.
+      const parsedMailCache = new Map<number, ParsedMail | null>();
+      if (canBatchFetch && prefetchedRows.size > 0) {
+        await Promise.all(Array.from(prefetchedRows.entries()).map(async ([uid, row]) => {
+          if (!row?.source || oversizedUids.has(uid)) return;
+          try {
+            const mail = await simpleParser(row.source, { skipImageLinks: true, skipTextToHtml: true });
+            parsedMailCache.set(uid, mail);
+          } catch {
+            parsedMailCache.set(uid, null);
+          }
+        }));
+      }
+
+      let hitTimeLimit = false;
+      let aiFallbackCalls = 0;
+      for (const uid of pendingUids) {
+        if (Date.now() - started > 28_000) {
+          hitTimeLimit = true;
+          break;
+        }
+        const uidReceipt = gmailReceipt(account.user, uidValidity, uid);
+        if (skippedCutoffUids.has(uid)) {
           lastUid = uid;
           continue;
         }
-        scanned++;
         scanErrorStage = 'read';
-        if (effectiveCutoff !== undefined) {
-          const metadata = await client.fetchOne(String(uid), { internalDate: true }, { uid: true });
-          if (!metadata) { lastUid = uid; continue; }
-          const receivedAt = new Date(metadata.internalDate ?? '').getTime();
-          if (!Number.isFinite(receivedAt)) throw Error('Gmail chưa trả về thời điểm nhận thư.');
-          if (receivedAt < effectiveCutoff) { lastUid = uid; continue; }
+        let row: FetchedRow | false | null | undefined;
+        if (canBatchFetch) {
+          row = prefetchedRows.get(uid) ?? null;
+        } else {
+          if (effectiveCutoff !== undefined) {
+            const metadata = await client.fetchOne(String(uid), { internalDate: true }, { uid: true });
+            if (!metadata) { lastUid = uid; continue; }
+            const receivedAt = new Date(metadata.internalDate ?? '').getTime();
+            if (!Number.isFinite(receivedAt)) throw Error('Gmail chưa trả về thời điểm nhận thư.');
+            if (receivedAt < effectiveCutoff) { lastUid = uid; continue; }
+          }
+          // ImapFlow maps source to BODY.PEEK[]; the mailbox is also opened with EXAMINE.
+          row = await client.fetchOne(String(uid), {
+            uid: true, emailId: true, size: true, source: { start: 0, maxLength: maximumSourceSize }, internalDate: true,
+          }, { uid: true });
         }
-        // ImapFlow maps source to BODY.PEEK[]; the mailbox is also opened with EXAMINE.
-        const row = await client.fetchOne(String(uid), {
-          uid: true, emailId: true, size: true, source: { start: 0, maxLength: maximumSourceSize }, internalDate: true,
-        }, { uid: true });
+
         if (row && row.source) checked++;
         let receipt = uidReceipt;
         let alert;
@@ -235,21 +320,43 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         let bankCode: ReturnType<typeof trustedSender>;
         if (row && row.source && row.size !== undefined && row.size <= maximumSourceSize) {
           try {
-            const mail = await simpleParser(row.source, { skipImageLinks: true, skipTextToHtml: true });
-            bankCode = trustedSender(mail, rules);
-            if (bankCode) {
-              receipt = gmailReceipt(account.user, uidValidity, uid, mail.messageId, row.emailId);
-              const parsed = parseBankAlertWithReason({
-                bankCode, subject: mail.subject, plainText: mail.text, html: mail.html || undefined,
-                receivedAt: row.internalDate ? new Date(row.internalDate) : mail.date,
-                sender: mail.from?.value.length === 1 ? mail.from.value[0].address : undefined,
-              });
-              alert = parsed.alert;
-              parseReason = parsed.reason;
-              skip = parsed.skip;
-              skipKind = parsed.skipKind;
-            } else {
-              parseReason = 'người gửi không nằm trong danh sách ngân hàng tin cậy hoặc xác thực DMARC không đạt';
+            const mail = parsedMailCache.has(uid)
+              ? parsedMailCache.get(uid)
+              : await simpleParser(row.source, { skipImageLinks: true, skipTextToHtml: true });
+            if (mail) {
+              bankCode = trustedSender(mail, rules);
+              if (bankCode) {
+                receipt = gmailReceipt(account.user, uidValidity, uid, mail.messageId, row.emailId);
+                const receivedDate = row.internalDate ? new Date(row.internalDate) : mail.date;
+                const parsed = parseBankAlertWithReason({
+                  bankCode, subject: mail.subject, plainText: mail.text, html: mail.html || undefined,
+                  receivedAt: receivedDate,
+                  sender: mail.from?.value.length === 1 ? mail.from.value[0].address : undefined,
+                });
+                alert = parsed.alert;
+                parseReason = parsed.reason;
+                skip = parsed.skip;
+                skipKind = parsed.skipKind;
+
+                // Nếu regex chưa nhận diện được mẫu thư mới của ngân hàng tin cậy
+                // (không phải thư sao kê) và còn ngân sách thời gian, nhờ Gemini AI hỗ trợ bóc tách.
+                if (!alert && !skip && aiFallbackCalls < 5 && Date.now() - started < 24_000) {
+                  aiFallbackCalls++;
+                  const aiAlert = await parseBankAlertWithGemini({
+                    bankCode,
+                    subject: mail.subject,
+                    plainText: mail.text,
+                    html: mail.html || undefined,
+                    receivedAt: receivedDate,
+                  });
+                  if (aiAlert) {
+                    alert = aiAlert;
+                    parseReason = undefined;
+                  }
+                }
+              } else {
+                parseReason = 'người gửi không nằm trong danh sách ngân hàng tin cậy hoặc xác thực DMARC không đạt';
+              }
             }
           } catch { /* The unrecognized message is logged below. */ }
         } else if (row && row.size !== undefined && row.size > maximumSourceSize) {
@@ -269,6 +376,9 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         }
         if (result.queued) queued++;
         lastUid = uid;
+      }
+      if (!hitTimeLimit && pendingUids.length < batchLimit) {
+        lastUid = uids.at(-1) ?? lastUid;
       }
       const lastConnectedAt = new Date().toISOString();
       const counts = { checked, added, matched, needsReview: addedPending + queued };

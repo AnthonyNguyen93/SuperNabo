@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { SmartMultiParser, ParsedItem } from '@/lib/parser/smartMultiParser';
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
@@ -9,8 +9,11 @@ import { sourceWallets, transferPair } from '@/lib/parser/walletMatching';
 import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { fallbackCategory, matchCategory } from '@/lib/utils/autoCategorize';
 import { formatDisplayDate, formatVND } from '@/lib/utils/formatters';
-import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { X, Zap, Check, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, Sparkles, Plus, CornerDownLeft } from 'lucide-react';
+import { vietnamDate } from '@/lib/utils/calendar';
+import {
+  X, Zap, Check, Trash2, ArrowRightLeft, TrendingDown, TrendingUp,
+  Sparkles, Send, RotateCcw, Loader2, Bot, HelpCircle,
+} from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 import { defaultManualTriageThreshold, needsManualBankTriage } from '@/lib/utils/bankTriage';
@@ -24,18 +27,29 @@ interface SmartPasteModalProps {
   onClose: () => void;
 }
 
+type ParserMode = 'ai' | 'offline';
+
+interface ChatTurn {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  status?: 'ready' | 'needs_clarification' | 'no_transactions';
+  corrections?: string[];
+  quickReplies?: string[];
+}
+
 const SAMPLE_TEXTS = [
+  {
+    title: 'Gõ không dấu / sai chính tả',
+    text: 'hom qua an pho 45k tm, do xag 70k mb, mua ao 250k the tin dung',
+  },
   {
     title: '3 Giao dịch (Ăn uống, Áo, Thưởng)',
     text: 'uống nước 35k chuyển khoản MB\nmua áo 100k tín dụng MB\nthưởng 2/9 700k MB',
   },
   {
-    title: 'Sinh hoạt hằng ngày',
-    text: 'ăn phở 45k tiền mặt\nđổ xăng 70k chuyển khoản MB\nmua thuốc 120k',
-  },
-  {
-    title: 'Lương & Hóa đơn gia đình',
-    text: 'lương tháng 9 35tr MB\ntiền điện 850k chuyển khoản MB\ntiền mạng 250k',
+    title: 'Câu mơ hồ (AI tự hỏi lại)',
+    text: 'chuyển 2tr sang tiết kiệm với ăn trưa 50',
   },
   {
     title: 'SMS biến động số dư MB',
@@ -46,7 +60,12 @@ const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 
 export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClose }) => {
   const { wallets, categories, members, addTransaction } = useFinanceStore();
+  const [mode, setMode] = useState<ParserMode>(sandbox ? 'offline' : 'ai');
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(sandbox ? false : null);
   const [rawText, setRawText] = useState<string>('');
+  const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
   const [items, setItems] = useState<ParsedItem[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
   const [threshold, setThreshold] = useState<number | undefined>(sandbox ? defaultManualTriageThreshold : undefined);
@@ -55,15 +74,22 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   const [formError, setFormError] = useState('');
 
   const defaultMember = members.find((m) => m.isDefault)?.id || members[0]?.id || 'FAMILY';
-  const prevIsOpenRef = React.useRef(false);
+  const prevIsOpenRef = useRef(false);
+  const aiAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
       setRawText('');
+      setChatTurns([]);
+      setAiError('');
+      setAiLoading(false);
       setItems([]);
       setRejected([]);
       setApprovedCredit('');
       setFormError('');
+    }
+    if (!isOpen) {
+      aiAbortRef.current?.abort();
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
@@ -74,6 +100,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
     let active = true;
     setThreshold(undefined);
     const timeout = window.setTimeout(() => controller.abort(), 4000);
+
     void fetch('/api/sync/gmail', { cache: 'no-store', signal: controller.signal }).then(async response => {
       if (!response.ok) return;
       const result = await response.json();
@@ -84,16 +111,144 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
       window.clearTimeout(timeout);
       if (active) setThreshold(current => current ?? defaultManualTriageThreshold);
     });
+
+    void fetch('/api/ai/agent', { cache: 'no-store', signal: controller.signal }).then(async response => {
+      if (!response.ok) return;
+      const result = await response.json();
+      if (!active) return;
+      const ready = Boolean(result.configured);
+      setAiConfigured(ready);
+      if (!ready) setMode('offline');
+    }).catch(() => {
+      if (active) setAiConfigured(false);
+    });
+
     return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
   }, [isOpen]);
 
-  // Reparse only after input changes so background sync cannot discard review edits.
-  const parseText = (text: string) => {
+  // Reparse offline only after input changes so background sync cannot discard review edits.
+  const parseTextOffline = (text: string) => {
     setRawText(text);
     setFormError('');
+    setAiError('');
     const batch = SmartMultiParser.parseBatch(text, wallets, categories, defaultMember, undefined, members);
     setItems(batch.items);
     setRejected(batch.rejected);
+  };
+
+  const sendToAiAgent = async (textOverride?: string) => {
+    const content = (textOverride ?? rawText).trim();
+    if (!content || aiLoading) return;
+
+    playTapSound('tick');
+    setFormError('');
+    setAiError('');
+    setRejected([]);
+
+    const userTurn: ChatTurn = {
+      id: `u_${Date.now()}`,
+      role: 'user',
+      text: content,
+    };
+    const nextTurns = [...chatTurns, userTurn];
+    setChatTurns(nextTurns);
+    setRawText('');
+    setAiLoading(true);
+
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+
+    const activeWallets = wallets
+      .filter((w) => !w.isArchived && !RETIRED_WALLET_IDS.includes(w.id))
+      .map((w) => ({ id: w.id, name: w.name, type: w.type, owner: w.owner }));
+
+    const minimalCategories = categories.map((c) => ({
+      id: c.id,
+      name: categoryDisplayName(c, members),
+      type: c.type,
+    }));
+
+    const minimalMembers = members.map((m) => ({
+      id: m.id,
+      name: m.name,
+    }));
+
+    try {
+      const response = await fetch('/api/ai/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: nextTurns.map((t) => ({ role: t.role, text: t.text })),
+          wallets: activeWallets,
+          categories: minimalCategories,
+          members: minimalMembers,
+          defaultMember,
+          today: vietnamDate(new Date()),
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        const errMsg = data?.error || 'Không thể kết nối Trợ lý AI. Bạn có thể chuyển sang chế độ Nhanh (Offline).';
+        if (data?.code === 'UNCONFIGURED') setAiConfigured(false);
+        setAiError(errMsg);
+        // Restore input text if this was the first turn so user can easily fallback to offline
+        if (chatTurns.length === 0) setRawText(content);
+        return;
+      }
+
+      const assistantTurn: ChatTurn = {
+        id: `a_${Date.now()}`,
+        role: 'assistant',
+        text: data.reply || 'Đã phân tích xong.',
+        status: data.status,
+        corrections: Array.isArray(data.corrections) ? data.corrections : [],
+        quickReplies: Array.isArray(data.quickReplies) ? data.quickReplies : [],
+      };
+      setChatTurns((prev) => [...prev, assistantTurn]);
+      if (Array.isArray(data.items) && data.items.length > 0) {
+        setItems(data.items);
+      } else if (data.status === 'no_transactions' && chatTurns.length === 0) {
+        setItems([]);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setAiError('Mất kết nối tới Trợ lý AI. Bạn có thể dùng chế độ Nhanh (Offline).');
+      if (chatTurns.length === 0) setRawText(content);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleResetChat = () => {
+    playTapSound('tick');
+    aiAbortRef.current?.abort();
+    setChatTurns([]);
+    setRawText('');
+    setItems([]);
+    setRejected([]);
+    setAiError('');
+    setFormError('');
+    setAiLoading(false);
+  };
+
+  const handleSwitchMode = (nextMode: ParserMode) => {
+    if (nextMode === mode) return;
+    playTapSound('tick');
+    setMode(nextMode);
+    setAiError('');
+    setFormError('');
+    if (nextMode === 'offline') {
+      const combined = rawText.trim() || chatTurns.filter((t) => t.role === 'user').map((t) => t.text).join('\n');
+      if (combined) {
+        parseTextOffline(combined);
+      }
+    } else {
+      setRejected([]);
+    }
   };
 
   if (!isOpen) return null;
@@ -102,6 +257,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
   const unconfirmedDeficit = Boolean(deficitKey && approvedDeficit !== deficitKey);
   const creditConfirmation = warnings.cardCredits.map(wallet => `${wallet.id}:${wallet.balance}`).join('|');
   const pendingCount = threshold === undefined ? 0 : items.filter(item => needsManualBankTriage(item, threshold)).length;
+  const lastAssistantTurn = [...chatTurns].reverse().find((t) => t.role === 'assistant');
 
   const handleUpdateItem = (id: string, updates: Partial<ParsedItem>) => {
     setFormError('');
@@ -152,7 +308,8 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         ...(needsManualBankTriage(it, threshold) ? { triageStatus: 'PENDING_TRIAGE' as const } : {}),
         source: 'PARSER_MULTI',
         rawMessage: it.rawText,
-        isAutoCategorized: it.type !== TransactionType.TRANSFER && matchCategory(it.rawText, it.type, categories, it.member)?.id === it.categoryId,
+        isAutoCategorized: it.type !== TransactionType.TRANSFER &&
+          (mode === 'ai' || matchCategory(it.rawText, it.type, categories, it.member)?.id === it.categoryId),
       });
     }
 
@@ -165,6 +322,7 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
     } catch (e) {}
 
     setRawText('');
+    setChatTurns([]);
     setItems([]);
     onClose();
   };
@@ -192,15 +350,21 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
       {/* Modal Header */}
         <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-2.5 sm:py-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 z-10">
           <div className="flex items-center space-x-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-              <Zap className="w-5 h-5 fill-amber-500/20" />
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              mode === 'ai'
+                ? 'bg-violet-500/15 text-violet-600 dark:text-violet-400'
+                : 'bg-amber-500/10 text-amber-500'
+            }`}>
+              {mode === 'ai' ? <Sparkles className="w-5 h-5" /> : <Zap className="w-5 h-5 fill-amber-500/20" />}
             </div>
             <div className="min-w-0">
               <h3 id="smart-paste-title" className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
-                Nhập Nhanh Đa Giao Dịch
+                {mode === 'ai' ? 'Trợ Lý AI Nhập Giao Dịch' : 'Nhập Nhanh Đa Giao Dịch'}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Gõ tự do nhiều dòng, hệ thống tự bóc tách thông minh
+                {mode === 'ai'
+                  ? 'Tự sửa lỗi dấu/chính tả & hỏi lại khi còn mơ hồ'
+                  : 'Gõ tự do nhiều dòng, bóc tách tức thì không cần mạng'}
               </p>
             </div>
           </div>
@@ -220,44 +384,239 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-6 py-3.5 space-y-4 w-full max-w-full">
-          {/* Mẫu thử nghiệm nhanh */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                Mẫu thử nghiệm nhanh (Bấm để thử):
-              </span>
+          {/* Chuyển đổi chế độ AI Agent / Nhanh (Offline) */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200/80 dark:border-slate-700/80">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('ai')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  mode === 'ai'
+                    ? 'bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>AI Agent</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('offline')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  mode === 'offline'
+                    ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Nhanh (Offline)</span>
+              </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {SAMPLE_TEXTS.map((s, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    playTapSound('tick');
-                    parseText(s.text);
-                  }}
-                  className="min-h-11 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 border border-slate-200/80 dark:border-slate-700/80 text-left transition-all truncate cursor-pointer active:scale-95 flex items-center"
-                >
-                  <span className="truncate">⚡ {s.title}</span>
-                </button>
-              ))}
-            </div>
+
+            {mode === 'ai' && chatTurns.length > 0 && (
+              <button
+                type="button"
+                onClick={handleResetChat}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Làm mới</span>
+              </button>
+            )}
           </div>
 
-          {/* Ô nhập liệu đa dòng */}
+          {mode === 'ai' && aiConfigured === false && (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+              <span>
+                {sandbox
+                  ? 'Chế độ xem thử đang tắt AI. Hãy dùng chế độ Nhanh (Offline).'
+                  : 'Chưa cấu hình GEMINI_API_KEY trên server. Dùng tạm chế độ Nhanh (Offline).'}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('offline')}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold cursor-pointer"
+              >
+                Chuyển Offline
+              </button>
+            </div>
+          )}
+
+          {/* Mẫu thử nghiệm nhanh */}
+          {chatTurns.length === 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                  Mẫu thử nghiệm nhanh (Bấm để thử):
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {SAMPLE_TEXTS.map((s, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={aiLoading}
+                    onClick={() => {
+                      playTapSound('tick');
+                      if (mode === 'ai') {
+                        void sendToAiAgent(s.text);
+                      } else {
+                        parseTextOffline(s.text);
+                      }
+                    }}
+                    className="min-h-11 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-violet-500/10 hover:text-violet-700 dark:hover:text-violet-300 border border-slate-200/80 dark:border-slate-700/80 text-left transition-all truncate cursor-pointer active:scale-95 flex items-center disabled:opacity-50"
+                  >
+                    <span className="truncate">{mode === 'ai' ? '✨' : '⚡'} {s.title}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Lịch sử hội thoại AI Agent */}
+          {mode === 'ai' && chatTurns.length > 0 && (
+            <div className="space-y-2.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/80 p-3">
+              {chatTurns.map((turn) => (
+                <div key={turn.id} className={`flex ${turn.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-sm space-y-1.5 ${
+                      turn.role === 'user'
+                        ? 'bg-violet-600 text-white rounded-br-md'
+                        : turn.status === 'needs_clarification'
+                          ? 'bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 rounded-bl-md'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-bl-md'
+                    }`}
+                  >
+                    {turn.role === 'assistant' && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-extrabold opacity-80">
+                        {turn.status === 'needs_clarification' ? (
+                          <>
+                            <HelpCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                            <span>Cần bạn xác nhận</span>
+                          </>
+                        ) : (
+                          <>
+                            <Bot className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                            <span>Trợ lý AI</span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <p className="whitespace-pre-wrap leading-relaxed font-medium">{turn.text}</p>
+                    {turn.corrections && turn.corrections.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {turn.corrections.map((c, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                          >
+                            ✓ {c}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {aiLoading && (
+                <div className="flex justify-start">
+                  <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600" />
+                    <span>Trợ lý AI đang phân tích…</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Gợi ý trả lời nhanh của lượt cuối cùng */}
+              {!aiLoading && lastAssistantTurn?.quickReplies && lastAssistantTurn.quickReplies.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {lastAssistantTurn.quickReplies.map((replyText, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => void sendToAiAgent(replyText)}
+                      className="min-h-9 px-3 py-1.5 rounded-full bg-violet-100 dark:bg-violet-950/70 hover:bg-violet-200 dark:hover:bg-violet-900 text-violet-800 dark:text-violet-200 border border-violet-300 dark:border-violet-700 text-xs font-extrabold cursor-pointer active:scale-95 transition-all"
+                    >
+                      {replyText}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Ô nhập liệu */}
           <div>
             <label htmlFor="smart-paste-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Nhập nội dung, cách nhau bằng dấu phẩy, dấu chấm phẩy hoặc xuống dòng
+              {mode === 'ai'
+                ? chatTurns.length > 0
+                  ? 'Trả lời xác nhận hoặc thêm giao dịch khác:'
+                  : 'Gõ tự nhiên (sai dấu, viết tắt, nhiều giao dịch cùng lúc đều hiểu):'
+                : 'Nhập nội dung, cách nhau bằng dấu phẩy, dấu chấm phẩy hoặc xuống dòng'}
             </label>
-            <textarea
-              id="smart-paste-input"
-              rows={3}
-              value={rawText}
-              onChange={(e) => parseText(e.target.value)}
-              placeholder="Ví dụ:&#10;uống nước 35k chuyển khoản MB&#10;mua áo 100k tín dụng MB&#10;thưởng 2/9 700k MB..."
-              className="w-full p-3 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 resize-none font-sans"
-            />
+            <div className="relative">
+              <textarea
+                id="smart-paste-input"
+                rows={mode === 'ai' && chatTurns.length > 0 ? 2 : 3}
+                value={rawText}
+                onChange={(e) => {
+                  if (mode === 'offline') {
+                    parseTextOffline(e.target.value);
+                  } else {
+                    setRawText(e.target.value);
+                    setFormError('');
+                    setAiError('');
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (mode === 'ai' && e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void sendToAiAgent();
+                  }
+                }}
+                placeholder={
+                  mode === 'ai'
+                    ? chatTurns.length > 0
+                      ? 'VD: Ví MB nhé, ăn trưa 50k tiền mặt...'
+                      : 'VD: hom qua vo di sieu thi 350k the tin dung, sang nay do xag 70k mb...'
+                    : 'Ví dụ:\nuống nước 35k chuyển khoản MB\nmua áo 100k tín dụng MB\nthưởng 2/9 700k MB...'
+                }
+                className="w-full p-3 text-base sm:text-sm rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500/30 resize-none font-sans"
+              />
+            </div>
+
+            {mode === 'ai' && (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Nhấn Enter để gửi • Shift+Enter để xuống dòng
+                </span>
+                <button
+                  type="button"
+                  disabled={!rawText.trim() || aiLoading || aiConfigured === false}
+                  onClick={() => void sendToAiAgent()}
+                  className="min-h-10 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm"
+                >
+                  {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  <span>{chatTurns.length > 0 ? 'Gửi trả lời' : 'Phân tích AI'}</span>
+                </button>
+              </div>
+            )}
           </div>
+
+          {aiError && (
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs sm:text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
+              <span>{aiError}</span>
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('offline')}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
+              >
+                Dùng bộ lọc Nhanh (Offline)
+              </button>
+            </div>
+          )}
+
           {formError && (
             <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
               {formError}
@@ -470,8 +829,8 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
             <Check className="w-5 h-5 stroke-[3]" />
             <span>
               {items.length > 0 && threshold === undefined ? 'Đang tải ngưỡng xác nhận…' : items.length > 0
-                ? `⚡ Ghi Nhận Tất Cả (${items.length} Giao Dịch • ${formatVND(totalAmount)})`
-                : 'Vui Lòng Nhập Nội Dung Giao Dịch'}
+                ? `${mode === 'ai' ? '✨' : '⚡'} Ghi Nhận Tất Cả (${items.length} Giao Dịch • ${formatVND(totalAmount)})`
+                : mode === 'ai' ? 'Nhập & Bấm Phân Tích AI Để Bắt Đầu' : 'Vui Lòng Nhập Nội Dung Giao Dịch'}
             </span>
           </button>
         </div>

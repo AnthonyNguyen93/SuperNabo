@@ -38,9 +38,11 @@ import {
   X,
   Trash2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
 } from 'lucide-react';
 import { inTransactionHistory } from '@/lib/utils/transactionHistory';
+import { groupTransactionsByMonthAndDay } from '@/lib/utils/groupTransactionsByDate';
 import { inFinancialReport } from '@/lib/utils/financeFlows';
 import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { WalletDialog } from '@/components/wallets/WalletDialog';
@@ -83,6 +85,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
   const [historyWalletId, setHistoryWalletId] = useState('ALL');
   const [budgetAmountStr, setBudgetAmountStr] = useState<string>('');
   const [isBudgetExpanded, setIsBudgetExpanded] = useState(false);
+  const [isHistoryExpanded, setIsHistoryExpanded] = useState(true);
+  const [reportDayExpanded, setReportDayExpanded] = useState<Record<string, boolean>>({});
 
   // 1. Phân bổ chi tiêu theo Danh mục trong tháng
   const categoryExpenseMap: Record<
@@ -549,162 +553,219 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
       {/* 7. Lịch Sử Giao Dịch Chi Tiết Trong Tháng */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
+        <button
+          type="button"
+          onClick={() => setIsHistoryExpanded((prev) => !prev)}
+          aria-expanded={isHistoryExpanded}
+          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="flex items-center space-x-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800 flex items-center justify-center shrink-0">
               <PieIcon className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Lịch Sử Giao Dịch Tháng {selectedMonth}/{selectedYear}
               </h3>
               <p className="text-xs text-slate-500">
-                Toàn bộ các khoản thu, chi và chuyển khoản phát sinh trong tháng (chạm vào dòng để xem/sửa)
+                Chia theo ngày trong tháng — bấm để thu gọn hoặc mở rộng
               </p>
             </div>
           </div>
-        </div>
+          <span className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+            {isHistoryExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </span>
+        </button>
 
-        <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
-          <select value={historyWalletId} onChange={event => setHistoryWalletId(event.target.value)}
-            className="min-w-0 max-w-full min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white px-3 py-2 text-sm dark:bg-slate-800">
-            <option value="ALL">Tất cả ví và thẻ</option>
-            {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
-          </select>
-        </label>
+        {isHistoryExpanded && (
+          <>
+            <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
+              <select value={historyWalletId} onChange={event => setHistoryWalletId(event.target.value)}
+                className="min-w-0 max-w-full min-h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white px-3 py-2 text-sm dark:bg-slate-800">
+                <option value="ALL">Tất cả ví và thẻ</option>
+                {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+              </select>
+            </label>
 
-        {/* Transaction List for Selected Month */}
-        {(() => {
-          const monthTxs = transactions.filter((tx) => {
-            try {
-              const d = parseISO(tx.date);
-              return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear &&
-                inTransactionHistory(tx, includeResale) &&
-                (historyWalletId === 'ALL' || tx.walletId === historyWalletId || tx.toWalletId === historyWalletId);
-            } catch (e) {
-              return false;
-            }
-          });
+            {/* Transaction List for Selected Month (Grouped by Day) */}
+            {(() => {
+              const monthTxs = transactions.filter((tx) => {
+                try {
+                  const d = parseISO(tx.date);
+                  return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear &&
+                    inTransactionHistory(tx, includeResale) &&
+                    (historyWalletId === 'ALL' || tx.walletId === historyWalletId || tx.toWalletId === historyWalletId);
+                } catch (e) {
+                  return false;
+                }
+              });
 
-          if (monthTxs.length === 0) {
-            return (
-              <div className="py-8 text-center text-slate-400">
-                <p className="text-sm font-semibold">
-                  Chưa có giao dịch nào trong Tháng {selectedMonth}/{selectedYear}
-                </p>
-                <p className="text-xs mt-1">Các giao dịch phát sinh sẽ được hiển thị chi tiết tại đây.</p>
-              </div>
-            );
-          }
-
-          return (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {monthTxs.map((tx) => {
-                const category = categories.find((c) => c.id === tx.categoryId);
-                const isExpense = tx.type === TransactionType.EXPENSE;
-                const isIncome = tx.type === TransactionType.INCOME;
-                const isTransfer = tx.type === TransactionType.TRANSFER;
-                const isFund = Boolean(tx.fundOnly);
-                const fundIn = tx.fundFlow === 'IN';
-                const rowTitle = isFund
-                  ? (fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung')
-                  : isTransfer
-                  ? 'Chuyển tiền / Trả nợ'
-                  : categoryDisplayName(category, members) || 'Chi tiêu khác';
-
+              if (monthTxs.length === 0) {
                 return (
-                  <div
-                    key={tx.id}
-                    className="py-3 flex items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-xl px-1 -mx-1 transition-colors"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onViewTransaction?.(tx)}
-                    onKeyDown={(e) => {
-                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault();
-                        onViewTransaction?.(tx);
-                      }
-                    }}
-                  >
-                    <div className="flex items-start space-x-2.5 min-w-0 flex-1">
-                      <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
-                        style={{
-                          backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#2563eb20',
-                          color: isFund ? '#0d9488' : category?.color || '#2563eb',
-                        }}
-                      >
-                        {isFund ? (
-                          <PiggyBank className="w-4 h-4" />
-                        ) : (
-                          <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-4 h-4" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 min-w-0">
-                            {rowTitle}
-                          </span>
-                          <span
-                            className={`text-sm font-bold shrink-0 whitespace-nowrap ${
-                              isFund
-                                ? (fundIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')
-                                : isIncome
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : isExpense
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-primary-600 dark:text-primary-400'
-                            }`}
-                          >
-                            {isFund
-                              ? (fundIn ? `+${formatVND(tx.amount)}` : `−${formatVND(tx.amount)}`)
-                              : isTransfer
-                              ? formatVND(tx.amount)
-                              : isExpense
-                              ? `−${formatVND(tx.amount)}`
-                              : `+${formatVND(tx.amount)}`}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          <span className="text-[11px] px-1.5 py-0.5 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                            {getMemberLabel(tx.member, members).name}
-                          </span>
-                          <span className="truncate min-w-0">
-                            {tx.note || (isFund ? 'Quỹ tiết kiệm chung' : 'Không có ghi chú')} • {formatDisplayDate(tx.date)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="hidden sm:flex items-center space-x-1 shrink-0">
-                      {onEditTransaction && (
-                        <button
-                          type="button"
-                          aria-label="Sửa giao dịch"
-                          onClick={(e) => { e.stopPropagation(); onEditTransaction(tx); }}
-                          className="w-11 h-11 rounded-xl text-slate-500 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-                          title="Sửa giao dịch"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        aria-label="Xóa giao dịch"
-                        onClick={(e) => { e.stopPropagation(); onDeleteTransaction(tx.id); }}
-                        className="w-11 h-11 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-                        title="Xóa giao dịch"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                  <div className="py-8 text-center text-slate-400">
+                    <p className="text-sm font-semibold">
+                      Chưa có giao dịch nào trong Tháng {selectedMonth}/{selectedYear}
+                    </p>
+                    <p className="text-xs mt-1">Các giao dịch phát sinh sẽ được hiển thị chi tiết tại đây.</p>
                   </div>
                 );
-              })}
-            </div>
-          );
-        })()}
+              }
+
+              const dayGroups = groupTransactionsByMonthAndDay(monthTxs, includeResale).flatMap((m) => m.days);
+
+              return (
+                <div className="space-y-2">
+                  {dayGroups.map((dayGroup, dayIndex) => {
+                    const dayOpen = dayGroup.dayKey in reportDayExpanded ? reportDayExpanded[dayGroup.dayKey] : dayIndex < 2;
+                    return (
+                      <div
+                        key={dayGroup.dayKey}
+                        className="rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setReportDayExpanded((prev) => ({ ...prev, [dayGroup.dayKey]: !dayOpen }))}
+                          aria-expanded={dayOpen}
+                          className="w-full min-h-[44px] px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-slate-50/90 dark:bg-slate-800/60 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {dayOpen ? (
+                              <ChevronDown className="w-4 h-4 text-primary-600 dark:text-primary-400 shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                            )}
+                            <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+                              {dayGroup.label}
+                            </span>
+                            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              {dayGroup.transactions.length} GD
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs font-bold">
+                            {dayGroup.income > 0 && (
+                              <span className="text-emerald-600 dark:text-emerald-400">+{formatVND(dayGroup.income)}</span>
+                            )}
+                            {dayGroup.expense > 0 && (
+                              <span className="text-rose-600 dark:text-rose-400">−{formatVND(dayGroup.expense)}</span>
+                            )}
+                          </div>
+                        </button>
+
+                        {dayOpen && (
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800 px-2.5">
+                            {dayGroup.transactions.map((tx) => {
+                              const category = categories.find((c) => c.id === tx.categoryId);
+                              const isExpense = tx.type === TransactionType.EXPENSE;
+                              const isIncome = tx.type === TransactionType.INCOME;
+                              const isTransfer = tx.type === TransactionType.TRANSFER;
+                              const isFund = Boolean(tx.fundOnly);
+                              const fundIn = tx.fundFlow === 'IN';
+                              const rowTitle = isFund
+                                ? (fundIn ? 'Nạp vào Quỹ tiết kiệm chung' : 'Rút từ Quỹ tiết kiệm chung')
+                                : isTransfer
+                                ? 'Chuyển tiền / Trả nợ'
+                                : categoryDisplayName(category, members) || 'Chi tiêu khác';
+
+                              return (
+                                <div
+                                  key={tx.id}
+                                  className="py-3 flex items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-xl px-1 -mx-1 transition-colors"
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => onViewTransaction?.(tx)}
+                                  onKeyDown={(e) => {
+                                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                                      e.preventDefault();
+                                      onViewTransaction?.(tx);
+                                    }
+                                  }}
+                                >
+                                  <div className="flex items-start space-x-2.5 min-w-0 flex-1">
+                                    <div
+                                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                                      style={{
+                                        backgroundColor: isFund ? '#0d948820' : category?.color ? `${category.color}20` : '#2563eb20',
+                                        color: isFund ? '#0d9488' : category?.color || '#2563eb',
+                                      }}
+                                    >
+                                      {isFund ? (
+                                        <PiggyBank className="w-4 h-4" />
+                                      ) : (
+                                        <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-4 h-4" />
+                                      )}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 min-w-0">
+                                          {rowTitle}
+                                        </span>
+                                        <span
+                                          className={`text-sm font-bold shrink-0 whitespace-nowrap ${
+                                            isFund
+                                              ? (fundIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')
+                                              : isIncome
+                                              ? 'text-emerald-600 dark:text-emerald-400'
+                                              : isExpense
+                                              ? 'text-rose-600 dark:text-rose-400'
+                                              : 'text-primary-600 dark:text-primary-400'
+                                          }`}
+                                        >
+                                          {isFund
+                                            ? (fundIn ? `+${formatVND(tx.amount)}` : `−${formatVND(tx.amount)}`)
+                                            : isTransfer
+                                            ? formatVND(tx.amount)
+                                            : isExpense
+                                            ? `−${formatVND(tx.amount)}`
+                                            : `+${formatVND(tx.amount)}`}
+                                        </span>
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                        <span className="text-[11px] px-1.5 py-0.5 rounded-md font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                          {getMemberLabel(tx.member, members).name}
+                                        </span>
+                                        <span className="truncate min-w-0">
+                                          {tx.note || (isFund ? 'Quỹ tiết kiệm chung' : 'Không có ghi chú')} • {formatDisplayDate(tx.date)}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="hidden sm:flex items-center space-x-1 shrink-0">
+                                    {onEditTransaction && (
+                                      <button
+                                        type="button"
+                                        aria-label="Sửa giao dịch"
+                                        onClick={(e) => { e.stopPropagation(); onEditTransaction(tx); }}
+                                        className="w-11 h-11 rounded-xl text-slate-500 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                                        title="Sửa giao dịch"
+                                      >
+                                        <Edit3 className="w-4 h-4" />
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      aria-label="Xóa giao dịch"
+                                      onClick={(e) => { e.stopPropagation(); onDeleteTransaction(tx.id); }}
+                                      className="w-11 h-11 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                                      title="Xóa giao dịch"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </>
+        )}
       </div>
 
       {/* Modal Cài Đặt Hạn Mức Ngân Sách */}
