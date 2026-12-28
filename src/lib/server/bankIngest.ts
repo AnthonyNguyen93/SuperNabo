@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert, type BankCode } from '@/lib/email-parsers';
 import { mergeFullState, recalculateWalletBalances, RETIRED_WALLET_IDS } from '@/lib/sync/merger';
-import { containsPhrase, matchCategory, suggestsInternal } from '@/lib/utils/autoCategorize';
-import { vietnamDate } from '@/lib/utils/calendar';
+import { containsPhrase, matchCategory, normalizeVi, suggestsInternal } from '@/lib/utils/autoCategorize';
+import { calendarDay, vietnamDate } from '@/lib/utils/calendar';
+import { applyCardPaymentToStatement } from '@/lib/utils/cardManagement';
 import { formatVND } from '@/lib/utils/formatters';
 import { buildReconcileItem, canAcquireLock, findManualMatch, linkManualTx, shouldQueueItem,
   shouldRetryFailed, type ManualMailboxProgress, type ReconcileItem } from '@/lib/utils/manualGmailReconcile';
@@ -241,6 +242,146 @@ function matchCounterWallet(alert: BankAlert, wallets: Wallet[], source: Wallet)
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+const CARD_PAYMENT_NOTE_RE = /\b(sao ke|the tin dung|thanh toan the|tra no|trich no|card payment|credit card|visa|mastercard|jcb|auto[- ]?debit|hoan han muc)\b/i;
+
+function isCardPaymentNote(note?: string): boolean {
+  if (!note) return false;
+  return CARD_PAYMENT_NOTE_RE.test(normalizeVi(note));
+}
+
+function safeCalendarDay(dateStr?: string): number | undefined {
+  const part = (dateStr || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(part)) return undefined;
+  try {
+    return calendarDay(part);
+  } catch {
+    return undefined;
+  }
+}
+
+function tryPairCardPayment(
+  current: FamilyData,
+  creditWallet: Wallet,
+  amount: number,
+  occurredAt: string,
+  receipt: { externalId: string; keys: string[] },
+  now: string,
+  source: 'PARSER_EMAIL' | 'WEBHOOK',
+  alert?: BankAlert,
+): { kind: 'matched' | 'converted'; tx: Transaction; data: FamilyData } | null {
+  if (creditWallet.type !== WalletType.CREDIT || !Number.isSafeInteger(amount) || amount <= 0) return null;
+  const occurredMs = Date.parse(occurredAt);
+  if (!Number.isFinite(occurredMs)) return null;
+  const alertDate = vietnamDate(new Date(occurredMs)).slice(0, 10);
+  const alertDay = safeCalendarDay(alertDate);
+  if (alertDay === undefined) return null;
+
+  const automation = current.bankAutomation || {};
+  const receipts = automation.processedMessageIds || {};
+  const { [receipt.externalId]: _failed, ...remainingFailed } = automation.failedMessageIds || {};
+  const { [receipt.externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+  const { [receipt.externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
+  const lastUpdated = new Date(Math.max(Date.now(), (Date.parse(current.lastUpdated || '') || 0) + 1)).toISOString();
+
+  // Pass 1: Existing TRANSFER to this credit card (same amount, within ±1 day)
+  const transferMatches = current.transactions.filter(row => {
+    if (row.type !== TransactionType.TRANSFER || row.toWalletId !== creditWallet.id || row.amount !== amount) return false;
+    const txDay = safeCalendarDay(row.date);
+    return txDay !== undefined && Math.abs(txDay - alertDay) <= 1;
+  });
+  if (transferMatches.length === 1) {
+    const existingTx = transferMatches[0];
+    const alreadyRecordedCreditLeg = Object.values(automation.ingestEvents || {}).some(
+      ev => ev?.txId === existingTx.id && ev.walletId === creditWallet.id && ev.direction === 'CREDIT',
+    );
+    const updatedWallets = alreadyRecordedCreditLeg
+      ? current.wallets
+      : current.wallets.map(w => w.id === creditWallet.id
+          ? applyCardPaymentToStatement(w, amount, existingTx.date, now)
+          : w);
+    const event: IngestEvent = {
+      at: now, status: 'matched', bankCode: alert?.bankCode, externalId: receipt.externalId,
+      txId: existingTx.id, walletId: creditWallet.id, amount,
+      direction: 'CREDIT', occurredAt, reportedBalance: alert?.reportedBalance,
+      balanceBefore: creditWallet.balance, balanceAfter: creditWallet.balance,
+    };
+    const updatedAutomation = withLog({
+      ...automation,
+      failedMessageIds: remainingFailed,
+      reconcileQueue: remainingQueue,
+      dismissedReconcileIds: remainingDismissed,
+      ingestEvents: { ...automation.ingestEvents, [receipt.externalId]: event },
+      processedMessageIds: { ...receipts, ...Object.fromEntries(receipt.keys.map(key => [key, existingTx.id])) },
+    }, { at: now, status: 'matched', bankCode: alert?.bankCode, txId: existingTx.id,
+      reportedBalance: alert?.reportedBalance, balanceAfter: creditWallet.balance });
+    return {
+      kind: 'matched',
+      tx: existingTx,
+      data: { ...current, wallets: updatedWallets, lastUpdated, updatedBy: source, bankAutomation: updatedAutomation },
+    };
+  }
+
+  // Pass 2: Unique checking-account DEBIT email (same amount, within ±1 day)
+  const checkingMatches = current.transactions.filter(row => {
+    if (row.type !== TransactionType.EXPENSE || row.source !== 'PARSER_EMAIL' || row.phoneTradeId || row.amount !== amount) {
+      return false;
+    }
+    const txDay = safeCalendarDay(row.date);
+    if (txDay === undefined || Math.abs(txDay - alertDay) > 1) return false;
+    const sourceWallet = current.wallets.find(w => w.id === row.walletId);
+    if (!sourceWallet || sourceWallet.type !== WalletType.CHECKING || sourceWallet.isArchived) return false;
+    if ((sourceWallet.currency || 'VND') !== (creditWallet.currency || 'VND')) return false;
+    return row.triageStatus === 'PENDING_TRIAGE' || isCardPaymentNote(row.note);
+  });
+  if (checkingMatches.length === 1) {
+    const sourceTx = checkingMatches[0];
+    const sourceWallet = current.wallets.find(w => w.id === sourceTx.walletId)!;
+    const cardLabel = `Trả thẻ ${creditWallet.name}`;
+    const note = sourceTx.note
+      ? (sourceTx.note.toLowerCase().includes(creditWallet.name.toLowerCase()) ? sourceTx.note : `${sourceTx.note} · ${cardLabel}`)
+      : cardLabel;
+    const convertedTx: Transaction = {
+      ...sourceTx,
+      type: TransactionType.TRANSFER,
+      walletId: sourceWallet.id,
+      toWalletId: creditWallet.id,
+      categoryId: undefined,
+      flowType: 'INTERNAL',
+      triageStatus: 'CONFIRMED',
+      note,
+      updatedAt: now,
+    };
+    const updatedTransactions = current.transactions.map(row => row.id === sourceTx.id ? convertedTx : row);
+    const recalculated = recalculateWalletBalances(current.wallets, updatedTransactions);
+    const updatedWallets = recalculated.map(w => w.id === creditWallet.id
+      ? applyCardPaymentToStatement(w, amount, convertedTx.date, now)
+      : w);
+    const balanceAfter = updatedWallets.find(w => w.id === creditWallet.id)?.balance ?? creditWallet.balance;
+    const event: IngestEvent = {
+      at: now, status: 'success', bankCode: alert?.bankCode, externalId: receipt.externalId,
+      txId: convertedTx.id, walletId: creditWallet.id, amount,
+      direction: 'CREDIT', occurredAt, reportedBalance: alert?.reportedBalance,
+      balanceBefore: creditWallet.balance, balanceAfter,
+    };
+    const updatedAutomation = withLog({
+      ...automation,
+      failedMessageIds: remainingFailed,
+      reconcileQueue: remainingQueue,
+      dismissedReconcileIds: remainingDismissed,
+      ingestEvents: { ...automation.ingestEvents, [receipt.externalId]: event },
+      processedMessageIds: { ...receipts, ...Object.fromEntries(receipt.keys.map(key => [key, convertedTx.id])) },
+    }, { at: now, status: 'success', bankCode: alert?.bankCode, txId: convertedTx.id,
+      reportedBalance: alert?.reportedBalance, balanceAfter });
+    return {
+      kind: 'converted',
+      tx: convertedTx,
+      data: { ...current, transactions: updatedTransactions, wallets: updatedWallets, lastUpdated, updatedBy: source, bankAutomation: updatedAutomation },
+    };
+  }
+
+  return null;
+}
+
 export async function ingestBankAlert(familyCode: string, options: {
   receipt: Receipt;
   alert?: BankAlert;
@@ -399,6 +540,18 @@ export async function ingestBankAlert(familyCode: string, options: {
     // đưa vào Hộp Chờ để người dùng xem lại; lịch tự động chỉ ghi lỗi để
     // quét tay thử lại.
     if (alert.reviewReason) {
+      if (wallet.type === WalletType.CREDIT && alert.direction === 'CREDIT') {
+        const paired = tryPairCardPayment(current, wallet, alert.amount, alert.occurredAt, receipt, now, source, alert);
+        if (paired) {
+          const balanceAfter = paired.data.wallets.find(row => row.id === wallet.id)?.balance ?? wallet.balance;
+          return {
+            data: paired.data,
+            result: paired.kind === 'matched'
+              ? { status: 'matched', tx: paired.tx, wallet, balanceAfter }
+              : { status: 'success', tx: paired.tx, wallet, balanceAfter },
+          };
+        }
+      }
       const reason = alert.reviewReason;
       if (mode === 'manual') {
         const item = buildReconcileItem({ externalId: receipt.externalId, receiptKeys: receipt.keys,
@@ -501,6 +654,14 @@ export async function ingestBankAlert(familyCode: string, options: {
         member: from.owner || Member.FAMILY, categoryId: undefined, isAutoCategorized: true,
         flowType: 'INTERNAL', triageStatus: 'CONFIRMED', createdAt: now, updatedAt: now };
       merged = mergeFullState(current, { transactions: [tx] });
+      if (to.type === WalletType.CREDIT) {
+        merged = {
+          ...merged,
+          wallets: merged.wallets.map(w => w.id === to.id
+            ? applyCardPaymentToStatement(w, alert.amount, tx.date, now)
+            : w),
+        };
+      }
       // Dòng đối ứng đã ghi trước đó bằng code cũ (1 dòng chi/thu rời, chưa xác
       // nhận) thì xóa đi và tính lại số dư ví, để lần chuyển này chỉ còn 1 dòng
       // TRANSFER duy nhất với số dư chuẩn.
@@ -617,6 +778,49 @@ export async function reprocessPendingTriage(familyCode: string): Promise<number
   return result.confirmed;
 }
 
+export async function reconcileCardPayments(familyCode: string): Promise<{ matched: number; converted: number }> {
+  return CloudDbManager.updateFamilyData<{ matched: number; converted: number }>(familyCode, current => {
+    const queue = current.bankAutomation?.reconcileQueue || {};
+    const items = Object.values(queue).filter(item => item.reason === 'card_payment' && item.walletId && item.amount);
+    if (!items.length) return { result: { matched: 0, converted: 0 } };
+    const now = new Date().toISOString();
+    let working = current;
+    let matched = 0;
+    let converted = 0;
+    for (const item of items) {
+      const creditWallet = working.wallets.find(w => w.id === item.walletId && w.type === WalletType.CREDIT);
+      if (!creditWallet || !item.amount) continue;
+      const alertStub: BankAlert = {
+        bankCode: item.bankCode || 'MB',
+        last4: item.last4 || creditWallet.accountNumber?.replace(/\D/g, '').slice(-4) || '',
+        walletType: WalletType.CREDIT,
+        direction: 'CREDIT',
+        amount: item.amount,
+        currency: item.currency || 'VND',
+        merchantOrNote: item.note,
+        occurredAt: item.occurredAt,
+      };
+      const paired = tryPairCardPayment(
+        working,
+        creditWallet,
+        item.amount,
+        item.occurredAt,
+        { externalId: item.externalId, keys: item.receiptKeys },
+        now,
+        'PARSER_EMAIL',
+        alertStub,
+      );
+      if (paired) {
+        working = paired.data;
+        if (paired.kind === 'matched') matched++;
+        else converted++;
+      }
+    }
+    if (!matched && !converted) return { result: { matched: 0, converted: 0 } };
+    return { data: working, result: { matched, converted } };
+  });
+}
+
 export async function pushBankAlert(familyCode: string, result: IngestResult) {
   const { tx, wallet } = result;
   if (!tx || !wallet) return;
@@ -652,8 +856,33 @@ export async function listReconcileItems(familyCode: string): Promise<ReconcileI
 // - dismiss: bỏ qua khoản này; lần quét sau không đưa lại vào Hộp Chờ nữa,
 //   nhưng thêm ví/thẻ rồi quét lại vẫn khớp được bình thường.
 export async function resolveReconcileItem(familyCode: string, externalId: string,
-  action: 'link' | 'create' | 'dismiss', opts?: { txId?: string }): Promise<{ status: string; tx?: Transaction }> {
+  action: 'link' | 'create' | 'dismiss' | 'complete_card_payment', opts?: { txId?: string }): Promise<{ status: string; tx?: Transaction }> {
   const now = new Date().toISOString();
+  if (action === 'complete_card_payment') {
+    return CloudDbManager.updateFamilyData<{ status: string; tx?: Transaction }>(familyCode, current => {
+      const automation = current.bankAutomation || {};
+      const item = automation.reconcileQueue?.[externalId];
+      if (!item) return { result: { status: 'matched' } };
+      const { [externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
+      const { [externalId]: _failed, ...remainingFailed } = automation.failedMessageIds || {};
+      const { [externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
+      const marker = opts?.txId || 'card_payment_recorded';
+      const updated = withLog({
+        ...automation,
+        reconcileQueue: remainingQueue,
+        failedMessageIds: remainingFailed,
+        dismissedReconcileIds: remainingDismissed,
+        processedMessageIds: {
+          ...automation.processedMessageIds,
+          ...Object.fromEntries(item.receiptKeys.map(key => [key, marker])),
+        },
+      }, { at: now, status: 'matched', ...(opts?.txId ? { txId: opts.txId } : {}) });
+      return {
+        data: { ...current, bankAutomation: updated },
+        result: { status: 'matched' },
+      };
+    });
+  }
   if (action === 'dismiss') {
     return CloudDbManager.updateFamilyData<{ status: string; tx?: Transaction }>(familyCode, current => {
       const automation = current.bankAutomation || {};

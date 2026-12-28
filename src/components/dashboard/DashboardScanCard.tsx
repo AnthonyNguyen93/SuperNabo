@@ -32,10 +32,17 @@ export function DashboardScanCard() {
   useEffect(() => {
     if (GMAIL_SANDBOX_DISABLED) return;
     let active = true;
-    void loadGmailSettings()
-      .then(settings => { if (active) setData(settings); })
-      .catch(() => { if (active) setLoadFailed(true); });
-    return () => { active = false; };
+    const refresh = () => {
+      void loadGmailSettings()
+        .then(settings => { if (active) { setData(settings); setLoadFailed(false); } })
+        .catch(() => { if (active) setLoadFailed(true); });
+    };
+    refresh();
+    window.addEventListener('supernabo:gmail-reconcile-updated', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('supernabo:gmail-reconcile-updated', refresh);
+    };
   }, []);
 
   const needsReview = pendingTriageCount + (data?.reconcileQueueCount ?? 0);

@@ -3,7 +3,7 @@ import { simpleParser, type ParsedMail } from 'mailparser';
 import { bankCodes, parseBankAlertWithReason, type BankCode } from '@/lib/email-parsers';
 import { calendarDay } from '@/lib/utils/calendar';
 import { acquireGmailSync, digest, finishGmailSync, finishManualGmailSync, gmailMailboxProgress, gmailReceipt,
-  GMAIL_PARSER_VERSION, ingestBankAlert, pushBankAlert, recordGmailConnections, reprocessPendingTriage, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
+  GMAIL_PARSER_VERSION, ingestBankAlert, pushBankAlert, reconcileCardPayments, recordGmailConnections, reprocessPendingTriage, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
 import { cronScanStart, manualScanWindow, type ManualMailboxProgress } from '@/lib/utils/manualGmailReconcile';
 import { CloudDbManager } from './cloudDb';
 import { bankAutomationDisabled } from './bankAuth';
@@ -430,6 +430,7 @@ export async function syncGmail(familyCode: string) {
     // Xử lý lại các giao dịch Gmail đang chờ ở Hộp Chờ bằng quy tắc hiện tại
     // (chi tiêu nhỏ không rõ danh mục → "Chi tiêu khác" tự xác nhận).
     await reprocessPendingTriage(familyCode);
+    await reconcileCardPayments(familyCode);
     await finishGmailSync(familyCode, lock, {
       mailboxes: Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
       migratedPrimary: accounts.some(account => account.slot === 1),
@@ -501,6 +502,8 @@ export async function syncGmailManual(familyCode: string) {
     // Xử lý lại các giao dịch Gmail đang chờ ở Hộp Chờ bằng quy tắc hiện tại
     // (chi tiêu nhỏ không rõ danh mục → "Chi tiêu khác" tự xác nhận).
     await reprocessPendingTriage(familyCode);
+    const cardPaired = await reconcileCardPayments(familyCode);
+    matched += cardPaired.matched + cardPaired.converted;
     await finishManualGmailSync(familyCode, lock,
       Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
       hasError, partial);

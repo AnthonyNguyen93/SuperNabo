@@ -4,10 +4,11 @@ import { categoryDisplayName, walletHolderName } from '@/lib/utils/memberPresent
 
 import { dueCountdownLabel } from '@/lib/utils/calendar';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Wallet, Transaction, TransactionType, WalletType } from '@/types';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND, getMemberLabel, calculateCreditCardCycle, formatDisplayDate } from '@/lib/utils/formatters';
+import { groupTransactionsByMonthAndDay } from '@/lib/utils/groupTransactionsByDate';
 import { getWalletBranding } from '@/lib/constants/bankBranding';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { AppModal } from '@/components/ui/AppModal';
@@ -31,6 +32,9 @@ import {
   Edit3,
   TrendingDown,
   TrendingUp,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { vi } from 'date-fns/locale';
@@ -58,6 +62,44 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
 }) => {
   const { wallets, transactions, categories, members, selectedMonth, selectedYear } = useFinanceStore();
   const [filterPeriod, setFilterPeriod] = useState<'MONTH' | 'ALL'>('MONTH');
+  const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
+  const [dayExpandedOverrides, setDayExpandedOverrides] = useState<Record<string, boolean>>({});
+
+  // Lọc các giao dịch liên quan đến ví này
+  const activeWalletId = wallet ? (wallets.find((w) => w.id === wallet.id) || wallet).id : '';
+  const walletTransactions = useMemo(() => {
+    if (!isOpen || !wallet) return [];
+    return transactions
+      .filter((tx) => {
+        const isRelated = tx.walletId === activeWalletId || tx.toWalletId === activeWalletId;
+        if (!isRelated) return false;
+
+        if (filterPeriod === 'MONTH') {
+          try {
+            const d = parseISO(tx.date);
+            return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
+          } catch (e) {
+            return true;
+          }
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        // 1. So sánh ngày giao dịch (chỉ lấy YYYY-MM-DD, bỏ hẳn giờ phút)
+        const dayA = a.date ? a.date.slice(0, 10) : '';
+        const dayB = b.date ? b.date.slice(0, 10) : '';
+        if (dayB !== dayA) return dayB.localeCompare(dayA);
+        // 2. Nếu cùng ngày: Tạo sau / gần nhất lên đầu
+        const createdA = new Date(a.createdAt || a.date).getTime();
+        const createdB = new Date(b.createdAt || b.date).getTime();
+        return createdB - createdA;
+      });
+  }, [isOpen, wallet, activeWalletId, transactions, filterPeriod, selectedMonth, selectedYear]);
+
+  const monthGroups = useMemo(
+    () => groupTransactionsByMonthAndDay(walletTransactions, true),
+    [walletTransactions],
+  );
 
   if (!isOpen || !wallet) return null;
 
@@ -67,32 +109,25 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
   const branding = getWalletBranding(activeWallet);
   const bankBrand = branding && branding.id !== 'OTHER' ? branding : null;
 
-  // Lọc các giao dịch liên quan đến ví này
-  const walletTransactions = transactions
-    .filter((tx) => {
-      const isRelated = tx.walletId === activeWallet.id || tx.toWalletId === activeWallet.id;
-      if (!isRelated) return false;
-
-      if (filterPeriod === 'MONTH') {
-        try {
-          const d = parseISO(tx.date);
-          return d.getMonth() + 1 === selectedMonth && d.getFullYear() === selectedYear;
-        } catch (e) {
-          return true;
-        }
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      // 1. So sánh ngày giao dịch (chỉ lấy YYYY-MM-DD, bỏ hẳn giờ phút)
-      const dayA = a.date ? a.date.slice(0, 10) : '';
-      const dayB = b.date ? b.date.slice(0, 10) : '';
-      if (dayB !== dayA) return dayB.localeCompare(dayA);
-      // 2. Nếu cùng ngày: Tạo sau / gần nhất lên đầu
-      const createdA = new Date(a.createdAt || a.date).getTime();
-      const createdB = new Date(b.createdAt || b.date).getTime();
-      return createdB - createdA;
-    });
+  const isMonthExpanded = (monthKey: string) => !collapsedMonths[monthKey];
+  const isDayExpanded = (dayKey: string, dayIndex: number) =>
+    dayKey in dayExpandedOverrides ? dayExpandedOverrides[dayKey] : dayIndex < 2;
+  const allDayKeys = monthGroups.flatMap((m) => m.days.map((d) => d.dayKey));
+  const anyDayExpanded = monthGroups.some(
+    (m) => isMonthExpanded(m.monthKey) && m.days.some((d, idx) => isDayExpanded(d.dayKey, idx)),
+  );
+  const toggleAllGroups = () => {
+    if (anyDayExpanded) {
+      const next: Record<string, boolean> = {};
+      for (const k of allDayKeys) next[k] = false;
+      setDayExpandedOverrides(next);
+    } else {
+      setCollapsedMonths({});
+      const next: Record<string, boolean> = {};
+      for (const k of allDayKeys) next[k] = true;
+      setDayExpandedOverrides(next);
+    }
+  };
 
   // Tính tổng chi / tổng thu qua ví này trong kỳ được chọn
   let totalSpent = 0;
@@ -325,8 +360,8 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Transaction History List */}
-          <div className="px-4 sm:px-5 pb-5 divide-y divide-slate-100 dark:divide-slate-800 space-y-1">
+          {/* Transaction History List (Grouped by Month & Day) */}
+          <div className="px-4 sm:px-5 pb-5 space-y-2.5">
             {walletTransactions.length === 0 ? (
               <div className="py-12 text-center text-slate-400">
                 <CreditCard className="w-10 h-10 mx-auto mb-2 opacity-40 text-primary-400" />
@@ -334,114 +369,218 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                 <p className="text-xs mt-1">Các giao dịch quẹt thẻ hoặc nạp/rút tiền sẽ xuất hiện tại đây.</p>
               </div>
             ) : (
-              walletTransactions.map((tx) => {
-                const category = categories.find((c) => c.id === tx.categoryId);
-                const isExpense = tx.type === TransactionType.EXPENSE;
-                const isIncome = tx.type === TransactionType.INCOME;
-                const isTransfer = tx.type === TransactionType.TRANSFER;
-
-                const formattedDate = formatDisplayDate(tx.date);
-                // Chuyển tiền vào ví này là tiền vào (hiện +), chuyển ra mới là tiền ra (hiện −).
-                const isIncomingTransfer = isTransfer && tx.toWalletId === activeWallet.id;
-
-                return (
-                  <div
-                    key={tx.id}
-                    className="py-3 flex items-center justify-between gap-2 group cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onViewTransaction?.(tx)}
-                    onKeyDown={(e) => {
-                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onViewTransaction?.(tx); }
-                    }}
-                  >
-                    <div className="flex items-center space-x-3 flex-1 min-w-0">
-                      <div
-                        className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs"
-                        style={{
-                          backgroundColor: category?.color ? `${category.color}20` : '#3b82f620',
-                          color: category?.color || '#3b82f6',
-                        }}
-                      >
-                        {isTransfer ? (
-                          <ArrowRightLeft className="w-5 h-5 text-primary-500" />
-                        ) : (
-                          <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-5 h-5" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
-                            {isTransfer ? 'Chuyển khoản / Trả thẻ' : categoryDisplayName(category, members) || 'Giao dịch'}
-                          </span>
-                          <span
-                            className={`text-sm font-black shrink-0 whitespace-nowrap sm:hidden ${
-                              isIncome || isIncomingTransfer
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : isExpense
-                                ? 'text-slate-900 dark:text-white'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {isIncome || isIncomingTransfer ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                          <span className="text-[10px] px-2 py-0.5 rounded-md font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 whitespace-nowrap">
-                            {getMemberLabel(tx.member, members).name}
-                          </span>
-                          <span className="text-xs text-slate-400 truncate font-medium">
-                            {tx.note || 'Không có ghi chú'} • {formattedDate}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="hidden sm:flex items-center space-x-2 shrink-0 ml-3">
-                      <div className="text-right">
-                        <span
-                          className={`text-sm font-black block whitespace-nowrap ${
-                            isIncome || isIncomingTransfer
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : isExpense
-                              ? 'text-slate-900 dark:text-white'
-                              : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {isIncome || isIncomingTransfer ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onClose();
-                          if (onEditTransaction) onEditTransaction(tx);
-                        }}
-                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-400 hover:text-primary-500 hover:bg-primary-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-                        title="Chỉnh sửa giao dịch"
-                        aria-label="Chỉnh sửa giao dịch"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteTransaction(tx.id);
-                        }}
-                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-                        title="Xoá giao dịch"
-                        aria-label="Xoá giao dịch"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+              <>
+                {allDayKeys.length > 1 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {monthGroups.length} tháng · {allDayKeys.length} ngày
+                    </span>
+                    <button
+                      type="button"
+                      onClick={toggleAllGroups}
+                      className="min-h-9 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
+                    >
+                      <ChevronsUpDown className="w-3.5 h-3.5" />
+                      <span>{anyDayExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
+                    </button>
                   </div>
-                );
-              })
+                )}
+
+                {monthGroups.map((monthGroup) => {
+                  const monthOpen = isMonthExpanded(monthGroup.monthKey);
+                  return (
+                    <div
+                      key={monthGroup.monthKey}
+                      className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40 overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setCollapsedMonths((prev) => ({ ...prev, [monthGroup.monthKey]: !prev[monthGroup.monthKey] }))}
+                        aria-expanded={monthOpen}
+                        className="w-full min-h-[44px] px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-slate-100/90 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {monthOpen ? (
+                            <ChevronDown className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                          )}
+                          <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                            {monthGroup.label}
+                          </span>
+                          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            {monthGroup.count} GD
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs font-bold">
+                          {monthGroup.income > 0 && (
+                            <span className="text-emerald-600 dark:text-emerald-400">+{formatVND(monthGroup.income)}</span>
+                          )}
+                          {monthGroup.expense > 0 && (
+                            <span className="text-rose-600 dark:text-rose-400">−{formatVND(monthGroup.expense)}</span>
+                          )}
+                        </div>
+                      </button>
+
+                      {monthOpen && (
+                        <div className="p-2 space-y-2">
+                          {monthGroup.days.map((dayGroup, dayIndex) => {
+                            const dayOpen = isDayExpanded(dayGroup.dayKey, dayIndex);
+                            return (
+                              <div
+                                key={dayGroup.dayKey}
+                                className="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/70 overflow-hidden"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setDayExpandedOverrides((prev) => ({ ...prev, [dayGroup.dayKey]: !dayOpen }))}
+                                  aria-expanded={dayOpen}
+                                  className="w-full min-h-[42px] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {dayOpen ? (
+                                      <ChevronDown className="w-3.5 h-3.5 text-primary-600 dark:text-primary-400 shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    )}
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                                      {dayGroup.label}
+                                    </span>
+                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                      {dayGroup.transactions.length} GD
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2 text-[11px] font-bold">
+                                    {dayGroup.income > 0 && (
+                                      <span className="text-emerald-600 dark:text-emerald-400">+{formatVND(dayGroup.income)}</span>
+                                    )}
+                                    {dayGroup.expense > 0 && (
+                                      <span className="text-rose-600 dark:text-rose-400">−{formatVND(dayGroup.expense)}</span>
+                                    )}
+                                  </div>
+                                </button>
+
+                                {dayOpen && (
+                                  <div className="px-2.5 divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
+                                    {dayGroup.transactions.map((tx) => {
+                                      const category = categories.find((c) => c.id === tx.categoryId);
+                                      const isExpense = tx.type === TransactionType.EXPENSE;
+                                      const isIncome = tx.type === TransactionType.INCOME;
+                                      const isTransfer = tx.type === TransactionType.TRANSFER;
+
+                                      const formattedDate = formatDisplayDate(tx.date);
+                                      // Chuyển tiền vào ví này là tiền vào (hiện +), chuyển ra mới là tiền ra (hiện −).
+                                      const isIncomingTransfer = isTransfer && tx.toWalletId === activeWallet.id;
+
+                                      return (
+                                        <div
+                                          key={tx.id}
+                                          className="py-3 flex items-center justify-between gap-2 group cursor-pointer"
+                                          role="button"
+                                          tabIndex={0}
+                                          onClick={() => onViewTransaction?.(tx)}
+                                          onKeyDown={(e) => {
+                                            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onViewTransaction?.(tx); }
+                                          }}
+                                        >
+                                          <div className="flex items-center space-x-3 flex-1 min-w-0">
+                                            <div
+                                              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs"
+                                              style={{
+                                                backgroundColor: category?.color ? `${category.color}20` : '#3b82f620',
+                                                color: category?.color || '#3b82f6',
+                                              }}
+                                            >
+                                              {isTransfer ? (
+                                                <ArrowRightLeft className="w-5 h-5 text-primary-500" />
+                                              ) : (
+                                                <CategoryIcon name={category?.icon || 'MoreHorizontal'} className="w-5 h-5" />
+                                              )}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                              <div className="flex items-center justify-between gap-2">
+                                                <span className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
+                                                  {isTransfer ? 'Chuyển khoản / Trả thẻ' : categoryDisplayName(category, members) || 'Giao dịch'}
+                                                </span>
+                                                <span
+                                                  className={`text-sm font-black shrink-0 whitespace-nowrap sm:hidden ${
+                                                    isIncome || isIncomingTransfer
+                                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                                      : isExpense
+                                                      ? 'text-slate-900 dark:text-white'
+                                                      : 'text-rose-600 dark:text-rose-400'
+                                                  }`}
+                                                >
+                                                  {isIncome || isIncomingTransfer ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
+                                                </span>
+                                              </div>
+                                              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                                <span className="text-[10px] px-2 py-0.5 rounded-md font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 whitespace-nowrap">
+                                                  {getMemberLabel(tx.member, members).name}
+                                                </span>
+                                                <span className="text-xs text-slate-400 truncate font-medium">
+                                                  {tx.note || 'Không có ghi chú'} • {formattedDate}
+                                                </span>
+                                              </div>
+                                            </div>
+                                          </div>
+
+                                          <div className="hidden sm:flex items-center space-x-2 shrink-0 ml-3">
+                                            <div className="text-right">
+                                              <span
+                                                className={`text-sm font-black block whitespace-nowrap ${
+                                                  isIncome || isIncomingTransfer
+                                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                                    : isExpense
+                                                    ? 'text-slate-900 dark:text-white'
+                                                    : 'text-rose-600 dark:text-rose-400'
+                                                }`}
+                                              >
+                                                {isIncome || isIncomingTransfer ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
+                                              </span>
+                                            </div>
+
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                onClose();
+                                                if (onEditTransaction) onEditTransaction(tx);
+                                              }}
+                                              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-400 hover:text-primary-500 hover:bg-primary-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                                              title="Chỉnh sửa giao dịch"
+                                              aria-label="Chỉnh sửa giao dịch"
+                                            >
+                                              <Edit3 className="w-4 h-4" />
+                                            </button>
+
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                onDeleteTransaction(tx.id);
+                                              }}
+                                              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                                              title="Xoá giao dịch"
+                                              aria-label="Xoá giao dịch"
+                                            >
+                                              <Trash2 className="w-4 h-4" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
             )}
           </div>
           <div className="app-modal-safe-footer" aria-hidden="true" />

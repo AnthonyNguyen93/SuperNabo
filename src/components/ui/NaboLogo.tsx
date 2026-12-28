@@ -19,7 +19,7 @@ export const NaboLogo: React.FC<NaboLogoProps> = ({
 }) => (
   // eslint-disable-next-line @next/next/no-img-element
   <img
-    src="/logo.svg"
+    src="/logo.svg?v=neon2"
     alt="SuperNaBo glass neon piggy bank logo"
     width={size}
     height={size}

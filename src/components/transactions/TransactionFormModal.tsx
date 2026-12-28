@@ -32,6 +32,7 @@ interface TransactionFormModalProps {
   initialNote?: string;
   editingTransaction?: Transaction | null;
   onDeleteTransaction?: (id: string) => void;
+  onTransactionSaved?: (tx: Transaction) => void;
 }
 
 interface CalculatorKeypadProps {
@@ -109,7 +110,7 @@ export function TransactionFormModal(props: TransactionFormModalProps) {
 
 function OpenTransactionForm({
   onClose, initialType = TransactionType.EXPENSE,
-  initialSourceWalletId, initialTargetWalletId, initialAmount, initialDate, initialNote, editingTransaction, onDeleteTransaction,
+  initialSourceWalletId, initialTargetWalletId, initialAmount, initialDate, initialNote, editingTransaction, onDeleteTransaction, onTransactionSaved,
 }: TransactionFormModalProps) {
   const { wallets, transactions, categories, members, commonFundInitial, addTransaction, updateTransaction } = useFinanceStore();
   const isFundOnly = Boolean(editingTransaction?.fundOnly);
@@ -251,7 +252,10 @@ function OpenTransactionForm({
       fundFlow: !isTransfer && fundTag ? (type === TransactionType.INCOME ? 'IN' as const : 'OUT' as const) : undefined,
     };
     if (editingTransaction) updateTransaction(editingTransaction.id, transaction);
-    else addTransaction({ ...transaction, source: 'MANUAL' });
+    else {
+      const saved = addTransaction({ ...transaction, source: 'MANUAL' });
+      onTransactionSaved?.(saved);
+    }
     playTapSound('success');
     onClose();
   }

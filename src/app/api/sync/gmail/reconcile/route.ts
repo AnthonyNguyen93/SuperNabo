@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     const externalId = typeof body?.externalId === 'string' ? body.externalId : '';
     const action = body?.action;
     const txId = typeof body?.txId === 'string' ? body.txId : undefined;
-    if (!externalId || (action !== 'link' && action !== 'create' && action !== 'dismiss')) {
+    if (!externalId || (action !== 'link' && action !== 'create' && action !== 'dismiss' && action !== 'complete_card_payment')) {
       return NextResponse.json({ success: false }, { status: 400 });
     }
     try {

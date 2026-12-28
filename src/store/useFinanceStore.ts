@@ -13,6 +13,8 @@ import { migrateCategories, keywordVersion } from '@/lib/utils/categoryDefaults'
 import { fallbackCategory, reassignCategoryTransactions } from '@/lib/utils/autoCategorize';
 import { parseISO, getYear, getMonth } from 'date-fns';
 import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, RETIRED_WALLET_IDS, sortWallets, type SyncPayload } from '@/lib/sync/merger';
+import { vietnamDate } from '@/lib/utils/calendar';
+import { applyCardPaymentToStatement, revertCardPaymentFromStatement } from '@/lib/utils/cardManagement';
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
@@ -209,10 +211,20 @@ export const useFinanceStore = create<FinanceState>()(
 
       function removeTransactions(state: FinanceState, ids: ReadonlySet<string>) {
         if (!ids.size) return;
+        const removedAt = new Date().toISOString();
+        const removedTxs = state.transactions.filter(tx => ids.has(tx.id));
         const transactions = state.transactions.filter(tx => !ids.has(tx.id));
         const byId = new Map(state.transactions.map(tx => [tx.id, tx]));
         const removed = Object.fromEntries(Array.from(ids, id => [id, deletionTime(byId.get(id)?.updatedAt)]));
-        set({ transactions, wallets: recalculateWalletBalances(state.wallets, transactions),
+        let wallets = recalculateWalletBalances(state.wallets, transactions);
+        for (const tx of removedTxs) {
+          if (tx.type === TransactionType.TRANSFER && tx.toWalletId) {
+            wallets = wallets.map(w => w.id === tx.toWalletId
+              ? revertCardPaymentFromStatement(w, tx.amount, tx.date, removedAt)
+              : w);
+          }
+        }
+        set({ transactions, wallets,
           deletedTxIds: mergeTombstones(state.deletedTxIds, removed) });
         broadcastChange();
         void get().pushToCloud();
@@ -499,7 +511,7 @@ export const useFinanceStore = create<FinanceState>()(
           const now = new Date().toISOString();
           const cleanDate = txData.date
             ? (txData.date.includes('T') ? txData.date.split('T')[0] : txData.date.split(' ')[0]).slice(0, 10)
-            : new Date().toLocaleDateString('en-CA');
+            : vietnamDate();
           const newTx: Transaction = {
             ...txData,
             date: cleanDate,
@@ -511,7 +523,12 @@ export const useFinanceStore = create<FinanceState>()(
           set((state) => {
             const newTransactions = [newTx, ...state.transactions];
             // Tự động tính toán lại số dư ví chính xác 100%
-            const updatedWallets = recalculateWalletBalances(state.wallets, newTransactions);
+            let updatedWallets = recalculateWalletBalances(state.wallets, newTransactions);
+            if (newTx.type === TransactionType.TRANSFER && newTx.toWalletId) {
+              updatedWallets = updatedWallets.map(w => w.id === newTx.toWalletId
+                ? applyCardPaymentToStatement(w, newTx.amount, newTx.date, now)
+                : w);
+            }
 
             return {
               transactions: newTransactions,

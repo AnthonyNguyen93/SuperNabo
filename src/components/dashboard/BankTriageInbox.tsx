@@ -24,7 +24,7 @@ export function BankTriageInbox({
   onOpenCardPayment,
 }: {
   onNotebook: (tx: Transaction) => void;
-  onOpenCardPayment?: (cardWalletId: string, amount: number, date?: string, note?: string) => void;
+  onOpenCardPayment?: (cardWalletId: string, amount: number, date?: string, note?: string, externalId?: string) => void;
 }) {
   const { transactions, wallets, categories, members, confirmBankTransaction, fetchFromCloud } = useFinanceStore();
   const pending = transactions.filter(tx => tx.triageStatus === 'PENDING_TRIAGE');
@@ -38,10 +38,17 @@ export function BankTriageInbox({
   const active = pending.find(tx => tx.id === selection?.id);
 
   useEffect(() => {
-    let active = true;
-    void loadReconcileQueue().then(items => { if (active) setQueue(items); }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+    let mounted = true;
+    const refresh = () => {
+      void loadReconcileQueue().then(items => { if (mounted) setQueue(items); }).catch(() => {});
+    };
+    refresh();
+    window.addEventListener('supernabo:gmail-reconcile-updated', refresh);
+    return () => {
+      mounted = false;
+      window.removeEventListener('supernabo:gmail-reconcile-updated', refresh);
+    };
+  }, [transactions.length]);
 
   async function resolveQueue(item: ReconcileItem, action: 'link' | 'create' | 'dismiss', txId?: string) {
     setQueueBusy(`${item.externalId}:${action}`);
@@ -137,7 +144,7 @@ export function BankTriageInbox({
                       type="button"
                       className={buttonClass}
                       disabled={Boolean(queueBusy)}
-                      onClick={() => onOpenCardPayment?.(item.walletId!, item.amount!, item.occurredAt.slice(0, 10), item.note)}
+                      onClick={() => onOpenCardPayment?.(item.walletId!, item.amount!, item.occurredAt.slice(0, 10), item.note, item.externalId)}
                     >
                       💳 Ghi trả nợ thẻ
                     </button>

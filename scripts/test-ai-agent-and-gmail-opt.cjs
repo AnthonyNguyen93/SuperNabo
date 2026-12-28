@@ -255,6 +255,7 @@ async function run() {
       pushBankAlert: async () => {},
       recordGmailConnections: async () => {},
       reprocessPendingTriage: async () => {},
+      reconcileCardPayments: async () => ({ matched: 0, converted: 0 }),
     },
     __process: {
       env: {

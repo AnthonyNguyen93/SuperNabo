@@ -15,6 +15,7 @@ interface RawGeminiEmailAlert {
   counterLast4?: string;
   isTransfer?: boolean;
   isAtmWithdrawal?: boolean;
+  isCardPayment?: boolean;
 }
 
 const EMAIL_ALERT_SCHEMA: Record<string, unknown> = {
@@ -33,6 +34,7 @@ const EMAIL_ALERT_SCHEMA: Record<string, unknown> = {
     counterLast4: { type: 'STRING' },
     isTransfer: { type: 'BOOLEAN' },
     isAtmWithdrawal: { type: 'BOOLEAN' },
+    isCardPayment: { type: 'BOOLEAN' },
   },
 };
 
@@ -87,6 +89,11 @@ export function sanitizeGeminiEmailAlert(
       ? Math.round(raw.reportedBalance)
       : undefined;
 
+  const reviewReason =
+    raw.isCardPayment && walletType === WalletType.CREDIT && direction === 'CREDIT'
+      ? 'Thư thanh toán sao kê / hoàn hạn mức thẻ tín dụng: cần khớp với giao dịch chuyển tiền từ tài khoản nguồn.'
+      : undefined;
+
   return {
     bankCode,
     last4,
@@ -100,6 +107,7 @@ export function sanitizeGeminiEmailAlert(
     counterLast4,
     isTransfer: Boolean(raw.isTransfer),
     isAtmWithdrawal: Boolean(raw.isAtmWithdrawal),
+    ...(reviewReason ? { reviewReason } : {}),
   };
 }
 
@@ -136,7 +144,8 @@ Quy tắc:
 - merchantOrNote: tên đơn vị chấp nhận thẻ hoặc nội dung giao dịch ngắn gọn, sạch sẽ.
 - counterLast4: 4 số cuối tài khoản đích nếu là chuyển khoản.
 - isTransfer: true nếu là chuyển khoản sang tài khoản khác.
-- isAtmWithdrawal: true nếu là rút tiền mặt ATM.`;
+- isAtmWithdrawal: true nếu là rút tiền mặt ATM.
+- isCardPayment: true nếu là thư báo thanh toán dư nợ / hoàn hạn mức thẻ tín dụng.`;
 
   try {
     const raw = await generateGeminiJson<RawGeminiEmailAlert>({

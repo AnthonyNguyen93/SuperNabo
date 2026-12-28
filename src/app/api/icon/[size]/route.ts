@@ -26,7 +26,7 @@ export async function GET(
     headers: {
       'Content-Type': 'image/png',
       'Content-Length': String(png.length),
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': 'public, max-age=3600, must-revalidate',
     },
   });
 }

@@ -114,7 +114,12 @@ export function isStatementMail(subject?: string, sender?: string): boolean {
   const localPart = sender?.trim().toLowerCase().split('@')[0] || '';
   if (localPart.includes('saoke')) return true;
   const normalizedSubject = normalizeVi(subject || '');
-  if (/\bsao ke\b/.test(normalizedSubject)) return true;
+  if (/\bsao ke\b/.test(normalizedSubject)) {
+    if (/\b(thanh toan|da thanh toan|hoan han muc|tra no|payment received|payment confirmation|card payment|trich no)\b/.test(normalizedSubject)) {
+      return false;
+    }
+    return true;
+  }
   return /\b(monthly statement|e-statement|statement of account|credit card statement|bank statement)\b/.test(normalizedSubject);
 }
 
@@ -340,11 +345,14 @@ function parseBody(input: AlertInput, body: string): BankAlertParseResult {
   const isTransfer = Boolean(counterLast4) && /chuyen tien|chuyen khoan|transfer/i.test(flat);
   const isAtmWithdrawal = /\brut tien mat\b|\brut atm\b/i.test(flat) ||
     (/\brut tien\b/i.test(flat) && /\batm\b/i.test(flat));
+  const isCardPayment = walletType === WalletType.CREDIT && direction === 'CREDIT' &&
+    /\b(hoan han muc|thanh toan sao ke|thanh toan du no|thanh toan the|tra no the|payment received|card payment|credit card payment|trich no tu dong|auto[- ]?debit)\b/i.test(flat);
   return { alert: {
     bankCode, last4, walletType, direction, amount: Math.abs(parsed.value), currency: parsed.currency,
     merchantOrNote: merchantOrNote.slice(0, 240), occurredAt: alertDate(text, input.receivedAt || new Date()),
     reportedBalance: balance && balance.currency === parsed.currency && Number.isFinite(balance.value) ? balance.value : undefined,
     counterLast4, isTransfer, isAtmWithdrawal,
+    ...(isCardPayment ? { reviewReason: 'Thư thanh toán sao kê / hoàn hạn mức thẻ tín dụng: cần khớp với giao dịch chuyển tiền từ tài khoản nguồn.' } : {}),
   } };
 }
 

@@ -12,8 +12,8 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'SuperNaBo - Tài Chính Gia Đình',
     body: 'Có cập nhật tài chính mới từ gia đình!',
-    icon: '/api/icon/192',
-    badge: '/api/icon/192',
+    icon: '/icon-192.png?v=neon2',
+    badge: '/icon-192.png?v=neon2',
     tag: 'familyfin-tx',
     data: { url: '/' },
   };
@@ -29,8 +29,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/api/icon/192',
-    badge: data.badge || '/api/icon/192',
+    icon: data.icon || '/icon-192.png?v=neon2',
+    badge: data.badge || '/icon-192.png?v=neon2',
     vibrate: [200, 100, 200],
     tag: data.tag || `familyfin-${Date.now()}`,
     renotify: true,

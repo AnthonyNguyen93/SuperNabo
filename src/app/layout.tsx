@@ -6,15 +6,15 @@ export const metadata: Metadata = {
   title: 'SuperNaBo - Tài Chính & Tiết Kiệm Thông Minh',
   description:
     'Hệ thống quản lý tài chính và tích lũy tiết kiệm thông minh SuperNaBo, tối ưu dòng tiền và bóc tách tự động giao dịch.',
-  manifest: '/manifest.json',
+  manifest: '/manifest.json?v=neon2',
   icons: {
     icon: [
-      { url: '/logo.svg', type: 'image/svg+xml' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/api/icon/192', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-192.png?v=neon2', sizes: '192x192', type: 'image/png' },
+      { url: '/favicon.png?v=neon2', sizes: '48x48', type: 'image/png' },
+      { url: '/logo.svg?v=neon2', type: 'image/svg+xml' },
     ],
     apple: [
-      { url: '/api/icon/180', sizes: '180x180', type: 'image/png' },
+      { url: '/apple-touch-icon.png?v=neon2', sizes: '180x180', type: 'image/png' },
     ],
   },
   appleWebApp: {

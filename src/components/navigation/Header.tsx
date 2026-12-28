@@ -40,6 +40,7 @@ export function Header({ onOpenSmartPaste }: { onOpenSmartPaste: () => void }) {
         setFeedback('Chưa đồng bộ được. Hãy kiểm tra kết nối rồi thử lại.');
       } else {
         const result = await requestGmailSync().catch(() => null);
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
         const refreshed = !result?.added || await fetchFromCloud(true);
         const message = result ? gmailFeedback(result) : 'Chưa quét được Gmail.';
         setFeedback([refreshed ? (message ? 'Đã đồng bộ' : 'Đã đồng bộ mới nhất') : 'Chưa tải được giao dịch vừa lưu', message].filter(Boolean).join(' · '));

@@ -96,23 +96,25 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
 
   useEffect(() => {
     if (!isOpen || sandbox) return;
-    const controller = new AbortController();
+    const gmailController = new AbortController();
+    const aiController = new AbortController();
     let active = true;
     setThreshold(undefined);
-    const timeout = window.setTimeout(() => controller.abort(), 4000);
+    const gmailTimeout = window.setTimeout(() => gmailController.abort(), 4000);
+    const aiTimeout = window.setTimeout(() => aiController.abort(), 8000);
 
-    void fetch('/api/sync/gmail', { cache: 'no-store', signal: controller.signal }).then(async response => {
+    void fetch('/api/sync/gmail', { cache: 'no-store', signal: gmailController.signal }).then(async response => {
       if (!response.ok) return;
       const result = await response.json();
       if (active && Number.isSafeInteger(result.triageThreshold) && result.triageThreshold > 0) {
         setThreshold(result.triageThreshold);
       }
     }).catch(() => {}).finally(() => {
-      window.clearTimeout(timeout);
+      window.clearTimeout(gmailTimeout);
       if (active) setThreshold(current => current ?? defaultManualTriageThreshold);
     });
 
-    void fetch('/api/ai/agent', { cache: 'no-store', signal: controller.signal }).then(async response => {
+    void fetch('/api/ai/agent', { cache: 'no-store', signal: aiController.signal }).then(async response => {
       if (!response.ok) return;
       const result = await response.json();
       if (!active) return;
@@ -121,9 +123,17 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
       if (!ready) setMode('offline');
     }).catch(() => {
       if (active) setAiConfigured(false);
+    }).finally(() => {
+      window.clearTimeout(aiTimeout);
     });
 
-    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+    return () => {
+      active = false;
+      window.clearTimeout(gmailTimeout);
+      window.clearTimeout(aiTimeout);
+      gmailController.abort();
+      aiController.abort();
+    };
   }, [isOpen]);
 
   // Reparse offline only after input changes so background sync cannot discard review edits.
@@ -145,12 +155,13 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
     setAiError('');
     setRejected([]);
 
+    const previousTurns = chatTurns;
     const userTurn: ChatTurn = {
       id: `u_${Date.now()}`,
       role: 'user',
       text: content,
     };
-    const nextTurns = [...chatTurns, userTurn];
+    const nextTurns = [...previousTurns, userTurn];
     setChatTurns(nextTurns);
     setRawText('');
     setAiLoading(true);
@@ -195,8 +206,8 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
         const errMsg = data?.error || 'Không thể kết nối Trợ lý AI. Bạn có thể chuyển sang chế độ Nhanh (Offline).';
         if (data?.code === 'UNCONFIGURED') setAiConfigured(false);
         setAiError(errMsg);
-        // Restore input text if this was the first turn so user can easily fallback to offline
-        if (chatTurns.length === 0) setRawText(content);
+        setChatTurns(previousTurns);
+        setRawText(content);
         return;
       }
 
@@ -211,13 +222,14 @@ export const SmartPasteModal: React.FC<SmartPasteModalProps> = ({ isOpen, onClos
       setChatTurns((prev) => [...prev, assistantTurn]);
       if (Array.isArray(data.items) && data.items.length > 0) {
         setItems(data.items);
-      } else if (data.status === 'no_transactions' && chatTurns.length === 0) {
+      } else if (data.status === 'no_transactions' && previousTurns.length === 0) {
         setItems([]);
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       setAiError('Mất kết nối tới Trợ lý AI. Bạn có thể dùng chế độ Nhanh (Offline).');
-      if (chatTurns.length === 0) setRawText(content);
+      setChatTurns(previousTurns);
+      setRawText(content);
     } finally {
       setAiLoading(false);
     }

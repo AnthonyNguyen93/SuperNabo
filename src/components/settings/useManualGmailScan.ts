@@ -110,10 +110,13 @@ export function useManualGmailScan(options?: {
           errors.push('Vẫn còn thư chưa quét hết sau nhiều lượt, bấm lại để quét tiếp.');
         }
       }
-      if (!blocked) setResult({ summary: manualGmailSummary({ success: true, status: 'complete', added,
-        addedConfirmed, matched, needsReview, checked, partial: false, mailboxes: [] }),
-        errors, needsReview });
-      if (added || matched) await fetchFromCloud(true);
+      if (!blocked) {
+        setResult({ summary: manualGmailSummary({ success: true, status: 'complete', added,
+          addedConfirmed, matched, needsReview, checked, partial: false, mailboxes: [] }),
+          errors, needsReview });
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
+      }
+      if (added || matched || needsReview) await fetchFromCloud(true);
       await options?.onFinished?.();
     } catch {
       setMessage('Chưa nhận được kết quả quét tay. Có thể xem lại thời gian quét hoặc thử lại.');

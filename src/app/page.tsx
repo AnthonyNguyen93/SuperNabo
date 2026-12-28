@@ -69,6 +69,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [addModalAmount, setAddModalAmount] = useState<number | undefined>();
   const [addModalDate, setAddModalDate] = useState<string | undefined>();
   const [addModalNote, setAddModalNote] = useState<string | undefined>();
+  const [pendingReconcileExternalId, setPendingReconcileExternalId] = useState<string | undefined>();
 
   const { wallets, transactions, categories, members, selectedMonth, selectedYear, includeResale, deleteTransaction, deletePhoneEntries, fetchFromCloud } = useFinanceStore();
   const deleting = transactions.find(transaction => transaction.id === deletingId);
@@ -169,12 +170,13 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
     setIsAddModalOpen(true);
   };
 
-  const handlePayCreditCard = (creditCardId: string, amount?: number, date?: string, note?: string) => {
+  const handlePayCreditCard = (creditCardId: string, amount?: number, date?: string, note?: string, externalId?: string) => {
     const creditCard = wallets.find((w) => w.id === creditCardId);
     const defaultSourceChecking = wallets.find(
       (w) => w.type === 'CHECKING' && !w.isArchived && (creditCard ? w.owner === creditCard.owner : true)
     ) || wallets.find((w) => w.type === 'CHECKING' && !w.isArchived);
 
+    setPendingReconcileExternalId(externalId);
     handleOpenAddModal(
       TransactionType.TRANSFER,
       defaultSourceChecking?.id || (wallets[0] ? wallets[0].id : undefined),
@@ -197,7 +199,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="flex flex-col items-center space-y-4">
           <div className="w-20 h-20 rounded-3xl overflow-hidden shadow-2xl shadow-blue-600/40 ring-4 ring-blue-400/50 animate-pulse bg-blue-500/10 flex items-center justify-center">
-            <img src="/logo.svg" alt="SuperNaBo glass neon piggy bank logo" className="w-full h-full object-cover" />
+            <img src="/logo.svg?v=neon2" alt="SuperNaBo glass neon piggy bank logo" className="w-full h-full object-cover" />
           </div>
           <span className="text-sm font-bold text-slate-300 tracking-wide">Đang khởi tạo SuperNaBo...</span>
         </div>
@@ -228,7 +230,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
               <div id="hop-cho" className="scroll-mt-20" tabIndex={-1}>
                 <BankTriageInbox
                   onNotebook={tx => openNotebook(undefined, tx)}
-                  onOpenCardPayment={(cardId, amount, date, note) => handlePayCreditCard(cardId, amount, date, note)}
+                  onOpenCardPayment={(cardId, amount, date, note, externalId) => handlePayCreditCard(cardId, amount, date, note, externalId)}
                 />
               </div>
               <details open className="rounded-2xl border p-3 lg:p-4">
@@ -311,6 +313,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
           setAddModalAmount(undefined);
           setAddModalDate(undefined);
           setAddModalNote(undefined);
+          setPendingReconcileExternalId(undefined);
         }}
         initialType={addModalType}
         initialSourceWalletId={addModalSourceWalletId}
@@ -320,6 +323,20 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
         initialNote={addModalNote}
         editingTransaction={editingTransaction}
         onDeleteTransaction={openDelete}
+        onTransactionSaved={(savedTx) => {
+          if (pendingReconcileExternalId && savedTx.type === TransactionType.TRANSFER) {
+            const externalId = pendingReconcileExternalId;
+            setPendingReconcileExternalId(undefined);
+            void fetch('/api/sync/gmail/reconcile', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ externalId, action: 'complete_card_payment', txId: savedTx.id }),
+              signal: AbortSignal.timeout(15_000),
+            }).then(() => {
+              if (typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
+            }).catch(() => {});
+          }
+        }}
       />
 
       <SmartPasteModal
