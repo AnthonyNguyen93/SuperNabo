@@ -10,7 +10,7 @@ import { formatDisplayDate, formatVND, getMemberLabel } from '@/lib/utils/format
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import {
   ArrowRightLeft, Search, Trash2, Sparkles, PlusCircle, Calendar as CalendarIcon,
-  List, Users, Flame, Edit3, PiggyBank, ChevronDown, ChevronRight, ChevronsUpDown,
+  List, ListFilter, Users, Flame, Edit3, PiggyBank, ChevronDown, ChevronRight, ChevronsUpDown,
 } from 'lucide-react';
 import { getDaysInMonth, startOfMonth, getDay } from 'date-fns';
 import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
@@ -31,7 +31,6 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
     selectedMonth,
     selectedYear,
     includeResale,
-    setIncludeResale,
   } = useFinanceStore();
 
   const [filterType, setFilterType] = useState<'ALL' | TransactionType>('ALL');
@@ -40,6 +39,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'LIST' | 'CALENDAR'>('LIST');
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  React.useEffect(() => setSelectedDay(null), [selectedMonth, selectedYear]);
+  const activeFilters = [filterType, filterMember, filterWallet].filter(value => value !== 'ALL').length;
   const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
   const [dayExpandedOverrides, setDayExpandedOverrides] = useState<Record<string, boolean>>({});
 
@@ -108,7 +109,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center space-x-2.5">
           <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-            Lịch Sử Giao Dịch
+            Lịch sử giao dịch
           </h3>
           <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
             {filteredTransactions.length} GD
@@ -116,7 +117,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           {selectedDay !== null && (
             <button
               onClick={() => setSelectedDay(null)}
-              className="min-h-[30px] text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-primary-100 text-primary-700 hover:bg-primary-200 flex items-center space-x-1 cursor-pointer"
+              className="min-h-11 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-primary-100 text-primary-700 hover:bg-primary-200 flex items-center space-x-1 cursor-pointer"
             >
               <span>Ngày {selectedDay} ✕</span>
             </button>
@@ -128,7 +129,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           <button
             type="button"
             onClick={() => { setViewMode('LIST'); setSelectedDay(null); }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
+            className={`min-h-11 flex-1 justify-center px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
               viewMode === 'LIST'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -140,7 +141,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
           <button
             type="button"
             onClick={() => setViewMode('CALENDAR')}
-            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
+            className={`min-h-11 flex-1 justify-center px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
               viewMode === 'CALENDAR'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -152,127 +153,132 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
         </div>
       </div>
 
-      {!includeResale && transactions.some(transaction => transaction.flowType === 'RESALE' &&
-        transaction.date?.slice(0, 7) === `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`) &&
-        <button type="button" className="min-h-10 rounded-xl border border-primary-400 px-3 text-sm font-semibold text-primary-700 dark:text-primary-300"
-          onClick={() => { setIncludeResale(true); setFilterMember('ALL'); setFilterWallet('ALL'); setFilterType('ALL'); setSearchQuery(''); setSelectedDay(null); setViewMode('LIST'); }}>
-          Xem giao dịch mua bán máy
-        </button>}
-
-      <label className="flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
-        <select value={filterWallet} onChange={event => setFilterWallet(event.target.value)}
-          className="min-h-11 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900">
-          <option value="ALL">Tất cả ví và thẻ</option>
-          {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
-        </select>
-      </label>
-
-      {/* 2. Bộ Lọc Thành Viên */}
-      <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
-        <span className="text-xs font-black text-slate-500 shrink-0 mr-1 flex items-center space-x-1">
-          <Users className="w-4 h-4" />
-          <span>Thành viên:</span>
-        </span>
-        <button
-          type="button"
-          onClick={() => setFilterMember('ALL')}
-            aria-pressed={filterMember === 'ALL'}
-          className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
-            filterMember === 'ALL'
-              ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
-              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          Tất cả
-        </button>
-        {members.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            onClick={() => setFilterMember(m.id)}
-            aria-pressed={filterMember === m.id}
-            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border flex items-center space-x-1.5 ${
-              filterMember === m.id
-                ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span>{m.avatar || '👤'}</span>
-            <span>{m.name}</span>
-          </button>
-        ))}
+      {/* Ô Tìm Kiếm (Flat White) */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          aria-label="Tìm giao dịch" placeholder="Tìm giao dịch…"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-semibold"
+        />
       </div>
+      <details className="flat-card px-4 py-1">
+        <summary className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+          <ListFilter size={17} />Lọc giao dịch {activeFilters > 0 && `(${activeFilters})`}
+          <ChevronDown size={17} className="ml-auto" />
+        </summary>
+        <div className="space-y-3 pb-3">
+          <label className="flex flex-wrap items-center gap-2 text-sm">Lọc theo ví
+            <select value={filterWallet} onChange={event => setFilterWallet(event.target.value)}
+              className="min-h-11 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900">
+              <option value="ALL">Tất cả ví và thẻ</option>
+              {wallets.filter(wallet => !RETIRED_WALLET_IDS.includes(wallet.id)).map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+            </select>
+          </label>
 
-      {/* 3. Search & Type Filters */}
-      <div className="space-y-2.5">
-        <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setFilterType('ALL')}
-            aria-pressed={filterType === 'ALL'}
-            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
-              filterType === 'ALL'
-                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Tất cả loại
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType(TransactionType.EXPENSE)}
-            aria-pressed={filterType === TransactionType.EXPENSE}
-            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
-              filterType === TransactionType.EXPENSE
-                ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Chi tiêu
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType(TransactionType.INCOME)}
-            aria-pressed={filterType === TransactionType.INCOME}
-            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
-              filterType === TransactionType.INCOME
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Thu nhập
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType(TransactionType.TRANSFER)}
-            aria-pressed={filterType === TransactionType.TRANSFER}
-            className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
-              filterType === TransactionType.TRANSFER
-                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Trả thẻ / Chuyển
+          {/* 2. Bộ Lọc Thành Viên */}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="text-xs font-black text-slate-500 shrink-0 mr-1 flex items-center space-x-1">
+              <Users className="w-4 h-4" />
+              <span>Thành viên:</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setFilterMember('ALL')}
+                aria-pressed={filterMember === 'ALL'}
+              className={`min-h-11 px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all break-words max-w-full cursor-pointer active:scale-95 border ${
+                filterMember === 'ALL'
+                  ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              Tất cả
+            </button>
+            {members.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setFilterMember(m.id)}
+                aria-pressed={filterMember === m.id}
+                className={`min-h-11 px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all break-words max-w-full cursor-pointer active:scale-95 border flex items-center space-x-1.5 ${
+                  filterMember === m.id
+                    ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span>{m.avatar || '👤'}</span>
+                <span>{m.name}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* 3. Search & Type Filters */}
+          <div className="space-y-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setFilterType('ALL')}
+                aria-pressed={filterType === 'ALL'}
+                className={`min-h-11 px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all break-words max-w-full cursor-pointer active:scale-95 border ${
+                  filterType === 'ALL'
+                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-xs'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Tất cả
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterType(TransactionType.EXPENSE)}
+                aria-pressed={filterType === TransactionType.EXPENSE}
+                className={`min-h-11 px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all break-words max-w-full cursor-pointer active:scale-95 border ${
+                  filterType === TransactionType.EXPENSE
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Chi tiêu
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterType(TransactionType.INCOME)}
+                aria-pressed={filterType === TransactionType.INCOME}
+                className={`min-h-11 px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all break-words max-w-full cursor-pointer active:scale-95 border ${
+                  filterType === TransactionType.INCOME
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Thu nhập
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterType(TransactionType.TRANSFER)}
+                aria-pressed={filterType === TransactionType.TRANSFER}
+                className={`min-h-11 px-2 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all break-words max-w-full cursor-pointer active:scale-95 border ${
+                  filterType === TransactionType.TRANSFER
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Trả thẻ / Chuyển
+              </button>
+            </div>
+
+            <dl aria-label="Tổng theo bộ lọc" aria-live="polite" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
+              <div className="min-w-0"><dt>Thu theo bộ lọc</dt><dd className="break-words font-bold text-emerald-700 dark:text-emerald-300">{formatVND(totals.income)}</dd></div>
+              <div className="min-w-0"><dt>Chi theo bộ lọc</dt><dd className="break-words font-bold text-rose-700 dark:text-rose-300">{formatVND(totals.expense)}</dd></div>
+              {filterType === TransactionType.TRANSFER && <div className="col-span-2"><dt>Chuyển theo bộ lọc</dt><dd className="font-bold">{formatVND(totals.transfers)}</dd></div>}
+            </dl>
+          </div>
+          <button type="button" className="min-h-11 text-sm font-bold text-primary-700 dark:text-primary-300"
+            onClick={() => { setFilterMember('ALL'); setFilterWallet('ALL'); setFilterType('ALL'); setSearchQuery(''); setSelectedDay(null); }}>
+            Xóa bộ lọc
           </button>
         </div>
-
-        <dl aria-label="Tổng theo bộ lọc" aria-live="polite" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-900">
-          <div className="min-w-0"><dt>Thu theo bộ lọc</dt><dd className="break-words font-bold text-emerald-700 dark:text-emerald-300">{formatVND(totals.income)}</dd></div>
-          <div className="min-w-0"><dt>Chi theo bộ lọc</dt><dd className="break-words font-bold text-rose-700 dark:text-rose-300">{formatVND(totals.expense)}</dd></div>
-          {filterType === TransactionType.TRANSFER && <div className="col-span-2"><dt>Chuyển theo bộ lọc</dt><dd className="font-bold">{formatVND(totals.transfers)}</dd></div>}
-        </dl>
-        {/* Ô Tìm Kiếm (Flat White) */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Tìm kiếm giao dịch (Highlands, Winmart, Lương...)"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-semibold"
-          />
-        </div>
-      </div>
+      </details>
 
       {/* 4. Calendar View */}
       {viewMode === 'CALENDAR' && (
@@ -381,12 +387,12 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
             {allDayKeys.length > 1 && (
               <div className="flex items-center justify-between gap-2 px-1">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Nhóm theo tháng & ngày ({allDayKeys.length} ngày có giao dịch)
+                  {allDayKeys.length} ngày có giao dịch
                 </span>
                 <button
                   type="button"
                   onClick={handleToggleAllGroups}
-                  className="min-h-9 px-3 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                  className="min-h-11 px-3 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
                 >
                   <ChevronsUpDown className="w-3.5 h-3.5" />
                   <span>{anyDayExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
@@ -606,7 +612,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                                           </span>
                                         </div>
 
-                                        <div className="hidden sm:flex items-center space-x-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                        {!tx.phoneTradeId && !tx.phoneTradeRole && <div className="hidden sm:flex items-center space-x-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                           {onEditTransaction && (
                                             <button
                                               type="button"
@@ -630,7 +636,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ onOpenAd
                                           >
                                             <Trash2 className="w-4 h-4" />
                                           </button>
-                                        </div>
+                                        </div>}
                                       </div>
                                     </div>
                                   );

@@ -270,6 +270,7 @@ async function run() {
       'gmail:cp-manual-ui': buildReconcileItem({
         externalId: 'gmail:cp-manual-ui',
         receiptKeys: ['gmail:cp-manual-ui', 'uid:cp-manual-ui'],
+        alert: { bankCode: 'MB', amount: 900000, currency: 'VND', direction: 'CREDIT' },
         bankCode: 'MB',
         walletId: 'w-mb-visa',
         occurredAt: '2026-12-27T09:00:00+07:00',
@@ -279,7 +280,22 @@ async function run() {
         at: '2026-12-27T09:00:00+07:00',
       }),
     };
-    const done = await resolveReconcileItem('FAM', 'gmail:cp-manual-ui', 'complete_card_payment', { txId: 'tx-ui-123' });
+    const complete = () => resolveReconcileItem('FAM', 'gmail:cp-manual-ui', 'complete_card_payment', { txId: 'tx-ui-123' });
+    const payment = { id: 'tx-ui-123', type: TransactionType.TRANSFER, walletId: 'w-mb',
+      toWalletId: 'w-mb-visa', amount: 900000, date: '2026-12-27' };
+    await assert.rejects(complete, /cloud/);
+    for (const invalid of [{amount: 100}, {toWalletId: 'other'}, {type: 'EXPENSE'}, {triageStatus: 'PENDING_TRIAGE'}]) {
+      db.data.transactions.push({...payment, ...invalid});
+      await assert.rejects(complete, /cloud/);
+      db.data.transactions.pop();
+      assert.ok(db.data.bankAutomation.reconcileQueue['gmail:cp-manual-ui']);
+      assert.equal(db.data.bankAutomation.processedMessageIds['uid:cp-manual-ui'], undefined);
+    }
+    db.data.transactions.push(payment);
+    const before = JSON.stringify([db.data.wallets, db.data.transactions]);
+    const done = await complete();
+    assert.equal((await complete()).status, 'matched');
+    assert.equal(JSON.stringify([db.data.wallets, db.data.transactions]), before);
     assert.equal(done.status, 'matched');
     assert.equal(db.data.bankAutomation.reconcileQueue['gmail:cp-manual-ui'], undefined);
     assert.equal(db.data.bankAutomation.processedMessageIds['gmail:cp-manual-ui'], 'tx-ui-123');

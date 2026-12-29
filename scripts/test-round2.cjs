@@ -228,9 +228,20 @@ const rule = (rewardUnit, capAmount, capPeriod = 'STATEMENT_CYCLE') => ({
   assert.equal(result.totalExpense, 200);
   assert.equal(result.savingsContributions, 0);
   assert.equal(store.getState().getMonthlySummary(2026, 11).totalExpense, 3_000_000);
-  const prior = store.getState().transactions.length;
-  assert.equal(store.getState().savePhoneLedger({ ...phone, id: 'case2', purchased: '2026-11-29', sold: '2026-12-01' }, () => false), false);
-  assert.equal(store.getState().transactions.length, prior);
+  // Archived rows are still counted, but no screen or store action can post or unlink an entry.
+  assert.equal(store.getState().savePhoneLedger, undefined);
+  assert.equal(store.getState().deletePhoneEntries, undefined);
+  const idOnly = { ...plan.writes[0], id: 'legacy-id-only', phoneTradeRole: undefined };
+  const archivedRows = [...allRows, idOnly];
+  store.setState({ transactions: archivedRows });
+  for (const row of [...plan.writes, ...posted.writes, idOnly]) {
+    store.getState().updateTransaction(row.id, { amount: 123 });
+    store.getState().deleteTransaction(row.id);
+    assert.equal(store.getState().transactions.find(tx => tx.id === row.id), row);
+    assert.throws(() => store.getState().deleteWallet(row.walletId), /liên kết cũ/);
+  }
+  assert.equal(store.getState().transactions, archivedRows);
+  assert.equal(store.getState().wallets, wallets);
   const linkedSaleDeletion = planPhoneDeletion(recognizedPhone, allRows, plan.writes.find(tx => tx.phoneTradeRole === 'sale'));
   assert.equal(linkedSaleDeletion.ids.size, 2);
   assert.equal(linkedSaleDeletion.phone.saleTransactionId, undefined);
@@ -238,13 +249,12 @@ const rule = (rewardUnit, capAmount, capPeriod = 'STATEMENT_CYCLE') => ({
   assert.equal(linkedSaleDeletion.phone.linkedTransactionId, plan.phone.linkedTransactionId);
   const fullDeletion = planPhoneDeletion(recognizedPhone, allRows);
   assert.equal(fullDeletion.ids.size, 3);
-  let completed = false;
-  store.getState().deletePhoneEntries(fullDeletion.ids, () => ({ rollback() { assert.fail('unexpected rollback'); }, commit() { completed = true; } }));
-  assert.ok(completed);
-  assert.equal(store.getState().transactions.length, allRows.length - 3);
-  assert.equal(store.getState().wallets.find(w => w.id === jcb.id).balance,
-    recalculateWalletBalances(wallets, allRows.filter(tx => !fullDeletion.ids.has(tx.id))).find(w => w.id === jcb.id).balance);
-  const mergedAfterDelete = mergeFullState(store.getState(), { wallets, transactions: allRows });
+  // A deletion from a previous app version still wins against an older device.
+  const mergedAfterDelete = mergeFullState({
+    ...store.getState(),
+    transactions: allRows.filter(row => !fullDeletion.ids.has(row.id)),
+    deletedTxIds: Object.fromEntries([...fullDeletion.ids].map(id => [id, '2027-01-01T00:00:00Z'])),
+  }, { wallets, transactions: allRows });
   assert.equal(mergedAfterDelete.transactions.length, allRows.length - 3, 'stale copy cannot resurrect a deleted phone movement');
   console.log('PASS: Round 2 logout, parser, profile activation, shared limits, cashback, free cash, report scopes and idempotent phone ledger.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

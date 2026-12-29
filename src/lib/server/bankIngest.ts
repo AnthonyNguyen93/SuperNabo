@@ -862,11 +862,24 @@ export async function resolveReconcileItem(familyCode: string, externalId: strin
     return CloudDbManager.updateFamilyData<{ status: string; tx?: Transaction }>(familyCode, current => {
       const automation = current.bankAutomation || {};
       const item = automation.reconcileQueue?.[externalId];
-      if (!item) return { result: { status: 'matched' } };
+      if (!item) {
+        if (opts?.txId && automation.processedMessageIds?.[externalId] === opts.txId) {
+          return { result: { status: 'matched' } };
+        }
+        throw Error('Khoản đối chiếu đã thay đổi. Hãy tải lại Hộp chờ.');
+      }
+      // Chỉ xác nhận thư sau khi giao dịch tương ứng đã có trên cloud.
+      // Không sửa số dư hoặc ghi trả sao kê lần nữa tại bước này.
+      const payment = opts?.txId && current.transactions.find(tx => tx.id === opts.txId);
+      if (!payment || item.reason !== 'card_payment' || !item.walletId ||
+          payment.type !== TransactionType.TRANSFER || payment.toWalletId !== item.walletId ||
+          payment.amount !== item.amount || payment.triageStatus === 'PENDING_TRIAGE') {
+        throw Error('Chưa tìm thấy giao dịch trả đúng thẻ và số tiền trên cloud.');
+      }
       const { [externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
       const { [externalId]: _failed, ...remainingFailed } = automation.failedMessageIds || {};
       const { [externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
-      const marker = opts?.txId || 'card_payment_recorded';
+      const marker = payment.id;
       const updated = withLog({
         ...automation,
         reconcileQueue: remainingQueue,

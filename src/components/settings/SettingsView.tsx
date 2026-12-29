@@ -1,6 +1,6 @@
 'use client';
 
-import type { Category, Transaction } from '@/types';
+import type { Category } from '@/types';
 import { GmailSettings } from './GmailSettings';
 import { WalletDialog } from '@/components/wallets/WalletDialog';
 import { matchesStoredFamily } from '@/lib/utils/familyStorage';
@@ -9,8 +9,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import { DataSnapshot, useFinanceStore } from '@/store/useFinanceStore';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { ProductPrices } from './ProductPrices';
-import type { useNotebookCloud } from './useNotebookCloud';
+import { NotebookSyncPanel } from './NotebookSyncPanel';
+import { useNotebookCloud } from './useNotebookCloud';
 import type { Notebook } from '@/lib/utils/phoneNotebook';
 import { categoryDisplayName, DEVICE_MEMBER_KEY, resolveDeviceMember } from '@/lib/utils/memberPresentation';
 import { MemberProfile } from '@/types';
@@ -51,7 +51,7 @@ import {
   Send,
 } from 'lucide-react';
 
-export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnType<typeof useNotebookCloud>; openNotebook?: boolean; focusTrade?: string; bankTransaction?: Transaction; onOpenTriage?: () => void }> = ({ openAccess, notebookSync, openNotebook, focusTrade, bankTransaction, onOpenTriage }) => {
+export const SettingsView: React.FC<{ openAccess: boolean; onOpenTriage?: () => void }> = ({ openAccess, onOpenTriage }) => {
   const {
     familySyncCode,
     fetchFromCloud,
@@ -76,6 +76,9 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
     updateMember,
     deleteMember,
   } = useFinanceStore();
+  // Read legacy backup metadata only when explicitly opening data management.
+  const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
+  const notebookSync = useNotebookCloud('notebook', isDataManagementExpanded);
   const stageNotebook = useRef(notebookSync.stageRestore);
   stageNotebook.current = notebookSync.stageRestore;
 
@@ -112,7 +115,6 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
   }
 
   const [isCloudSyncExpanded, setIsCloudSyncExpanded] = useState(false);
-  const [isDataManagementExpanded, setIsDataManagementExpanded] = useState(false);
   const [isMembersExpanded, setIsMembersExpanded] = useState(false);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
@@ -202,7 +204,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
 
   const handleExport = () => {
     if (!notebookSync.loaded || notebookSync.status === 'loading') {
-      setNotice('Chưa đọc được Máy mua bán. Hãy tải lại trước khi xuất bản sao lưu đầy đủ.');
+      setNotice('Chưa đọc được dữ liệu lưu trữ cũ. Hãy tải lại trước khi xuất bản sao lưu đầy đủ.');
       return;
     }
     const jsonStr = exportDataJSON(notebookSync.data as Notebook);
@@ -294,7 +296,6 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
 
   return (
     <div className="space-y-4">
-      <ProductPrices openNotebook={openNotebook} focusTrade={focusTrade} bankTransaction={bankTransaction} sync={notebookSync}/>
       <GmailSettings onOpenTriage={onOpenTriage} />
       {!openAccess && <button type="button" onClick={lockApp}
         className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700">Khóa ứng dụng</button>}
@@ -351,28 +352,17 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
       )}
 
       {/* 1. Chuông & Thông Báo Tức Thì Trên iPhone (Web Push) */}
-      <div className="flat-card rounded-2xl p-4 sm:p-5 border border-primary-200/50 dark:border-primary-800/40 bg-gradient-to-br from-primary-50/50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-primary-950/20 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary-600 text-white flex items-center justify-center shadow-md shadow-primary-500/20">
-              <BellRing className="w-5 h-5 animate-pulse" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Thông Báo Tức Thì Trên iPhone
-                </h3>
-                <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-950/70 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800">
-                  Web Push
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Nhận tin khi thành viên trong gia đình thêm giao dịch hoặc sửa số tiền
-              </p>
-            </div>
-          </div>
-        </div>
-
+      <details className="flat-card group p-4 sm:p-5">
+        <summary className="flex min-h-11 items-center gap-3">
+          <BellRing size={20} className="shrink-0 text-primary-700 dark:text-primary-300" />
+          <span className="flex-1">
+            <strong>Thông báo trên thiết bị</strong>
+            <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+              {isPushSubscribed ? 'Đã bật thông báo' : pushStatus === 'denied' ? 'Đã chặn trong trình duyệt' : 'Chưa bật thông báo'}
+            </span>
+          </span>
+          <ChevronDown size={18} className="group-open:rotate-180" />
+        </summary>
         {/* Trạng thái hiện tại */}
         <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 space-y-3">
           <div className="flex items-center justify-between">
@@ -496,7 +486,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
             </div>
           )}
         </div>
-      </div>
+      </details>
 
       {/* 2. Quản Lý Dữ Liệu & Sao Lưu (Mặc định thu gọn) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
@@ -508,10 +498,10 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
         >
           <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-              <span>Quản Lý & Sao Lưu Dữ Liệu</span>
+              <span>Sao lưu và quản lý dữ liệu</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Nạp dữ liệu mẫu, làm sạch về 0đ hoặc xuất/nhập file sao lưu JSON • Chạm để {isDataManagementExpanded ? 'thu gọn' : 'mở rộng'}
+              Xuất, nhập và khôi phục bản sao lưu JSON
             </p>
           </div>
           <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
@@ -521,6 +511,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
 
         {isDataManagementExpanded && (
           <div className="space-y-4 pt-2 animate-slide-up">
+            <NotebookSyncPanel sync={notebookSync} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {/* Nạp Dữ Liệu Mẫu */}
               <button
@@ -642,7 +633,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
         )}
       </div>
 
-      {/* 4. Quản Lý Thành Viên & Vai Trò (Mặc định thu gọn) */}
+      {/* 4. Thành viên (Mặc định thu gọn) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <button
           type="button"
@@ -656,10 +647,10 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Quản Lý Thành Viên & Vai Trò ({members.length})
+                Thành viên ({members.length})
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                Tùy chỉnh tên, emoji đại diện và màu sắc cho Gia đình • Chạm để {isMembersExpanded ? 'thu gọn' : 'mở rộng'}
+                Tên, ảnh đại diện và màu sắc
               </p>
             </div>
           </div>
@@ -775,7 +766,7 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
         )}
       </div>
 
-      {/* 5. Quản Lý Danh Mục (Mặc định thu gọn) */}
+      {/* 5. Danh mục (Mặc định thu gọn) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs space-y-4">
         <button
           type="button"
@@ -785,10 +776,10 @@ export const SettingsView: React.FC<{ openAccess: boolean; notebookSync: ReturnT
         >
           <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900 dark:text-white mb-0.5">
-              Quản Lý Danh Mục ({categories.length})
+              Danh mục ({categories.length})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Tùy chỉnh danh mục chi tiêu & thu nhập kèm từ khóa nhận diện tự động • Chạm để {isCategoriesExpanded ? 'thu gọn' : 'mở rộng'}
+              Thu, chi và từ khóa nhận diện tự động
             </p>
           </div>
           <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">

@@ -1,10 +1,8 @@
 'use client';
 
-import { useNotebookCloud } from '@/components/settings/useNotebookCloud';
 import { CreditCardWidget } from '@/components/dashboard/CreditCardWidget';
-import { planPhoneDeletion } from '@/lib/utils/phoneLedger';
-import type { Notebook } from '@/lib/utils/phoneNotebook';
 
+import { ChevronDown, CreditCard, Gauge } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
 import { PasscodeGate } from '@/components/navigation/PasscodeGate';
 import { WalletDialog } from '@/components/wallets/WalletDialog';
@@ -29,8 +27,21 @@ import { WithdrawCashModal } from '@/components/transactions/WithdrawCashModal';
 import { Transaction, TransactionType, Wallet, WalletType } from '@/types';
 import { RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { useFinanceStore } from '@/store/useFinanceStore';
-import { setupGlobalTapSounds, unlockAudioEngine } from '@/lib/utils/soundAndHaptics';
+import { setupGlobalTapSounds } from '@/lib/utils/soundAndHaptics';
 import { registerPushServiceWorker, autoSyncSubscriptionIfNeeded } from '@/lib/utils/pushClient';
+
+// addTransaction starts an asynchronous push, potentially queued behind another write.
+function waitForCloudWrite() {
+  if (!useFinanceStore.getState().pendingCloudWrite) return Promise.resolve(true);
+  return new Promise<boolean>(resolve => {
+    const finish = (ok: boolean) => { clearTimeout(timer); unsubscribe(); resolve(ok); };
+    const timer = setTimeout(() => finish(false), 45000);
+    const unsubscribe = useFinanceStore.subscribe(state => {
+      if (!state.pendingCloudWrite) finish(true);
+      else if (!state.isSyncing && state.syncStatus === 'offline') finish(false);
+    });
+  });
+}
 
 export default function Home() {
   return <PasscodeGate>{openAccess => <FinanceHome openAccess={openAccess} />}</PasscodeGate>;
@@ -39,11 +50,8 @@ export default function Home() {
 function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
-  const [notebook, setNotebook] = useState<{ tradeId?: string; transaction?: Transaction } | null>(null);
-  function openNotebook(tradeId?: string, transaction?: Transaction) {
-    setNotebook({ tradeId, transaction });
-    setActiveTab('settings');
-    setIsWalletDetailOpen(false);
+  function navigate(tab: NavTab) {
+    setActiveTab(tab);
     window.scrollTo(0, 0);
   }
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -54,7 +62,6 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingId, setDeletingId] = useState<string>();
   const [deleteError, setDeleteError] = useState('');
-  const notebookSync = useNotebookCloud('notebook');
   function openDelete(id?: string) { setDeleteError(''); setDeletingId(id); }
 
   // Wallet detail popup state
@@ -69,9 +76,27 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   const [addModalAmount, setAddModalAmount] = useState<number | undefined>();
   const [addModalDate, setAddModalDate] = useState<string | undefined>();
   const [addModalNote, setAddModalNote] = useState<string | undefined>();
+  const [paymentNotice, setPaymentNotice] = useState('');
+  async function completePayment(externalId: string, saved: Transaction) {
+    setPaymentNotice('Đã ghi giao dịch trên thiết bị. Đang đối chiếu Gmail…');
+    try {
+      if (!await waitForCloudWrite()) throw Error();
+      const response = await fetch('/api/sync/gmail/reconcile', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ externalId, action: 'complete_card_payment', txId: saved.id }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok || !(await response.json()).success) throw Error();
+      setPaymentNotice('');
+    } catch {
+      setPaymentNotice('Đã ghi giao dịch trên thiết bị nhưng chưa xác nhận được thư. Đồng bộ và kiểm tra Hộp chờ trước khi ghi lại để tránh trùng.');
+    } finally {
+      window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
+    }
+  }
   const [pendingReconcileExternalId, setPendingReconcileExternalId] = useState<string | undefined>();
 
-  const { wallets, transactions, categories, members, selectedMonth, selectedYear, includeResale, deleteTransaction, deletePhoneEntries, fetchFromCloud } = useFinanceStore();
+  const { wallets, transactions, categories, members, selectedMonth, selectedYear, includeResale, deleteTransaction, fetchFromCloud } = useFinanceStore();
   const deleting = transactions.find(transaction => transaction.id === deletingId);
   const budgets = categories.filter(category => category.type === TransactionType.EXPENSE && (category.monthlyBudget || 0) > 0);
   // Chi tiêu tháng đã chọn theo từng danh mục có hạn mức (cùng cách tính với
@@ -83,7 +108,6 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   useEffect(() => {
     setMounted(true);
     setupGlobalTapSounds();
-    unlockAudioEngine();
     registerPushServiceWorker();
 
     // Đồng bộ theme sáng/tối chuẩn xác theo state
@@ -165,7 +189,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   };
 
   const handleOpenEditModal = (tx: Transaction) => {
-    if (tx.phoneTradeId) { openNotebook(tx.phoneTradeId); return; }
+    if (tx.phoneTradeId || tx.phoneTradeRole) return;
     setEditingTransaction(tx);
     setIsAddModalOpen(true);
   };
@@ -208,39 +232,45 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
-      {/* Top Header */}
-      <Header onOpenSmartPaste={() => setIsSmartPasteOpen(true)} />
-
-      {/* Main Content Area (Responsive max-w-4xl centered) */}
-      <main className={`flex-1 w-full mx-auto px-4 pt-4 pb-safe-nav ${activeTab === 'dashboard' ? 'max-w-7xl' : 'max-w-4xl'}`}>
-        {process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true' && <p role="status" className="p-3 mb-4 rounded-xl border border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200">BẢN PREVIEW — Dữ liệu thử riêng, mở trực tiếp để kiểm tra.</p>}
+    <div className="min-h-dvh">
+      <Header onOpenSmartPaste={() => setIsSmartPasteOpen(true)}>
+        <BottomNav activeTab={activeTab} onTabChange={navigate}
+          onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)} />
+      </Header>
+      <main className={`mx-auto w-full px-4 pt-4 pb-safe-nav sm:px-6 sm:pt-6 ${activeTab === 'dashboard' ? 'max-w-6xl' : 'max-w-5xl'}`}>
+        <div className={activeTab === 'dashboard' ? 'sr-only' : 'mb-4 flex flex-wrap items-center justify-between gap-2'}>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {{ dashboard: 'Tổng quan', wallets: 'Ví & Thẻ', reports: `Báo cáo tháng ${selectedMonth}/${selectedYear}`, settings: 'Cài đặt' }[activeTab]}
+          </h1>
+        </div>
+        {paymentNotice && <div role="status" className="mb-3 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950">{paymentNotice}</div>}
         {negativeWallets.length > 0 && <div role="status" className="mb-4 break-words rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           <span className="font-semibold">Ví đang âm</span> · {negativeWallets.map(wallet => `${wallet.name} ${formatVND(wallet.balance)}`).join(', ')}
         </div>}
         {activeTab === 'dashboard' && (
-          <div className="grid min-w-0 gap-5 animate-fade-in lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-6">
             <div className="min-w-0 space-y-5">
-              <SummaryCards onNavigateTab={setActiveTab} />
-              <DashboardScanCard />
-              <RecentTransactions onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
-                onEditTransaction={handleOpenEditModal} onViewTransaction={handleOpenDetailModal} onDeleteTransaction={openDelete} />
+              <SummaryCards onNavigateTab={navigate} onPaste={() => setIsSmartPasteOpen(true)}
+                onTransfer={() => handleOpenAddModal(TransactionType.TRANSFER)} />
             </div>
-            <aside className="space-y-4 lg:col-start-2 lg:row-start-1" aria-label="Hộp chờ, nhắc hạn và ngân sách">
-              <div id="hop-cho" className="scroll-mt-20" tabIndex={-1}>
+            <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1" aria-label="Hộp chờ, nhắc hạn và ngân sách">
+              <DashboardScanCard />
+              <div id="hop-cho" tabIndex={-1}>
                 <BankTriageInbox
-                  onNotebook={tx => openNotebook(undefined, tx)}
                   onOpenCardPayment={(cardId, amount, date, note, externalId) => handlePayCreditCard(cardId, amount, date, note, externalId)}
                 />
               </div>
-              <details open className="rounded-2xl border p-3 lg:p-4">
-                <summary className="cursor-pointer font-bold">Nhắc hạn thẻ</summary>
+              <details open id="card-reminders" className="flat-card group px-4 py-2 sm:px-5">
+                <summary className="flex min-h-12 items-center gap-2 font-bold">
+                  <CreditCard size={20} className="text-primary-600 dark:text-primary-300" />Nhắc hạn thẻ
+                  <ChevronDown size={18} className="ml-auto group-open:rotate-180" />
+                </summary>
                 <div className="mt-3"><CreditCardWidget onPayCard={handlePayCreditCard}
                   onSelectCardForDetail={handleSelectWalletForDetail} /></div>
-                <button type="button" className="mt-2 text-sm underline" onClick={() => setActiveTab('wallets')}>Mở Ví &amp; Thẻ</button>
+                <button type="button" className="mt-2 min-h-11 text-sm font-semibold text-primary-700 dark:text-primary-300" onClick={() => navigate('wallets')}>Mở Ví &amp; Thẻ</button>
               </details>
-              <section className="rounded-2xl border p-3 lg:p-4">
-                <h2 className="font-bold">Ngân sách tháng</h2>
+              <section className="flat-card px-5 py-4">
+                <h2 className="mb-2 flex items-center gap-2 font-bold"><Gauge size={20} className="text-primary-600 dark:text-primary-300" />Ngân sách tháng {selectedMonth}</h2>
                 {budgets.length === 0 ? (
                   <p className="text-sm">Chưa đặt hạn mức cho danh mục nào.</p>
                 ) : (
@@ -258,16 +288,18 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
                     })}
                   </ul>
                 )}
-                <button type="button" className="mt-2 text-sm underline" onClick={() => setActiveTab('reports')}>Mở Báo cáo và Hạn mức ngân sách</button>
+                <button type="button" className="mt-2 min-h-11 text-sm font-semibold text-primary-700 dark:text-primary-300" onClick={() => navigate('reports')}>Mở Báo cáo và Hạn mức ngân sách</button>
               </section>
             </aside>
+            <section id="history" className="min-w-0 lg:col-start-1">
+              <RecentTransactions onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
+                onEditTransaction={handleOpenEditModal} onViewTransaction={handleOpenDetailModal} onDeleteTransaction={openDelete} />
+            </section>
           </div>
         )}
 
         {activeTab === 'wallets' && (
           <div className="animate-fade-in">
-            <button type="button" className="mb-3 rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white"
-              onClick={() => openNotebook()}>Mở Máy mua bán</button>
             <CardDraftPreview>{(cards, count, controls) => <WalletList
               additionalCards={cards}
               additionalCreditCount={count}
@@ -289,20 +321,13 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
         {activeTab === 'settings' && (
           <div className="animate-fade-in">
-            <SettingsView notebookSync={notebookSync} openAccess={openAccess} openNotebook={Boolean(notebook)} focusTrade={notebook?.tradeId} bankTransaction={notebook?.transaction} onOpenTriage={() => {
+            <SettingsView openAccess={openAccess} onOpenTriage={() => {
               setActiveTab('dashboard');
               window.setTimeout(() => document.getElementById('hop-cho')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
             }} />
           </div>
         )}
       </main>
-
-      {/* Fixed Mobile-first Bottom Navigation Bar */}
-      <BottomNav
-        activeTab={activeTab}
-        onTabChange={tab => { setNotebook(null); setActiveTab(tab); }}
-        onOpenAddModal={() => handleOpenAddModal(TransactionType.EXPENSE)}
-      />
 
       {/* Modals */}
       <TransactionFormModal
@@ -324,18 +349,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
         editingTransaction={editingTransaction}
         onDeleteTransaction={openDelete}
         onTransactionSaved={(savedTx) => {
-          if (pendingReconcileExternalId && savedTx.type === TransactionType.TRANSFER) {
-            const externalId = pendingReconcileExternalId;
-            setPendingReconcileExternalId(undefined);
-            void fetch('/api/sync/gmail/reconcile', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ externalId, action: 'complete_card_payment', txId: savedTx.id }),
-              signal: AbortSignal.timeout(15_000),
-            }).then(() => {
-              if (typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
-            }).catch(() => {});
-          }
+          if (pendingReconcileExternalId) void completePayment(pendingReconcileExternalId, savedTx);
         }}
       />
 
@@ -378,31 +392,12 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
         <div className="mt-4 space-y-4">
           <p className="break-words">{deleting.note || 'Giao dịch'} · {formatVND(deleting.amount)}</p>
           <p className="text-sm">Số dư và báo cáo sẽ được cập nhật sau khi xóa.</p>
-          {deleting.phoneTradeRole && <p className="text-sm">Máy vẫn còn trong sổ. {deleting.phoneTradeRole === 'sale' ? 'Liên kết tiền bán và phần lãi đã chốt sẽ bị xóa.' : 'Liên kết giao dịch này sẽ bị xóa.'}</p>}
           {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className="min-h-11 rounded-xl border px-4" onClick={() => setDeletingId(undefined)}>Hủy</button>
             <button type="button" className="min-h-11 rounded-xl bg-rose-700 px-4 font-semibold text-white" onClick={() => {
               try {
-                const book = notebookSync.data as Notebook;
-                const phone = book.trades.find(row => row.id === deleting.phoneTradeId ||
-                  [row.linkedTransactionId, row.saleTransactionId, row.profitTransactionId].includes(deleting.id));
-                if (phone) {
-                  const plan = planPhoneDeletion(phone, transactions, deleting);
-                  deletePhoneEntries(plan.ids, () => notebookSync.stageRestore({
-                    ...book, trades: book.trades.map(row => row.id === phone.id ? plan.phone! : row),
-                  }, 'Đã gỡ liên kết trên thiết bị, đang chờ đồng bộ.'));
-                } else if (deleting.phoneTradeId) {
-                  if (!notebookSync.ready || notebookSync.status !== 'synced') throw Error('Đợi sổ máy đồng bộ rồi thử lại.');
-                  const ids = new Set([deleting.id]);
-                  if (deleting.phoneTradeRole === 'sale') {
-                    transactions.filter(tx => tx.phoneTradeId === deleting.phoneTradeId && tx.phoneTradeRole === 'profit')
-                      .forEach(tx => ids.add(tx.id));
-                  }
-                  deletePhoneEntries(ids);
-                } else {
-                  deleteTransaction(deleting.id);
-                }
+                deleteTransaction(deleting.id);
               } catch (error) {
                 setDeleteError(error instanceof Error ? error.message : 'Chưa xóa được giao dịch.');
                 return;

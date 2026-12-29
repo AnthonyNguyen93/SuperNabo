@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Mail } from 'lucide-react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND } from '@/lib/utils/formatters';
 import { gmailConnectionFeedback, resolveLatestGmailScan } from '@/lib/utils/gmailClient';
@@ -68,7 +68,7 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
     ? resolveLatestGmailScan(data)
     : { manualIsLatest: false, scannedMailboxes: [], totalChecked: 0, totalAdded: 0, latestScanAt: undefined };
   const hasScanError = data?.mailboxes.some(mailbox => mailbox.lastScanStatus === 'error');
-  const collapsedSummary = !data ? 'Quét Gmail tự động từ hộp thư ngân hàng'
+  const collapsedSummary = disabled ? 'Gmail đang tắt trong bản thử' : !data ? 'Quét Gmail tự động từ hộp thư ngân hàng'
     : connectedCount === 0 ? 'Chưa kết nối tài khoản Gmail nào'
     : `${connectedCount} tài khoản đã kết nối · ` +
       (latestScanAt ? `Quét gần nhất ${time(latestScanAt)}` : 'Chưa quét lần nào') +
@@ -80,7 +80,7 @@ export function GmailSettings({ onOpenTriage }: { onOpenTriage?: () => void }) {
   return (
     <section className="flat-card space-y-3 p-4 sm:p-5" aria-label="Tự động từ Gmail">
       <h2><button type="button" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(value => !value)} className="w-full flex items-center justify-between gap-3 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-        <span className="min-w-0"><span className="block font-bold">Tự Động Từ Gmail (IMAP) &amp; Thông Báo</span><span className="block text-xs text-slate-500 font-medium mt-1">{collapsedSummary}{hasScanError ? ' · Lần quét gần nhất gặp lỗi' : ''} • Chạm để {expanded ? 'thu gọn' : 'mở rộng'}</span></span>
+        <Mail size={20} className="shrink-0 text-primary-700 dark:text-primary-300" /><span className="min-w-0 flex-1"><span className="block font-bold">Giao dịch từ Gmail</span><span className="block text-xs text-slate-600 dark:text-slate-400 font-medium mt-1">{collapsedSummary}{hasScanError ? ' · Lần quét gần nhất gặp lỗi' : ''}</span></span>
         <span className="w-8 h-8 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">{expanded ? <ChevronUp aria-hidden="true" className="w-4 h-4" /> : <ChevronDown aria-hidden="true" className="w-4 h-4" />}</span>
       </button></h2>
       <div id={contentId} hidden={!expanded} className="space-y-3">

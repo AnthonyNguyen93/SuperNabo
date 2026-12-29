@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#172554',
+  themeColor: '#f4f7f8',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -41,7 +41,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="vi">
-      <body className="antialiased min-h-screen bg-[#f1f5f9] dark:bg-[#080c14] text-slate-900 dark:text-slate-100">
+      <body className="antialiased min-h-screen bg-background text-foreground">
         <VisualViewportSync />
         {children}
       </body>

@@ -56,47 +56,51 @@ export function useManualGmailScan(options?: {
 
   async function runManual() {
     if (scanning) return;
+    if (GMAIL_SANDBOX_DISABLED) {
+      setMessage('Gmail đang tắt trong bản xem thử. Không có thư nào được đọc.');
+      return;
+    }
     options?.onStart?.();
     setScanning(true);
     setMessage('');
     setResult(null);
-    setProgress('Đang quét Gmail 1 và Gmail 2 trong 15 ngày qua…');
+    setProgress('Đang quét thư ngân hàng trong 15 ngày qua…');
     let added = 0;
     let addedConfirmed = 0;
     let matched = 0;
     let needsReview = 0;
     let checked = 0;
     const errors: string[] = [];
-    let blocked = false;
+    let rounds = 0;
+    let complete = false;
     try {
       for (let round = 1; round <= MANUAL_SCAN_MAX_ROUNDS; round++) {
         if (round > 1) setProgress(`Đã xử lý lượt ${round - 1}, còn thư cần quét — đang xử lý tiếp (lượt ${round})…`);
         const scanResult = await requestManualGmailSync();
-        if (scanResult.httpStatus === 403) {
-          setMessage(GMAIL_SANDBOX_DISABLED ? 'Gmail đang tắt trong bản xem thử nên chưa quét được. Trên bản chính, nút này sẽ quét 2 Gmail trong 15 ngày qua.' : 'Chưa có quyền quét Gmail. Thử tải lại trang rồi bấm lại.');
-          blocked = true;
+        if (scanResult.error === 'invalid_import_from') {
+          setMessage('Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy kiểm tra cấu hình Vercel.');
           break;
         }
-        if (scanResult.status === 'error') {
-          setMessage('Chưa quét được Gmail. Có thể xem lại thời gian quét hoặc thử lại.');
-          blocked = true;
+        if (scanResult.httpStatus === 403 || scanResult.httpStatus === 401) {
+          setMessage('Chưa có quyền quét Gmail. Thử tải lại trang rồi bấm lại.');
           break;
         }
         if (scanResult.status === 'cooldown') {
           setMessage('Gmail đang quét hoặc vừa quét xong. Đợi ít phút rồi bấm lại.');
-          blocked = true;
           break;
         }
         if (scanResult.status === 'unconfigured') {
           setMessage('Chưa cấu hình tài khoản Gmail nào.');
-          blocked = true;
           break;
         }
-        if (scanResult.error === 'invalid_import_from') {
-          setMessage('Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy kiểm tra cấu hình Vercel.');
-          blocked = true;
-          break;
+        // HTTP 502 can include valid changes from another mailbox. Keep them,
+        // but never report an empty inbox on an incomplete or invalid response.
+        if (!['complete', 'partial', 'error'].includes(scanResult.status) ||
+            ![scanResult.added, scanResult.addedConfirmed, scanResult.matched, scanResult.needsReview, scanResult.checked]
+              .every(count => Number.isSafeInteger(count) && count >= 0)) {
+          throw Error('Invalid scan response');
         }
+        rounds++;
         added += scanResult.added;
         addedConfirmed += scanResult.addedConfirmed;
         matched += scanResult.matched;
@@ -105,21 +109,33 @@ export function useManualGmailScan(options?: {
         for (const mailbox of (scanResult.mailboxes ?? []).filter(mailbox => mailbox.status === 'error')) {
           errors.push(`Gmail ${mailbox.slot} chưa quét được${mailbox.errorStage ? ` (lỗi khi ${scanStages[mailbox.errorStage]})` : ''}. Kết quả của Gmail còn lại vẫn giữ nguyên.`);
         }
-        if (!scanResult.partial) break;
+        if (scanResult.status === 'error' || !scanResult.success) {
+          if (!errors.length) errors.push('Quét Gmail chưa hoàn tất. Hãy kiểm tra rồi thử lại.');
+          break;
+        }
+        if (!scanResult.partial) { complete = true; break; }
         if (round === MANUAL_SCAN_MAX_ROUNDS) {
           errors.push('Vẫn còn thư chưa quét hết sau nhiều lượt, bấm lại để quét tiếp.');
         }
       }
-      if (!blocked) {
-        setResult({ summary: manualGmailSummary({ success: true, status: 'complete', added,
-          addedConfirmed, matched, needsReview, checked, partial: false, mailboxes: [] }),
-          errors, needsReview });
-        if (typeof window !== 'undefined') window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
+    } catch {
+      setMessage('Chưa nhận được kết quả quét tay. Kiểm tra kết nối rồi thử lại.');
+    }
+    try {
+      if (rounds > 0) {
+        const changed = added || matched || needsReview;
+        if (!await fetchFromCloud(true)) {
+          errors.push('Chưa tải được thay đổi về thiết bị. Bấm Đồng bộ trước khi nhập thêm.');
+        }
+        const summary = !changed && !complete ? 'Chưa kiểm tra được toàn bộ thư.' :
+          manualGmailSummary({ success: true, status: 'complete', added, addedConfirmed, matched,
+            needsReview, checked, partial: false, mailboxes: [] });
+        setResult({ summary, errors, needsReview });
+        window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
       }
-      if (added || matched || needsReview) await fetchFromCloud(true);
       await options?.onFinished?.();
     } catch {
-      setMessage('Chưa nhận được kết quả quét tay. Có thể xem lại thời gian quét hoặc thử lại.');
+      setMessage('Chưa tải được trạng thái Gmail mới nhất.');
     } finally {
       setProgress('');
       setScanning(false);

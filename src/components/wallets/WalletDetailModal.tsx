@@ -540,7 +540,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                                               </span>
                                             </div>
 
-                                            <button
+                                            {!tx.phoneTradeId && !tx.phoneTradeRole && <><button
                                               type="button"
                                               onClick={(e) => {
                                                 e.stopPropagation();
@@ -565,7 +565,7 @@ export const WalletDetailModal: React.FC<WalletDetailModalProps> = ({
                                               aria-label="Xoá giao dịch"
                                             >
                                               <Trash2 className="w-4 h-4" />
-                                            </button>
+                                            </button></>}
                                           </div>
                                         </div>
                                       );

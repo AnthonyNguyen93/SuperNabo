@@ -1,5 +1,6 @@
 'use client';
 
+import { Inbox } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { WalletDialog } from '@/components/wallets/WalletDialog';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -20,10 +21,8 @@ const buttonClass = 'min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-
 const selectClass = 'block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-950';
 
 export function BankTriageInbox({
-  onNotebook,
   onOpenCardPayment,
 }: {
-  onNotebook: (tx: Transaction) => void;
   onOpenCardPayment?: (cardWalletId: string, amount: number, date?: string, note?: string, externalId?: string) => void;
 }) {
   const { transactions, wallets, categories, members, confirmBankTransaction, fetchFromCloud } = useFinanceStore();
@@ -33,22 +32,28 @@ export function BankTriageInbox({
   const [paired, setPaired] = useState('');
   const [error, setError] = useState('');
   const [queue, setQueue] = useState<ReconcileItem[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [queueBusy, setQueueBusy] = useState('');
   const [queueError, setQueueError] = useState('');
   const active = pending.find(tx => tx.id === selection?.id);
 
   useEffect(() => {
-    let mounted = true;
+    if (process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true') return;
+    let generation = 0;
     const refresh = () => {
-      void loadReconcileQueue().then(items => { if (mounted) setQueue(items); }).catch(() => {});
+      const request = ++generation;
+      void loadReconcileQueue().then(items => {
+        if (request === generation) { setQueue(items); setLoadFailed(false); }
+      }).catch(() => { if (request === generation) setLoadFailed(true); });
     };
     refresh();
     window.addEventListener('supernabo:gmail-reconcile-updated', refresh);
     return () => {
-      mounted = false;
+      generation++;
       window.removeEventListener('supernabo:gmail-reconcile-updated', refresh);
     };
-  }, [transactions.length]);
+  }, [transactions.length, retry]);
 
   async function resolveQueue(item: ReconcileItem, action: 'link' | 'create' | 'dismiss', txId?: string) {
     setQueueBusy(`${item.externalId}:${action}`);
@@ -60,8 +65,9 @@ export function BankTriageInbox({
         signal: AbortSignal.timeout(15_000) });
       const result = await response.json();
       if (!response.ok || !result.success) throw Error(result.error || 'Chưa xử lý được khoản này.');
-      setQueue(await loadReconcileQueue());
-      await fetchFromCloud(true);
+      setQueue(items => items.filter(row => row.externalId !== item.externalId));
+      window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
+      if (!await fetchFromCloud(true)) setQueueError('Đã xử lý thư. Hãy đồng bộ để cập nhật giao dịch trên máy.');
     } catch (reason) {
       setQueueError(reason instanceof Error ? reason.message : 'Chưa xử lý được khoản này.');
     } finally {
@@ -72,9 +78,8 @@ export function BankTriageInbox({
   function confirm(tx: Transaction, action: TriageChoice) {
     setError('');
     try {
-      const result = confirmBankTransaction(tx.id, action);
+      confirmBankTransaction(tx.id, action);
       setSelection(undefined);
-      if (action.flow === 'RESALE') onNotebook(result);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Chưa xác nhận được giao dịch.');
     }
@@ -94,23 +99,24 @@ export function BankTriageInbox({
   const familyActionLabel = (type: TransactionType) => (type === TransactionType.INCOME ? '🏠 Thu gia đình' : '🏠 Chi gia đình');
 
   return (
-    <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
-      <h2 className="text-lg font-bold">📥 Hộp Chờ Xác Nhận</h2>
-      {!pending.length && <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Chưa có giao dịch cần xác nhận.</p>}
+    <section className="flat-card p-4 sm:p-5">
+      <h2 className="flex items-center gap-2 font-bold"><Inbox size={20} className="text-primary-600 dark:text-primary-300" />Hộp chờ xác nhận</h2>
+      {loadFailed && <button type="button" className="min-h-11 text-left text-sm text-amber-700 dark:text-amber-300" onClick={() => setRetry(value => value + 1)}>Chưa tải được thư đối chiếu · Thử lại</button>}
+      {queueError && <p role="alert" className="text-sm text-rose-600">{queueError}</p>}
+      {!pending.length && !queue.length && !loadFailed && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Chưa có giao dịch cần xác nhận.</p>}
       {!active && error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
-      <ul className="mt-3 space-y-2">
+      <ul className="mt-3 space-y-2 empty:hidden">
         {pending.map(tx => {
           const wallet = wallets.find(row => row.id === tx.walletId);
           const currency = wallet?.currency || 'VND';
           const amount = currency === 'VND' ? formatVND(tx.amount) :
             new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(tx.amount);
           return (
-            <li key={tx.id} className="space-y-2 rounded-xl bg-white p-3 dark:bg-slate-900">
+            <li key={tx.id} className="space-y-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
               <p className="break-words text-sm font-bold">{tx.note} · {tx.type === TransactionType.EXPENSE ? '−' : '+'}{amount}</p>
               <p className="text-xs text-slate-500 dark:text-slate-300">{wallet?.name} · {formatDisplayDate(tx.date)}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={buttonClass} onClick={() => open(tx, 'FAMILY')}>{familyActionLabel(tx.type)}</button>
-                <button type="button" className={buttonClass} onClick={() => confirm(tx, { flow: 'RESALE' })}>📱 Mua / pass máy</button>
                 <button type="button" className={buttonClass} onClick={() => open(tx, 'INTERNAL')}>🔄 Nội bộ / Trả thẻ</button>
                 {tx.type === TransactionType.EXPENSE && (
                   <button type="button" className={buttonClass} onClick={() => confirm(tx, { flow: 'FAMILY', categoryId: 'cat-other-exp' })}>💸 Chi tiêu khác</button>
@@ -127,7 +133,7 @@ export function BankTriageInbox({
             const wallet = wallets.find(row => row.id === item.walletId);
             const candidates = item.candidateTxIds.map(id => transactions.find(tx => tx.id === id)).filter((tx): tx is Transaction => Boolean(tx));
             return (
-              <div key={item.externalId} className="space-y-2 rounded-xl bg-white p-3 dark:bg-slate-900">
+              <div key={item.externalId} className="space-y-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
                 <p className="break-words text-sm font-bold">{item.note}{item.amount !== undefined ? ` · ${item.direction === 'DEBIT' ? '−' : '+'}${formatVND(item.amount)}` : ''}</p>
                 <p className="text-xs text-slate-500 dark:text-slate-300">
                   {item.bankCode ? `${item.bankCode} · ` : ''}{wallet?.name || 'Chưa rõ ví/thẻ'}{item.last4 ? ` •${item.last4}` : ''} · {formatDisplayDate(item.occurredAt)}
@@ -156,7 +162,7 @@ export function BankTriageInbox({
               </div>
             );
           })}
-          {queueError && <p role="alert" className="text-sm text-rose-600">{queueError}</p>}
+
         </div>
       )}
       {active && selection && (
