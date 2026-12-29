@@ -1,5 +1,7 @@
 'use client';
 
+import { statementReviewNotice } from '@/lib/utils/cardManagement';
+
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 
 import { FormEvent, useRef, useState } from 'react';
@@ -114,6 +116,7 @@ function OpenTransactionForm({
 }: TransactionFormModalProps) {
   const { wallets, transactions, categories, members, commonFundInitial, addTransaction, updateTransaction } = useFinanceStore();
   const isFundOnly = Boolean(editingTransaction?.fundOnly);
+  const statementNotice = editingTransaction && statementReviewNotice(wallets, editingTransaction);
   const startingType = editingTransaction?.type ?? initialType;
   const startingSources = sourceWallets(wallets, startingType);
   const defaultMember = members.find(member => member.isDefault)?.id || members[0]?.id || 'FAMILY';
@@ -455,6 +458,7 @@ function OpenTransactionForm({
             Khoản này giống giao dịch nội bộ. Chuyển sang Chuyển / Trả để giữ báo cáo chi tiêu chính xác.
           </button>}
         <Field label={`Ngày giao dịch${date ? ` (${formatDisplayDate(date)})` : ''}`}><input required type="date" className={field} value={date} onChange={event => setDate(event.target.value)}/></Field>
+        {statementNotice && <p className="text-sm text-amber-800 dark:text-amber-200">{statementNotice}</p>}
         <NegativeBalanceConfirmation wallets={warnings.negative} checked={approvedDeficit === deficitKey}
           onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
         {creditConfirmation && <label className="flex items-start gap-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 p-3 text-sm font-semibold text-amber-950 dark:text-amber-200">

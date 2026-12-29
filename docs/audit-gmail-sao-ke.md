@@ -41,12 +41,20 @@ Chạy 36 tổ hợp trên dữ liệu giả gồm sáu mức thanh toán, hai t
 
 Đã đối chiếu thêm mã tại `8cf4a35` với mã sau sửa trên 200 sổ mẫu, mỗi sổ 50 dòng qua hai tháng. Kiểm tra hai phạm vi báo cáo trên mỗi sổ được 400 tổ hợp. Kết quả so sánh trùng khớp cho số dư từng ví, tài sản gia đình, tiền được tiêu, tiền khả dụng, hạn mức, báo cáo tháng và lịch sử đã lọc. Phép so sánh này kiểm tra các công thức chung trên cùng dữ liệu đầu vào. Các đường nhập thư và ghép sao kê được kiểm tra bằng các ca riêng ở trên.
 
-### Hai rủi ro khác cần đối chiếu riêng
+### Sửa và xóa khoản trả sao kê
 
-Giữ nguyên hai hành vi sau theo phạm vi chỉ sửa lỗi cộng trùng do thư. Các số bên dưới mô tả kết quả thử trên bộ nhớ tách biệt.
+Đã tái hiện và sửa hai lỗi với dữ liệu giả.
 
-- Sửa giao dịch trả 1 triệu thành 600 nghìn cập nhật số dư ví nhưng số đã trả vẫn là 1 triệu. Xóa giao dịch đã sửa còn lại 400 nghìn trong trường đã trả. Đường sửa chỉ tính lại ví.
-- Kỳ 3 triệu đã trả 2,6 triệu. Trả thêm 1 triệu chỉ cộng được 400 nghìn do mức trần. Xóa giao dịch lại trừ trọn 1 triệu nên còn 2 triệu thay vì 2,6 triệu. Để đảo đúng cần biết số thực tế từng được cộng cho đúng kỳ.
+| Thao tác | Trước | Sau |
+| --- | --- | --- |
+| Đã trả 0 đồng, trả 1 triệu, sửa thành 600 nghìn rồi xóa | Sau sửa vẫn là 1 triệu, sau xóa còn 400 nghìn | Sau sửa là 600 nghìn, sau xóa về 0 |
+| Kỳ 3 triệu đã trả 2,6 triệu, chuyển thêm 1 triệu rồi xóa khoản mới | Còn 2 triệu | Trở về 2,6 triệu |
+
+Mỗi kỳ lưu số đã trả ban đầu và các khoản chuyển được ghi nhận theo mã giao dịch. Khi sửa hoặc xóa, tính lại tổng đã trả của kỳ, tối đa bằng dư nợ sao kê. Ví vẫn ghi đủ số tiền chuyển. Ví dụ khi còn thiếu 400 nghìn và chuyển lần lượt 1 triệu rồi 300 nghìn, xóa khoản 1 triệu thì vẫn còn khoản 300 nghìn và còn thiếu 100 nghìn.
+
+Đổi kỳ hoặc nhập lại số đã trả khác với tổng hiện tại sẽ đặt mốc mới. Bật nhắc hạn vẫn giữ liên kết. Với giao dịch cũ thiếu liên kết, nếu không xác định được phần đã tính vào kỳ thì giữ nguyên tổng của kỳ đó và nhắc người dùng đối chiếu khi sửa hoặc xóa. Không tự sửa dữ liệu lịch sử.
+
+Kiểm thử hồi quy dùng 120 tổ hợp số đã trả ban đầu, số sau sửa và khoản trả khác. Kiểm tra cả tải lại và ghép hai chiều với bản cũ sau sửa, sau xóa. Các ca riêng kiểm tra đổi ngày, đổi thẻ, đổi loại giao dịch, điều chỉnh tay, xóa ví nguồn và khoản trả được ghép từ thư.
 
 ### Dữ liệu và giới hạn
 

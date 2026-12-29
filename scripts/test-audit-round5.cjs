@@ -260,6 +260,8 @@ async function run() {
       assert.equal(db.data.bankAutomation.processedMessageIds['uid:copy'], tx.id);
       assert.equal(snapshot(), before, 'receipts leave wallets, statement and ledger unchanged');
       store.setState({ wallets: db.data.wallets, transactions: db.data.transactions });
+      store.getState().updateTransaction(tx.id, { amount: 600_000 });
+      assert.equal(store.getState().wallets.find(w => w.id === tx.toWalletId).creditDetails.statement.paid, initialPaid + 600_000);
       store.getState().deleteTransaction(tx.id);
       assert.equal(store.getState().wallets.find(w => w.id === tx.toWalletId).creditDetails.statement.paid, initialPaid);
     }
@@ -310,6 +312,14 @@ async function run() {
     assert.equal(db.data.wallets.find((w) => w.id === 'w-mb-visa').balance, -2_000_000);
     assert.equal(db.data.wallets.find((w) => w.id === 'w-mb-visa').creditDetails.statement.paid, 3_000_000);
     assert.equal(Object.keys(db.data.bankAutomation.reconcileQueue || {}).length, 0);
+
+    store.setState({ wallets: db.data.wallets, transactions: db.data.transactions });
+    const convertedId = db.data.transactions[0].id;
+    const convertedPaid = () => store.getState().wallets.find(w => w.id === 'w-mb-visa').creditDetails.statement.paid;
+    store.getState().updateTransaction(convertedId, { amount: 600_000 });
+    assert.equal(convertedPaid(), 600_000);
+    store.getState().deleteTransaction(convertedId);
+    assert.equal(convertedPaid(), 0);
 
     // 5c. complete_card_payment clears reconcileQueue and marks processedMessageIds
     db.data.bankAutomation.reconcileQueue = {

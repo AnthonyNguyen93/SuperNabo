@@ -1,5 +1,7 @@
 'use client';
 
+import { statementReviewNotice } from '@/lib/utils/cardManagement';
+
 import { CreditCardWidget } from '@/components/dashboard/CreditCardWidget';
 
 import { ChevronDown, CreditCard, Gauge } from 'lucide-react';
@@ -98,6 +100,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
 
   const { wallets, transactions, categories, members, selectedMonth, selectedYear, includeResale, deleteTransaction, fetchFromCloud } = useFinanceStore();
   const deleting = transactions.find(transaction => transaction.id === deletingId);
+  const statementNotice = deleting && statementReviewNotice(wallets, deleting);
   const budgets = categories.filter(category => category.type === TransactionType.EXPENSE && (category.monthlyBudget || 0) > 0);
   // Chi tiêu tháng đã chọn theo từng danh mục có hạn mức (cùng cách tính với
   // trang Báo cáo) để Tổng quan hiện cảnh báo vượt ngân sách, không chỉ đếm
@@ -392,6 +395,7 @@ function FinanceHome({ openAccess }: { openAccess: boolean }) {
         <div className="mt-4 space-y-4">
           <p className="break-words">{deleting.note || 'Giao dịch'} · {formatVND(deleting.amount)}</p>
           <p className="text-sm">Số dư và báo cáo sẽ được cập nhật sau khi xóa.</p>
+          {statementNotice && <p className="text-sm text-amber-800 dark:text-amber-200">{statementNotice}</p>}
           {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className="min-h-11 rounded-xl border px-4" onClick={() => setDeletingId(undefined)}>Hủy</button>

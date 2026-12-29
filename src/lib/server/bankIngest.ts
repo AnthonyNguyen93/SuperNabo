@@ -3,7 +3,7 @@ import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert, type Ban
 import { mergeFullState, recalculateWalletBalances, RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { containsPhrase, matchCategory, normalizeVi, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { calendarDay, vietnamDate } from '@/lib/utils/calendar';
-import { applyCardPaymentToStatement } from '@/lib/utils/cardManagement';
+import { updateStatementPayment } from '@/lib/utils/cardManagement';
 import { formatVND } from '@/lib/utils/formatters';
 import { buildReconcileItem, canAcquireLock, findManualMatch, linkManualTx, shouldQueueItem,
   shouldRetryFailed, type ManualMailboxProgress, type ReconcileItem } from '@/lib/utils/manualGmailReconcile';
@@ -300,7 +300,7 @@ function tryPairCardPayment(
     const updatedWallets = alreadyRecordedCreditLeg || creditWallet.creditDetails?.statement?.paid !== 0
       ? current.wallets
       : current.wallets.map(w => w.id === creditWallet.id
-          ? applyCardPaymentToStatement(w, amount, existingTx.date, now)
+          ? updateStatementPayment(w, undefined, existingTx, now)
           : w);
     const event: IngestEvent = {
       at: now, status: 'matched', bankCode: alert?.bankCode, externalId: receipt.externalId,
@@ -357,7 +357,7 @@ function tryPairCardPayment(
     const updatedTransactions = current.transactions.map(row => row.id === sourceTx.id ? convertedTx : row);
     const recalculated = recalculateWalletBalances(current.wallets, updatedTransactions);
     const updatedWallets = recalculated.map(w => w.id === creditWallet.id
-      ? applyCardPaymentToStatement(w, amount, convertedTx.date, now)
+      ? updateStatementPayment(w, undefined, convertedTx, now)
       : w);
     const balanceAfter = updatedWallets.find(w => w.id === creditWallet.id)?.balance ?? creditWallet.balance;
     const event: IngestEvent = {
@@ -661,7 +661,7 @@ export async function ingestBankAlert(familyCode: string, options: {
         merged = {
           ...merged,
           wallets: merged.wallets.map(w => w.id === to.id
-            ? applyCardPaymentToStatement(w, alert.amount, tx.date, now)
+            ? updateStatementPayment(w, undefined, tx, now)
             : w),
         };
       }

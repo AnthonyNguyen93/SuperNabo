@@ -118,3 +118,103 @@ for (const paid of [1, 500000, 2999999, 3000000, 3000001, 5500000]) {
   }
 }
 console.log('PASS:', cases, 'cash, shared debt, overpayment, pending, savings and monthly report cases');
+
+// Statement allocations must be reversible without changing cash or credit math.
+const statement = { period: '2026-10', dueDate: '2026-10-27', amount: 3000000, paid: 0 };
+const transfer = { type: 'TRANSFER', walletId: cash.id, toWalletId: card.id, amount: 1000000,
+  date: '2026-10-07', source: 'MANUAL' };
+const state = store.getState;
+function resetPayments(paid = 0) {
+  const rows = [cash, { ...card, creditDetails: { ...shared, statement: { ...statement, paid } } },
+    { ...sibling, creditDetails: { ...shared, statement: { ...statement, paid: 50000 } } }];
+  store.setState({ wallets: merger.recalculateWalletBalances(rows, []), transactions: [], deletedTxIds: {} });
+}
+const currentStatement = (id = card.id) => state().wallets.find(w => w.id === id).creditDetails.statement;
+const snapshot = () => JSON.parse(JSON.stringify({
+  wallets: state().wallets, transactions: state().transactions, deletedTxIds: state().deletedTxIds,
+}));
+function checkPayment(opening, total) {
+  assert.equal(currentStatement().paid, Math.min(statement.amount, opening + total));
+  assert.equal(state().wallets.find(w => w.id === cash.id).balance, cash.initialBalance - total);
+  assert.equal(state().wallets.find(w => w.id === card.id).balance, card.initialBalance + total);
+  assert.equal(currentStatement(sibling.id).paid, 50000);
+}
+let scenarios = 0;
+for (const opening of [0, 250000, 2600000, 2999999, 3000000]) {
+  for (const edited of [1, 200000, 400000, 600000, 1000000, 4500000]) {
+    for (const other of [0, 300000, 1000000, 3000000]) {
+      resetPayments(opening);
+      const first = state().addTransaction(transfer);
+      const second = other && state().addTransaction({ ...transfer, amount: other });
+      checkPayment(opening, first.amount + other);
+      const original = snapshot();
+      store.setState(snapshot()); // reload, including a payment hidden by the cap
+      state().updateTransaction(first.id, { amount: edited });
+      checkPayment(opening, edited + other);
+      for (const merged of [merger.mergeFullState(original, snapshot()), merger.mergeFullState(snapshot(), original)]) {
+        assert.equal(merged.transactions.find(row => row.id === first.id).amount, edited);
+        assert.equal(merged.wallets.find(w => w.id === card.id).creditDetails.statement.paid, Math.min(3000000, opening + edited + other));
+      }
+      state().updateTransaction(first.id, { note: 'unchanged payment' });
+      checkPayment(opening, edited + other);
+      const prior = snapshot();
+      state().deleteTransaction(first.id);
+      checkPayment(opening, other);
+      for (const merged of [merger.mergeFullState(prior, snapshot()), merger.mergeFullState(snapshot(), prior)]) {
+        assert.equal(merged.wallets.find(w => w.id === card.id).creditDetails.statement.paid, Math.min(3000000, opening + other));
+        assert.ok(!merged.transactions.some(row => row.id === first.id));
+      }
+      if (second) state().deleteTransaction(second.id);
+      state().deleteTransaction(first.id);
+      checkPayment(opening, 0);
+      scenarios++;
+    }
+  }
+}
+console.log('PASS:', scenarios, 'statement edit, cap, reload, delete and stale sync cases');
+
+resetPayments(2600000);
+const moved = state().addTransaction(transfer);
+state().updateTransaction(moved.id, { toWalletId: sibling.id, amount: 200000 });
+assert.equal(currentStatement().paid, 2600000);
+assert.equal(currentStatement(sibling.id).paid, 250000);
+state().updateTransaction(moved.id, { date: '2026-11-12' }); // due +16
+assert.equal(currentStatement(sibling.id).paid, 50000);
+state().updateTransaction(moved.id, { date: '2026-11-11' }); // due +15
+assert.equal(currentStatement(sibling.id).paid, 250000);
+state().updateTransaction(moved.id, { type: 'EXPENSE', toWalletId: undefined });
+assert.equal(currentStatement(sibling.id).paid, 50000);
+state().updateTransaction(moved.id, transfer);
+checkPayment(2600000, 1000000);
+state().updateCreditDetails(card.id, { ...shared, remindersEnabled: true, statement: { ...statement, paid: 3000000 } });
+state().deleteTransaction(moved.id);
+checkPayment(2600000, 0);
+
+for (const override of [{ paid: 750000 }, { period: '2026-11', dueDate: '2026-11-22' }]) {
+  resetPayments();
+  const posted = state().addTransaction(transfer);
+  const manual = { ...currentStatement(), ...override };
+  state().updateCreditDetails(card.id, { statement: manual });
+  assert.ok(exports.statementReviewNotice(state().wallets, posted));
+  state().updateTransaction(posted.id, { amount: 600000 });
+  state().deleteTransaction(posted.id);
+  assert.equal(currentStatement().paid, manual.paid, 'preserve manual override or new period despite overlapping windows');
+}
+resetPayments(3000000);
+const legacy = { ...transfer, id: 'legacy' };
+store.setState({ transactions: [legacy] });
+assert.ok(exports.statementReviewNotice(state().wallets, legacy));
+state().updateTransaction(legacy.id, { amount: 600000 });
+state().deleteTransaction(legacy.id);
+checkPayment(3000000, 0);
+
+resetPayments(2600000);
+const pending = state().addTransaction({ ...transfer, type: 'EXPENSE', source: 'PARSER_EMAIL',
+  triageStatus: 'PENDING_TRIAGE', toWalletId: undefined });
+state().confirmBankTransaction(pending.id, { flow: 'INTERNAL', counterWalletId: card.id });
+checkPayment(2600000, 1000000);
+state().updateTransaction(pending.id, { amount: 100000 });
+checkPayment(2600000, 100000);
+state().deleteWallet(cash.id);
+assert.equal(currentStatement().paid, 2600000);
+console.log('PASS: card, date and type changes, reminders, manual overrides, legacy rows and source removal');
