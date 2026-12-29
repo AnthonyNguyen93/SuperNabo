@@ -1,5 +1,7 @@
 'use client';
 
+import { GmailScanDetails } from '@/components/settings/GmailScanDetails';
+
 import { useEffect, useState } from 'react';
 import { MailSearch, RefreshCw } from 'lucide-react';
 import { useFinanceStore } from '@/store/useFinanceStore';
@@ -95,6 +97,7 @@ export function DashboardScanCard() {
       {result && (
         <div role="status" className="mt-3 space-y-2 rounded-xl bg-white/70 p-3 text-sm dark:bg-slate-900/60">
           <p className="font-bold">{result.summary}</p>
+          <GmailScanDetails mailboxes={result.mailboxes} />
           {result.errors.map((error, index) => (
             <p key={index} role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>
           ))}

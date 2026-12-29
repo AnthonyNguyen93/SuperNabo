@@ -294,7 +294,10 @@ function tryPairCardPayment(
     const alreadyRecordedCreditLeg = Object.values(automation.ingestEvents || {}).some(
       ev => ev?.txId === existingTx.id && ev.walletId === creditWallet.id && ev.direction === 'CREDIT',
     );
-    const updatedWallets = alreadyRecordedCreditLeg
+    // addTransaction and the email transfer path post the payment when writing
+    // the TRANSFER. A manual transfer has no ingestEvent, so its absence does
+    // not mean the statement is unpaid. Keep the legacy zero-paid backfill only.
+    const updatedWallets = alreadyRecordedCreditLeg || creditWallet.creditDetails?.statement?.paid !== 0
       ? current.wallets
       : current.wallets.map(w => w.id === creditWallet.id
           ? applyCardPaymentToStatement(w, amount, existingTx.date, now)

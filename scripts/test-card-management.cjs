@@ -71,3 +71,50 @@ Promise.all([store.getState().fetchFromCloud(true), store.getState().pushToCloud
   assert.deepEqual(values, [false, false]);
   console.log('Actual store: balances and transactions unchanged; preview cloud disabled');
 });
+
+// A partial payment, full payoff and positive credit balance must conserve
+// household net worth. A pending expense posts to the wallet but stays out of
+// the monthly report. Pure savings allocations only change spendable money.
+const { householdMoney, commonSavingsFund } = loadSource(path.resolve('src/lib/utils/financeFlows.ts'));
+const { totalCreditCapacity } = loadSource(path.resolve('src/lib/utils/creditInsights.ts'));
+const shared = { sharedLimitGroupId: 'family', sharedLimitAmount: 8000000 };
+const cash = { ...wallets[1], initialBalance: 10000000 };
+const card = { ...wallets[0], creditDetails: shared, initialBalance: -3000000 };
+const sibling = { ...card, id: 'sibling', initialBalance: -900000 };
+let cases = 0;
+for (const paid of [1, 500000, 2999999, 3000000, 3000001, 5500000]) {
+  for (const pending of [false, true]) {
+    for (const allocation of [-700000, 0, 1100000]) {
+      const rows = [
+        { type: 'INCOME', walletId: cash.id, amount: 2000000 },
+        { type: 'EXPENSE', walletId: cash.id, amount: 320000,
+          triageStatus: pending ? 'PENDING_TRIAGE' : 'CONFIRMED' },
+        { type: 'EXPENSE', walletId: sibling.id, amount: 100000 },
+        { type: 'TRANSFER', walletId: cash.id, toWalletId: card.id, amount: paid },
+      ];
+      if (allocation) rows.push({ type: 'TRANSFER', amount: Math.abs(allocation),
+        fundOnly: true, fundFlow: allocation > 0 ? 'IN' : 'OUT' });
+      const txs = rows.map((row, i) => ({ ...row, date: '2026-10-07', id: 'case-' + i, member: 'FAMILY' }));
+      const next = merger.recalculateWalletBalances([cash, card, sibling], txs);
+      const fund = commonSavingsFund(txs, 1000000);
+      const money = householdMoney(next, fund);
+      const debt = Math.max(0, 3000000 - paid) + 1000000;
+      assert.equal(next[0].balance, 11680000 - paid);
+      assert.equal(next[1].balance, paid - 3000000);
+      assert.equal(money.cardDebt, debt);
+      assert.equal(money.creditBalance, Math.max(0, paid - 3000000));
+      assert.equal(money.netWorth, 7680000);
+      assert.equal(money.spendable, 6680000 - allocation);
+      assert.equal(totalCreditCapacity(next).limit, 8000000);
+      assert.equal(totalCreditCapacity(next).available, 8000000 - debt);
+      store.setState({wallets: next, transactions: txs});
+      const summary = store.getState().getMonthlySummary(2026, 10);
+      assert.equal(summary.totalIncome, 2000000);
+      assert.equal(summary.totalExpense, pending ? 100000 : 420000);
+      assert.equal(summary.netSavings, pending ? 1900000 : 1580000);
+      assert.equal(summary.savingsContributions, allocation);
+      cases++;
+    }
+  }
+}
+console.log('PASS:', cases, 'cash, shared debt, overpayment, pending, savings and monthly report cases');

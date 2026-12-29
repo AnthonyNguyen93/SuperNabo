@@ -113,7 +113,7 @@ export function CardManagementPanel({ wallet }: { wallet: Wallet }) {
         <label className="block">Đã trả cho kỳ này (đ)<input name="paid" inputMode="numeric" required defaultValue={details?.statement?.paid ?? 0} className={field}/></label>
         <label className="flex items-start gap-2"><input name="remindersEnabled" type="checkbox" defaultChecked={details?.remindersEnabled === true}/>Nhắc trước 5, 3, 1 ngày và đúng hạn nếu kỳ này còn phải trả.</label>
         <p className="text-xs text-slate-500">Gửi tới các thiết bị đã bật thông báo trong nhóm gia đình. Màn hình khóa không hiện tên thẻ hay số tiền. Khoảng 9–10 giờ sáng Việt Nam; hệ điều hành có thể trì hoãn. Nhập kỳ mới mỗi tháng, cập nhật đã trả để dừng nhắc.</p>
-        <p className="text-xs text-slate-500">Chỉ lưu thông tin theo dõi. Không ghi giao dịch trả nợ, không thay đổi số dư. Nếu đã nhập tay khoản trả thẻ và Gmail cũng báo giao dịch đó, hãy đối chiếu số đã trả với ngân hàng để tránh tính trùng.</p>
+        <p className="text-xs text-slate-500">Chỉ lưu thông tin theo dõi. Không ghi giao dịch trả nợ, không thay đổi số dư. Nếu từng nhập tay và nhận thư cho cùng khoản trả trước khi cập nhật, hãy đối chiếu số đã trả với ngân hàng.</p>
       </> : <>
         <label className="block">Mã nhóm hạn mức<input name="group" maxLength={100} defaultValue={details?.sharedLimitGroupId} className={field}/></label>
         <label className="block">Hạn mức chung (đ)<input name="groupLimit" type="number" min="1" step="1" defaultValue={details?.sharedLimitAmount} className={field}/></label>

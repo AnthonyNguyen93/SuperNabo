@@ -4,6 +4,8 @@ Mốc đối chiếu là `65155fc`. Bản này dành cho Nam duyệt trên nhán
 
 ## Vấn đề cần đối chiếu trước khi phát hành
 
+**Cập nhật sau vòng hai.** Lỗi cộng trùng khi nhận thư đã được sửa trên nhánh thử. Phần sau mô tả kết quả trước khi sửa. Xem [báo cáo sao kê và Gmail](audit-gmail-sao-ke.md) để biết phạm vi bản sửa và hai rủi ro còn lại.
+
 **Mức cao · Một lần trả thẻ có thể làm tăng số “đã trả” hai lần.** Tạo sao kê 5 triệu đồng, đã trả 0. Ghi một chuyển khoản 1 triệu tới thẻ, áp dụng bước cập nhật sao kê của thao tác nhập tay. Sau đó cho `ingestBankAlert` nhận thư báo tăng hạn mức khớp đúng giao dịch đó. Kết quả chạy cô lập là một giao dịch, trạng thái `matched`, số đã trả từ 1 triệu thành 2 triệu. Số còn phải trả hiển thị có thể thấp hơn thực tế, ảnh hưởng đến nhắc hạn. Đây là lỗi trong luồng tự ghép, tách biệt với thao tác đóng thư ở Hộp chờ đã sửa bên dưới.
 
 - Ca kiểm thử cũ ở mục 5a trong `scripts/test-audit-round5.cjs` bắt đầu với số đã trả bằng 0 và giao dịch tồn tại sẵn. Để tái hiện, đặt cả số chuyển và số trong thư thành 1 triệu, gọi `applyCardPaymentToStatement` cho thẻ trước khi nhận thư, rồi so sánh số đã trả và số dòng trước và sau khi ghép.

@@ -219,6 +219,7 @@ export function formatManualSummary(counts: ManualScanCounts): string {
 }
 
 export interface ManualMailboxResult {
+  alreadyProcessed?: number;
   slot: number;
   status: 'complete' | 'partial' | 'error' | 'unconfigured';
   checked: number;
@@ -243,6 +244,9 @@ export function summarizeManualMailboxes(results: ManualMailboxResult[]): Manual
 }
 
 export interface ManualMailboxProgress {
+  scanStartedAt?: string;
+  attemptedAt?: string;
+  alreadyProcessed?: number;
   cursor?: { mailbox: string; since: string; uid: number; startedAt: string };
   // Không dùng làm mốc quét (quét tay luôn dùng cửa sổ 15 ngày); chỉ giữ để
   // tương thích kiểu với GmailMailboxProgress.

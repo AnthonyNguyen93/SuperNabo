@@ -14,6 +14,11 @@ const mailRows = new Map();
 const secondaryMailRows = new Map();
 const receivedDates = new Map();
 let failSecondaryConnection = false;
+let searchDelay = 0;
+let elapsed = 0;
+class TestClock extends Date {
+  static now() { return Date.now() + elapsed; }
+}
 const gmailInternalIds = new Map();
 const oldScriptGmailId = 0xfedcba9876543210n;
 const env = {
@@ -59,6 +64,7 @@ class OfflineImap extends EventEmitter {
     assert.ok(criteria.since instanceof Date);
     assert.equal(options.uid, true);
     this.criteria = criteria;
+    elapsed += searchDelay;
     return Array.from(this.rows.keys());
   }
 
@@ -127,14 +133,14 @@ function load(filename) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   });
   vm.runInNewContext(outputText, {
-    exports, require: requireLocal, Date, TextEncoder, URL, Buffer, crypto: globalThis.crypto,
+    exports, require: requireLocal, Date: TestClock, TextEncoder, URL, Buffer, crypto: globalThis.crypto,
     AbortSignal, setTimeout, clearTimeout, console, fetch: fakeRedis, process: { env, cwd: process.cwd },
   }, { filename: file });
   return exports;
 }
 
 const data = mod => load('src/' + mod + '.ts');
-const { parseBankAlert, matchAlertWallet } = load('src/lib/email-parsers/index.ts');
+const { parseBankAlert, matchAlertWallet, VPBANK_ONLINE_SENDER } = load('src/lib/email-parsers/index.ts');
 const { CloudDbManager, financeDataForClient } = data('lib/server/cloudDb');
 const { familyStorageId, matchesStoredFamily } = data('lib/utils/familyStorage');
 const { getResource, resourceKey } = data('lib/server/notebookCloud');
@@ -297,6 +303,141 @@ async function checkTwoMailboxes(pin, cron) {
     assert.equal(exposed.includes(privateValue), false);
   }
   console.log('PASS: Two Gmail inboxes, independent legacy cursor migration, duplicate protection, ownership, partial failure and retry');
+}
+
+async function checkManualButton(pin) {
+  const key = 'familyfin_' + family;
+  const original = saved.get(key);
+  const clean = () => saved.set(key, JSON.stringify({
+    wallets, transactions: [], categories: DEFAULT_CATEGORIES, members: DEFAULT_MEMBERS,
+  }));
+  const settings = async () => (await gmailApi.GET(request(gmailPath, 'GET', pin))).json();
+  const manual = data('app/api/sync/gmail/manual/route');
+  async function run(more = false) {
+    const api = await manual.POST(request(gmailPath + '/manual' + (more ? '?continue=1' : ''), 'POST', pin));
+    return api.json();
+  }
+  const resetCooldown = async () => {
+    const state = await ledger();
+    state.bankAutomation.cooldownUntil = 0;
+    saved.set(key, JSON.stringify(state));
+  };
+  try {
+    clean();
+    mailRows.clear();
+    secondaryMailRows.clear();
+    mime(1, fixtures[0], 'alerts@mbbank.com.vn', '<one@mbbank.com.vn>');
+    for (let uid = 1; uid <= 31; uid++) {
+      mime(uid, fixtures[1], 'alert@bidv.com.vn', '<two@bidv.com.vn>', 'pass', secondaryMailRows);
+    }
+    const initial = await run();
+    assert.equal(initial.status, 'partial');
+    assert.deepEqual(initial.mailboxes.map(m => m.checked), [1, 30]);
+    assert.equal(initial.added, 2);
+    const continued = await run(true);
+    assert.equal(continued.status, 'complete');
+    assert.deepEqual(continued.mailboxes.map(m => [m.slot, m.checked]), [[2, 1]]);
+    const done = await settings();
+    assert.equal(done.manualChecked, 32);
+    assert.equal(done.manualAdded, 2);
+    assert.deepEqual(done.mailboxes.map(m => [m.manual.status, m.manual.checked, m.manual.added]),
+      [['complete', 1, 1], ['complete', 31, 1]]);
+    assert.ok(done.mailboxes.every(m => !m.lastSyncedAt && m.lastConnectedAt && !m.manual.cursor));
+    for (const secret of [env.GMAIL_USER, env.GMAIL_USER_2, digest(env.GMAIL_USER_2)]) {
+      assert.ok(!JSON.stringify(done).includes(secret));
+    }
+    assert.equal((await run()).status, 'cooldown');
+    const after = await ledger();
+    assert.equal(after.transactions.length, 2);
+    await resetCooldown();
+    const repeat = await run();
+    assert.deepEqual(repeat.mailboxes.map(m => m.alreadyProcessed), [1, 31]);
+    assert.equal(repeat.added, 0);
+    assert.deepEqual((await ledger()).wallets, after.wallets);
+    await resetCooldown();
+    failSecondaryConnection = true;
+    const failed = await run();
+    assert.equal(failed.status, 'error');
+    assert.equal((await settings()).mailboxes[1].manual.errorStage, 'connect');
+    failSecondaryConnection = false;
+    assert.equal((await run()).status, 'complete');
+    assert.equal((await settings()).mailboxes[1].manual.errorStage, undefined);
+
+    clean();
+    secondaryMailRows.clear();
+    searchDelay = 29000;
+    const delayed = await run();
+    assert.equal(delayed.status, 'partial', 'a slow search must not mark unread UIDs complete');
+    assert.equal(delayed.added, 0);
+    assert.equal((await ledger()).bankAutomation.manualGmailMailboxes[digest(env.GMAIL_USER)].cursor.uid, 0);
+    searchDelay = 0;
+    assert.equal((await run(true)).added, 1);
+    assert.equal((await ledger()).transactions.length, 1);
+    // One authenticated dual-column VPBank Online notice in mailbox 2.
+    clean();
+    mailRows.clear();
+    const rules = data('lib/server/gmailImap').gmailSenders;
+    assert.ok(rules().VPBANK.includes('vpbankonline@vpb.com.vn'));
+    assert.ok(!rules().VPBANK.includes('@vpb.com.vn'));
+    assert.ok(!rules('VPBANK=@vpbank.com.vn').VPBANK.includes(VPBANK_ONLINE_SENDER));
+    const body = [
+      'Ngày, giờ giao dịch: 18/12/2026 14:20:00',
+      'Tài khoản trích nợ', '1234567788', 'Số tiền trích nợ: 1,200,000 VND',
+      'Debit account', 'Debit amount',
+      'Tài khoản ghi có: 999997213', 'Số tiền ghi có: 1,200,000 VND',
+      'Credit account', 'Credit amount', 'Số tiền phí: 0 VND',
+    ];
+    const sample = { subject: 'Transfer Successful', sender: VPBANK_ONLINE_SENDER,
+      bankCode: 'VPBANK', html: toHtml(body) };
+    const alert = parseBankAlert(sample);
+    assert.equal(alert.last4, '7788');
+    assert.equal(alert.counterLast4, '7213');
+    assert.equal(alert.direction, 'DEBIT');
+    assert.equal(alert.amount, 1200000);
+    assert.equal(alert.occurredAt, '2026-12-18T07:20:00.000Z');
+    for (const html of [sample.html.replace('1,200,000','500'), sample.html.replace('phí: 0', 'phí: 100'),
+      sample.html.replace('1234567788', 'x'), sample.html + sample.html]) {
+      assert.equal(parseBankAlert({ ...sample, html }), undefined);
+    }
+    assert.equal(parseBankAlert({ ...sample, subject: 'Transfer failed' }), undefined);
+    function sendVp(auth, from) {
+      const fixture = [...fixtures[2]];
+      fixture[7] = body;
+      mime(42, fixture, from, '<online-transfer@example.test>', auth, secondaryMailRows);
+      secondaryMailRows.set(42, Buffer.from(secondaryMailRows.get(42).toString().replace('Subject: Bank activity', 'Subject: Transfer Successful')));
+    }
+    for (const [auth, from] of [['fail', VPBANK_ONLINE_SENDER], ['pass', 'other@vpb.com.vn']]) {
+      sendVp(auth, from);
+      assert.equal((await run()).added, 0);
+      assert.equal((await ledger()).transactions.length, 0);
+      clean();
+    }
+    sendVp('pass', VPBANK_ONLINE_SENDER);
+    const unknown = await run();
+    assert.equal(unknown.needsReview, 1);
+    const waiting = await ledger();
+    assert.equal(waiting.transactions.length, 0, 'never infer a deposit from the credit column alone');
+    assert.equal(Object.values(waiting.bankAutomation.reconcileQueue)[0].reason, 'unmatched');
+    waiting.wallets.push(wallet('VP test', 'CHECKING', 'VPBANK', '7788', 2000000));
+    waiting.bankAutomation.cooldownUntil = 0;
+    saved.set(key, JSON.stringify(waiting));
+    assert.equal((await run()).added, 1);
+    const imported = await ledger();
+    assert.equal(imported.transactions.length, 1);
+    assert.equal(imported.transactions[0].type, 'TRANSFER');
+    assert.equal(balance(imported, 'VP test'), 800000);
+    assert.equal(balance(imported, 'BIDV account'), 7200000);
+    await resetCooldown();
+    assert.equal((await run()).added, 0);
+    assert.equal((await ledger()).transactions.length, 1);
+    console.log('PASS: VPBank Online exact sender, DMARC, debit/credit fields, unmatched, internal and retry');
+    console.log('PASS: manual Gmail 1/2, pages, archived receipts, cooldown, failure, slow search and retry');
+  } finally {
+    saved.set(key, original);
+    elapsed = 0;
+    searchDelay = 0;
+    failSecondaryConnection = false;
+  }
 }
 
 async function checkImportStart(pin, cron) {
@@ -883,6 +1024,7 @@ async function main() {
   assert.equal(balance(await ledger(), wallets[1].id), wallets[1].balance);
   console.log('PASS 5/5: Four setup sections and backward compatibility for balances, history, metadata and tombstones');
   await checkTwoMailboxes(pin, cron);
+  await checkManualButton(pin);
   await checkImportStart(pin, cron);
   await checkMarketplacePurchase(cron);
   await checkNewCreditCard(cron);

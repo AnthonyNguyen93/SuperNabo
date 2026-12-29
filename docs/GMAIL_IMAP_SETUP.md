@@ -48,3 +48,9 @@ Chọn **Ghi nhận pass**, nhập tiền thực thu rồi lưu. Để gắn ti�
 4. Trên Android, MacroDroid có thể gửi cùng payload từ thông báo ngân hàng. Nếu có mã lần phát sinh ổn định, có thể gửi thêm `eventId` để nhận diện từng thông báo; mọi lần gửi lại phải dùng cùng mã. Khi chỉ gửi `text`, giữ lại ngày giờ, số dư hoặc mã giao dịch để phân biệt các biến động khác nhau. Khi Gmail và phím tắt cùng nhận một biến động, chọn một kênh nhập vì hai nguồn có thể dùng mã và nội dung khác nhau.
 
 Giữ khóa trong phím tắt riêng và tránh chia sẻ bản phím tắt còn chứa khóa. Khi không có thông báo tiền vào, mở **Ví & Thẻ → ⚡ Khớp số dư** và nhập số dư ngân hàng đang hiển thị.
+
+### VPBank Online
+
+Danh sách mặc định nhận thêm đúng địa chỉ `vpbankonline@vpb.com.vn`. Nếu đặt `GMAIL_BANK_SENDERS`, biến này thay thế toàn bộ danh sách mặc định. Để nhận mẫu chuyển khoản này, giữ các mục đang dùng và thêm `VPBANK=vpbankonline@vpb.com.vn` vào danh sách, phân cách bằng dấu phẩy. Không mở rộng sang toàn miền. Vẫn cần kết quả DMARC hợp lệ.
+
+Thư “Transfer Successful” có hai cột trích nợ và ghi có của cùng một giao dịch. Đối chiếu ví nguồn loại tài khoản ngân hàng VPBank theo 4 số cuối tài khoản trích nợ. Thẻ tín dụng VPBank không thay thế cho tài khoản thanh toán. Nếu thiếu ví, xem Hộp chờ và kiểm tra khoản đã nhập trước khi thiết lập ví rồi quét lại. Phải tránh cộng lặp các khoản đã nằm trong số dư đầu kỳ. Cửa sổ quét tay là 15 ngày.

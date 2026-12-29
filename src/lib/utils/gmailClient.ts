@@ -40,8 +40,8 @@ export async function requestGmailSync(): Promise<GmailSyncResult> {
 
 // Một lượt quét tay ("Cập nhật giao dịch"). Server trả về sau mỗi lượt; nếu
 // còn thư chưa quét hết (partial) thì giao diện gọi tiếp để xử lý lượt sau.
-export async function requestManualGmailSync(): Promise<ManualGmailSyncResult & { httpStatus: number }> {
-  const response = await fetch('/api/sync/gmail/manual', { method: 'POST', signal: AbortSignal.timeout(55_000) });
+export async function requestManualGmailSync(continuation = false): Promise<ManualGmailSyncResult & { httpStatus: number }> {
+  const response = await fetch(continuation ? '/api/sync/gmail/manual?continue=1' : '/api/sync/gmail/manual', { method: 'POST', signal: AbortSignal.timeout(55_000) });
   const body = await response.json().catch(() => ({}));
   return { ...body, httpStatus: response.status };
 }

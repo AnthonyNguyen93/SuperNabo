@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { manualGmailSummary, requestManualGmailSync } from '@/lib/utils/gmailClient';
-import { MANUAL_SCAN_MAX_ROUNDS } from '@/lib/utils/manualGmailReconcile';
+import { MANUAL_SCAN_MAX_ROUNDS, type ManualMailboxResult } from '@/lib/utils/manualGmailReconcile';
 
 export const GMAIL_SANDBOX_DISABLED = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 
@@ -19,7 +19,7 @@ export interface GmailSettingsData {
   manualNeedsReview?: number;
   manualPartial?: boolean;
   reconcileQueueCount?: number;
-  mailboxes: { slot: number; state: 'ready' | 'empty' | 'invalid'; lastConnectedAt?: string;
+  mailboxes: { slot: number; manual?: Partial<ManualMailboxResult> & { attemptedAt?: string }; state: 'ready' | 'empty' | 'invalid'; lastConnectedAt?: string;
     lastSyncedAt?: string; lastScanStatus?: 'complete' | 'partial' | 'error'; scanErrorStage?: 'connect' | 'search' | 'read' | 'save'; checked?: number; added?: number }[];
   triageThreshold: number;
   logs: { at: string; status: string; bankCode?: string; reportedBalance?: number; balanceAfter?: number; reason?: string; scanErrors?: { slot: number; stage: 'connect' | 'search' | 'read' | 'save' }[] }[];
@@ -32,6 +32,7 @@ export async function loadGmailSettings(): Promise<GmailSettingsData> {
 }
 
 export interface ManualScanResult {
+  mailboxes: ManualMailboxResult[];
   summary: string;
   errors: string[];
   needsReview: number;
@@ -71,12 +72,13 @@ export function useManualGmailScan(options?: {
     let needsReview = 0;
     let checked = 0;
     const errors: string[] = [];
+    const bySlot = new Map<number, ManualMailboxResult>();
     let rounds = 0;
     let complete = false;
     try {
       for (let round = 1; round <= MANUAL_SCAN_MAX_ROUNDS; round++) {
         if (round > 1) setProgress(`Đã xử lý lượt ${round - 1}, còn thư cần quét — đang xử lý tiếp (lượt ${round})…`);
-        const scanResult = await requestManualGmailSync();
+        const scanResult = await requestManualGmailSync(round > 1);
         if (scanResult.error === 'invalid_import_from') {
           setMessage('Mốc GMAIL_IMPORT_FROM chưa hợp lệ. Hãy kiểm tra cấu hình Vercel.');
           break;
@@ -106,8 +108,19 @@ export function useManualGmailScan(options?: {
         matched += scanResult.matched;
         needsReview += scanResult.needsReview;
         checked += scanResult.checked;
-        for (const mailbox of (scanResult.mailboxes ?? []).filter(mailbox => mailbox.status === 'error')) {
-          errors.push(`Gmail ${mailbox.slot} chưa quét được${mailbox.errorStage ? ` (lỗi khi ${scanStages[mailbox.errorStage]})` : ''}. Kết quả của Gmail còn lại vẫn giữ nguyên.`);
+        for (const mailbox of scanResult.mailboxes ?? []) {
+          const previous = bySlot.get(mailbox.slot);
+          const total = { ...mailbox };
+          for (const field of ['checked', 'added', 'matched', 'needsReview', 'alreadyProcessed'] as const) {
+            total[field] = (previous?.[field] ?? 0) + (mailbox[field] ?? 0);
+          }
+          bySlot.set(mailbox.slot, total);
+          if (mailbox.status === 'error') {
+            errors.push(`Gmail ${mailbox.slot} chưa quét được${mailbox.errorStage ? ` (lỗi khi ${scanStages[mailbox.errorStage]})` : ''}. Kết quả của Gmail còn lại vẫn giữ nguyên.`);
+          }
+        }
+        for (const slot of scanResult.failedMailboxes ?? []) {
+          if (!bySlot.has(slot)) errors.push(`Gmail ${slot} chưa quét được. Kiểm tra cấu hình địa chỉ và mật khẩu ứng dụng.`);
         }
         if (scanResult.status === 'error' || !scanResult.success) {
           if (!errors.length) errors.push('Quét Gmail chưa hoàn tất. Hãy kiểm tra rồi thử lại.');
@@ -130,7 +143,7 @@ export function useManualGmailScan(options?: {
         const summary = !changed && !complete ? 'Chưa kiểm tra được toàn bộ thư.' :
           manualGmailSummary({ success: true, status: 'complete', added, addedConfirmed, matched,
             needsReview, checked, partial: false, mailboxes: [] });
-        setResult({ summary, errors, needsReview });
+        setResult({ summary, errors, needsReview, mailboxes: Array.from(bySlot.values()) });
         window.dispatchEvent(new Event('supernabo:gmail-reconcile-updated'));
       }
       await options?.onFinished?.();
