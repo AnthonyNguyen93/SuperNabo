@@ -1,8 +1,7 @@
 import { planBankTriage, type TriageChoice } from '@/lib/utils/bankTriage';
 import { activateCardProfile } from '@/lib/utils/cardActivation';
 import type { CardDraft } from '@/lib/utils/cardIntake';
-import { planPhoneLedger } from '@/lib/utils/phoneLedger';
-import type { Notebook, PhoneTrade } from '@/lib/utils/phoneNotebook';
+import type { Notebook } from '@/lib/utils/phoneNotebook';
 import { validateResource } from '@/lib/utils/notebookSync';
 import { COMMON_SAVINGS_FUND_INITIAL, freeCash, inFinancialReport, isCommonSavingsFundWalletName, savingsContribution } from '@/lib/utils/financeFlows';
 import { create } from 'zustand';
@@ -14,7 +13,7 @@ import { fallbackCategory, reassignCategoryTransactions } from '@/lib/utils/auto
 import { parseISO, getYear, getMonth } from 'date-fns';
 import { mergeFullState, mergeTombstones, migrateWalletBalances, recalculateWalletBalances, RETIRED_WALLET_IDS, sortWallets, type SyncPayload } from '@/lib/sync/merger';
 import { vietnamDate } from '@/lib/utils/calendar';
-import { applyCardPaymentToStatement, revertCardPaymentFromStatement } from '@/lib/utils/cardManagement';
+import { saveCreditDetails, updateStatementPayment } from '@/lib/utils/cardManagement';
 
 // BroadcastChannel cho giao tiếp tức thời giữa các tab / PWA trên cùng thiết bị (< 5ms)
 let localSyncChannel: BroadcastChannel | null = null;
@@ -86,13 +85,11 @@ interface FinanceState {
   lastServerUpdate: string | null;
 
   // Actions - Giao dịch
-  savePhoneLedger: (phone: PhoneTrade, persist: (phone: PhoneTrade) => boolean) => boolean;
   activateProfile: (profile: CardDraft, initialDebt?: number) => void;
   addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>) => Transaction;
   updateTransaction: (id: string, updates: Partial<Transaction>) => void;
   confirmBankTransaction: (id: string, choice: TriageChoice) => Transaction;
   deleteTransaction: (id: string) => void;
-  deletePhoneEntries: (ids: ReadonlySet<string>, stage?: () => StagedNotebookRestore) => void;
 
   // Actions - Ví
   addWallet: (wallet: Omit<Wallet, 'id' | 'createdAt' | 'updatedAt'>) => Wallet;
@@ -155,8 +152,7 @@ export const useFinanceStore = create<FinanceState>()(
               deletedCategoryIds: merged.deletedCategoryIds || current.deletedCategoryIds,
               commonFundInitial: merged.commonFundInitial ?? current.commonFundInitial,
               commonFundInitialUpdatedAt: merged.commonFundInitialUpdatedAt ?? current.commonFundInitialUpdatedAt,
-              lastSyncedAt: new Date().toISOString(),
-              syncStatus: 'synced',
+              // A local tab broadcast is not a cloud acknowledgement.
             });
           }
         };
@@ -220,7 +216,7 @@ export const useFinanceStore = create<FinanceState>()(
         for (const tx of removedTxs) {
           if (tx.type === TransactionType.TRANSFER && tx.toWalletId) {
             wallets = wallets.map(w => w.id === tx.toWalletId
-              ? revertCardPaymentFromStatement(w, tx.amount, tx.date, removedAt)
+              ? updateStatementPayment(w, tx, undefined, removedAt)
               : w);
           }
         }
@@ -348,6 +344,7 @@ export const useFinanceStore = create<FinanceState>()(
             const res = await fetch(
               knownRev ? `/api/v1/sync?rev=${encodeURIComponent(knownRev)}` : '/api/v1/sync',
               {
+                signal: AbortSignal.timeout(20_000),
                 headers: { 'Cache-Control': 'no-cache' },
                 cache: 'no-store',
               }
@@ -386,7 +383,7 @@ export const useFinanceStore = create<FinanceState>()(
               }
 
               // Nếu server không có cập nhật mới và không phải force pull, chỉ cập nhật trạng thái
-              if (!force && serverLastUpdated && serverLastUpdated === current.lastServerUpdate) {
+              if (!force && json.rev == null && serverLastUpdated && serverLastUpdated === current.lastServerUpdate) {
                 if (current.pendingCloudWrite && !isPushingLock) return await get().pushToCloud();
                 if (current.syncStatus !== 'synced') {
                   set({ syncStatus: isPushingLock ? 'syncing' : 'synced', lastSyncedAt: new Date().toISOString() });
@@ -483,29 +480,6 @@ export const useFinanceStore = create<FinanceState>()(
           void get().pushToCloud();
         },
 
-        savePhoneLedger: (phone, persist) => {
-          const state = get();
-          const plan = planPhoneLedger(phone, state.wallets, state.transactions, new Date().toISOString());
-          for (const tx of plan.writes) {
-            if (state.deletedTxIds[tx.id]) throw Error('Giao dịch liên kết đã bị xóa. Khôi phục giao dịch trước khi thử lại.');
-          }
-          // The notebook retains the full plan when the ledger write cannot be saved yet.
-          if (!persist(plan.phone)) return false;
-          if (!plan.writes.length) return true;
-          const replacement = new Set(plan.writes.map(tx => tx.id));
-          const transactions = [...plan.writes, ...state.transactions.filter(tx => !replacement.has(tx.id))];
-          try {
-            set({ transactions, wallets: recalculateWalletBalances(state.wallets, transactions) });
-          } catch {
-            // Zustand updates memory before writing storage; restore the previous ledger if storage failed.
-            try { set({ transactions: state.transactions, wallets: state.wallets }); } catch { /* Memory was restored. */ }
-            throw Error('Đã lưu máy nhưng chưa lưu được giao dịch. Kiểm tra dung lượng rồi mở máy để thử lại.');
-          }
-          broadcastChange();
-          void get().pushToCloud();
-          return true;
-        },
-
         addTransaction: (txData) => {
           const id = `tx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
           const now = new Date().toISOString();
@@ -526,7 +500,7 @@ export const useFinanceStore = create<FinanceState>()(
             let updatedWallets = recalculateWalletBalances(state.wallets, newTransactions);
             if (newTx.type === TransactionType.TRANSFER && newTx.toWalletId) {
               updatedWallets = updatedWallets.map(w => w.id === newTx.toWalletId
-                ? applyCardPaymentToStatement(w, newTx.amount, newTx.date, now)
+                ? updateStatementPayment(w, undefined, newTx, now)
                 : w);
             }
 
@@ -552,7 +526,8 @@ export const useFinanceStore = create<FinanceState>()(
           const transactions = state.transactions.filter(row => row.id !== pairedId).map(row => row.id === id ? confirmed : row);
           set({
             transactions,
-            wallets: recalculateWalletBalances(state.wallets, transactions),
+            wallets: recalculateWalletBalances(state.wallets, transactions)
+              .map(w => updateStatementPayment(w, tx, confirmed, now)),
             deletedTxIds: pairedId ? { ...state.deletedTxIds, [pairedId]: now } : state.deletedTxIds,
           });
           broadcastChange();
@@ -561,10 +536,11 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         updateTransaction: (id, updates) => {
-          const now = new Date().toISOString();
           set((state) => {
             const oldTx = state.transactions.find((t) => t.id === id);
-            if (!oldTx || oldTx.phoneTradeRole) return state;
+            if (!oldTx || oldTx.phoneTradeId || oldTx.phoneTradeRole) return state;
+            // A stale copy wins a timestamp tie in one direction of a sync.
+            const now = new Date(Math.max(Date.now(), (Date.parse(oldTx.updatedAt || oldTx.createdAt) || 0) + 1)).toISOString();
 
             const cleanDate = updates.date
               ? (updates.date.includes('T') ? updates.date.split('T')[0] : updates.date.split(' ')[0]).slice(0, 10)
@@ -578,6 +554,7 @@ export const useFinanceStore = create<FinanceState>()(
             const updatedTx: Transaction = {
               ...oldTx,
               ...updates,
+              id,
               ...(isFundOnly
                 ? {
                     type: TransactionType.TRANSFER,
@@ -594,7 +571,8 @@ export const useFinanceStore = create<FinanceState>()(
             };
 
             const updatedTransactions = state.transactions.map((t) => (t.id === id ? updatedTx : t));
-            const updatedWallets = recalculateWalletBalances(state.wallets, updatedTransactions);
+            const updatedWallets = recalculateWalletBalances(state.wallets, updatedTransactions)
+              .map(w => updateStatementPayment(w, oldTx, updatedTx, now));
 
             return {
               transactions: updatedTransactions,
@@ -609,24 +587,8 @@ export const useFinanceStore = create<FinanceState>()(
         deleteTransaction: (id) => {
           const state = get();
           const transaction = state.transactions.find(tx => tx.id === id);
-          if (!transaction || transaction.phoneTradeRole) return;
+          if (!transaction || transaction.phoneTradeId || transaction.phoneTradeRole) return;
           removeTransactions(state, new Set([id]));
-        },
-
-        deletePhoneEntries: (ids, stage) => {
-          const state = get();
-          const notebook = stage?.();
-          try {
-            removeTransactions(state, ids);
-          } catch (error) {
-            try {
-              set({ transactions: state.transactions, wallets: state.wallets, deletedTxIds: state.deletedTxIds });
-            } finally {
-              notebook?.rollback();
-            }
-            throw error;
-          }
-          notebook?.commit();
         },
 
         addWallet: (walletData) => {
@@ -653,7 +615,11 @@ export const useFinanceStore = create<FinanceState>()(
         },
 
         updateCreditDetails: (id, details) => {
-          set(state => ({wallets: state.wallets.map(w => w.id === id && w.type === WalletType.CREDIT ? {...w, creditDetails: details, updatedAt: new Date().toISOString()} : w)}));
+          set(state => ({
+            wallets: state.wallets.map(w => w.id === id && w.type === WalletType.CREDIT
+              ? { ...w, creditDetails: saveCreditDetails(w.creditDetails, details), updatedAt: new Date().toISOString() }
+              : w),
+          }));
           broadcastChange();
           get().pushToCloud();
         },
@@ -674,6 +640,7 @@ export const useFinanceStore = create<FinanceState>()(
               return {
                 ...w,
                 ...updates,
+                ...(updates.creditDetails ? {creditDetails: saveCreditDetails(w.creditDetails, updates.creditDetails)} : {}),
                 initialBalance: newInitial,
                 updatedAt: now,
               };
@@ -693,11 +660,13 @@ export const useFinanceStore = create<FinanceState>()(
           const wallet = state.wallets.find(row => row.id === id);
           if (!wallet) return;
           const related = state.transactions.filter(tx => tx.walletId === id || tx.toWalletId === id);
-          if (related.some(tx => tx.phoneTradeRole)) throw Error('Ví đang gắn với Máy mua bán. Hãy xử lý giao dịch liên kết trước.');
+          if (related.some(tx => tx.phoneTradeId || tx.phoneTradeRole)) throw Error('Ví có giao dịch liên kết cũ. Không thể xóa ví để bảo toàn lịch sử.');
           const ids = new Set(related.map(tx => tx.id));
+          const now = new Date().toISOString();
           const transactions = state.transactions.filter(tx => !ids.has(tx.id));
           set({
-            wallets: recalculateWalletBalances(state.wallets.filter(row => row.id !== id), transactions),
+            wallets: recalculateWalletBalances(state.wallets.filter(row => row.id !== id), transactions)
+              .map(w => related.reduce((card, tx) => updateStatementPayment(card, tx, undefined, now), w)),
             transactions,
             deletedTxIds: mergeTombstones(state.deletedTxIds,
               Object.fromEntries(related.map(tx => [tx.id, deletionTime(tx.updatedAt)]))),

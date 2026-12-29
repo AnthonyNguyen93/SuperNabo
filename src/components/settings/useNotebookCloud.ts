@@ -9,7 +9,7 @@ import {previewCardProfiles} from '@/lib/constants/previewCardProfiles';
 const sandbox = process.env.NEXT_PUBLIC_DATA_SANDBOX === 'true';
 export type SyncStatus = 'loading'|'syncing'|'synced'|'pending'|'conflict'|'locked';
 interface WorkingCopy {key:string;raw:string|null;cache:ResourceCache}
-export function useNotebookCloud(kind:ResourceKind) {
+export function useNotebookCloud(kind:ResourceKind, enabled = true) {
   const actualFamily = useFinanceStore(s=>s.familySyncCode);
   const family = sandbox ? PREVIEW_FAMILY_ID : actualFamily;
   const [data,setData] = useState<ResourceData>(()=>emptyResource(kind));
@@ -34,7 +34,8 @@ export function useNotebookCloud(kind:ResourceKind) {
       // Bản trên thiết bị không có sửa chưa gửi và đã có revision cloud:
       // poll kèm revision để server trả gọn vài byte khi không có gì mới.
       // Có sửa chưa gửi thì phải đọc đủ bản cloud để ghép nên không gửi rev.
-      const clean = working.current ? sameData(working.current.cache.data,working.current.cache.base.data) : false;
+      const requested = working.current;
+      const clean = sameData(requested.cache.data,requested.cache.base.data);
       const baseRevision = working.current?.cache.base.revision ?? 0;
       const pollEndpoint = clean && baseRevision > 0
         ? `${endpoint}${endpoint.includes('?') ? '&' : '?'}rev=${baseRevision}` : endpoint;
@@ -44,7 +45,14 @@ export function useNotebookCloud(kind:ResourceKind) {
       if (!response.ok) throw Error('Cloud unavailable');
       const payload = await response.json();if (!active()) return;
       if (payload && payload.unchanged === true) {
-        if (!paused.current) {setStatus('synced');setMessage('Đã đồng bộ.');}
+        // A local edit can land while a clean revision poll is in flight.
+        if (working.current !== requested) {
+          if (!paused.current) {
+            setStatus('pending');
+            setMessage('Đã lưu trên thiết bị, đang chờ đồng bộ.');
+            queueMicrotask(() => void synchronize());
+          }
+        } else if (!paused.current) {setStatus('synced');setMessage('Đã đồng bộ.');}
         return;
       }
       const remote = readSnapshot(kind,payload);if (!active()) return;
@@ -76,6 +84,7 @@ export function useNotebookCloud(kind:ResourceKind) {
     epoch.current++;const generation = epoch.current;working.current=null;setReady(false);setStatus('loading');setMessage('');setData(emptyResource(kind));
     const prefix = `${sandbox?'nabo-preview':'nabo'}-cloud-${kind}-v1:`;
     const key = prefix + encodeURIComponent(family);
+    if (!enabled) return;
     async function initialize() {
       try {
         const raw = localStorage.getItem(key);
@@ -112,10 +121,12 @@ export function useNotebookCloud(kind:ResourceKind) {
                 local = previewCardProfiles;
                 // This optional fixture isn't a saved copy. An absent/unreachable or invalid
                 // file must not lock an otherwise healthy preview's cloud profile list.
-                try {
-                  const response = await fetch('/preview-card-intake.json',{cache:'no-store'});
-                  if (response.ok) local = validateResource(kind,await response.json());
-                } catch { /* Keep the illustrative profiles and load sandbox API data. */ }
+                if (process.env.NEXT_PUBLIC_HAS_PREVIEW_CARDS === 'true') {
+                  try {
+                    const response = await fetch('/preview-card-intake.json',{cache:'no-store'});
+                    if (response.ok) local = validateResource(kind,await response.json());
+                  } catch { /* Keep the illustrative profiles and load sandbox API data. */ }
+                }
               }
             }
           }
@@ -135,7 +146,7 @@ export function useNotebookCloud(kind:ResourceKind) {
     window.addEventListener('pageshow',wake);
     window.addEventListener('focus',wake);window.addEventListener('online',wake);
     return ()=>{epoch.current++;window.clearInterval(interval);document.removeEventListener('visibilitychange',visible);window.removeEventListener('pageshow',wake);window.removeEventListener('focus',wake);window.removeEventListener('online',wake);};
-  },[family,kind,storeCopy,synchronize]);
+  },[enabled,family,kind,storeCopy,synchronize]);
   function persist(next:ResourceData) {
     if (!ready || !working.current || status==='conflict') return false;
     try {
@@ -143,9 +154,9 @@ export function useNotebookCloud(kind:ResourceKind) {
       setStatus('pending');setMessage('Đã lưu trên thiết bị, đang chờ đồng bộ.');void synchronize();return true;
     } catch {setMessage('Chưa lưu được. Có thể tab khác vừa thay đổi bản lưu; xuất JSON bản này và tải lại.');return false;}
   }
-  function stageRestore(next:ResourceData, notice = 'Đã khôi phục Máy mua bán trên thiết bị, đang chờ đồng bộ.') {
+  function stageRestore(next:ResourceData, notice = 'Đã khôi phục dữ liệu cũ trên thiết bị, đang chờ đồng bộ.') {
     const previous = working.current;
-    if (!ready || !previous || status==='conflict') throw Error('Máy mua bán chưa sẵn sàng để khôi phục.');
+    if (!ready || !previous || status==='conflict') throw Error('Dữ liệu cũ chưa sẵn sàng để khôi phục.');
     const data = validateResource(kind,next);
     localStorage.setItem(previous.key+':backup:'+Date.now(),JSON.stringify(previous.cache));
     storeCopy({...previous.cache,data});

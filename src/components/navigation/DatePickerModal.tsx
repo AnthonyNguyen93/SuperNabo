@@ -4,7 +4,7 @@ import React from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { WalletDialog } from '@/components/wallets/WalletDialog';
 import { ChevronLeft, ChevronRight, Check, Sparkles } from 'lucide-react';
-import { format } from 'date-fns';
+import { vietnamDate } from '@/lib/utils/calendar';
 
 interface DatePickerModalProps {
   isOpen: boolean;
@@ -14,11 +14,16 @@ interface DatePickerModalProps {
 export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClose }) => {
   const { selectedMonth, selectedYear, setSelectedMonth } = useFinanceStore();
 
+  const [year, setYear] = React.useState(selectedYear);
+  React.useEffect(() => {
+    if (isOpen) setYear(selectedYear);
+  }, [isOpen, selectedYear]);
+
   if (!isOpen) return null;
 
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth() + 1;
-  const todayFormatted = format(new Date(), 'dd/MM/yyyy');
+  const today = vietnamDate().split('-');
+  const [currentYear, currentMonth] = today.map(Number);
+  const todayFormatted = today.reverse().join('/');
 
   const months = [
     { num: 1, label: 'Tháng 1' },
@@ -36,7 +41,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
   ];
 
   const handleSelectMonth = (month: number) => {
-    setSelectedMonth(month, selectedYear);
+    setSelectedMonth(month, year);
     onClose();
   };
 
@@ -46,15 +51,15 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
   };
 
   const handlePrevYear = () => {
-    setSelectedMonth(selectedMonth, selectedYear - 1);
+    setYear(year - 1);
   };
 
   const handleNextYear = () => {
-    setSelectedMonth(selectedMonth, selectedYear + 1);
+    setYear(year + 1);
   };
 
   return (
-    <WalletDialog title="Chọn Thời Gian" onClose={onClose} placement="center">
+    <WalletDialog title="Chọn tháng báo cáo" onClose={onClose}>
       <div className="mt-4 space-y-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">Hôm nay: {todayFormatted}</p>
 
@@ -100,7 +105,7 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
           </button>
 
           <span className="font-extrabold text-base text-slate-900 dark:text-white">
-            Năm {selectedYear}
+            Năm {year}
           </span>
 
           <button
@@ -117,8 +122,8 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({ isOpen, onClos
         {/* 12 Months Grid */}
         <div className="grid grid-cols-3 gap-2.5">
           {months.map((m) => {
-            const isSelected = selectedMonth === m.num;
-            const isCurrent = m.num === currentMonth && selectedYear === currentYear;
+            const isSelected = selectedYear === year && selectedMonth === m.num;
+            const isCurrent = m.num === currentMonth && year === currentYear;
 
             return (
               <button

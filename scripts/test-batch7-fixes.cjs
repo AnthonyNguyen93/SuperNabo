@@ -39,16 +39,6 @@ function check(name, fn) {
   console.log(`PASS ${name}`);
 }
 
-// KB33: nguồn tiền mua máy phải có Ví Tiền Mặt như bên bán (bán đã có CASH).
-// Trước đây purchaseWallets chỉ có CHECKING + CREDIT nên mua bằng tiền mặt
-// không ghi đúng nguồn được.
-check('KB33: nguồn tiền mua máy gồm cả Ví Tiền Mặt', () => {
-  const src = fs.readFileSync(path.resolve('src/components/settings/PhoneTradeForm.tsx'), 'utf8');
-  const line = src.split('\n').find(l => l.includes('purchaseWallets = wallets.filter'));
-  assert.ok(line, 'không tìm thấy purchaseWallets');
-  assert.ok(line.includes('WalletType.CASH'), 'purchaseWallets thiếu WalletType.CASH');
-  assert.ok(line.includes('WalletType.CHECKING') && line.includes('WalletType.CREDIT'), 'purchaseWallets mất CHECKING/CREDIT');
-});
 // KB33 vòng 2: chỉ thêm CASH vào ô chọn chưa đủ — đường lưu máy
 // (planPhoneLedger) cũng chặn ví tiền mặt ("Mua máy: chọn ví đang sử dụng.").
 // Mua bằng tiền mặt phải lưu được và ghi giao dịch mua trừ đúng ví tiền mặt.

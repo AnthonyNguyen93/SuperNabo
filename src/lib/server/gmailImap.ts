@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type ParsedMail } from 'mailparser';
-import { bankCodes, parseBankAlertWithReason, type BankCode } from '@/lib/email-parsers';
+import { bankCodes, parseBankAlertWithReason, VPBANK_ONLINE_SENDER, type BankCode } from '@/lib/email-parsers';
 import { calendarDay } from '@/lib/utils/calendar';
 import { acquireGmailSync, digest, finishGmailSync, finishManualGmailSync, gmailMailboxProgress, gmailReceipt,
   GMAIL_PARSER_VERSION, ingestBankAlert, pushBankAlert, reconcileCardPayments, recordGmailConnections, reprocessPendingTriage, type BankAutomation, type GmailMailboxProgress } from './bankIngest';
@@ -14,7 +14,7 @@ const maximumSourceSize = 256 * 1024;
 const defaults: Record<BankCode, string[]> = {
   MB: ['@mbbank.com.vn'],
   BIDV: ['@bidv.com.vn'],
-  VPBANK: ['@vpbank.com.vn'],
+  VPBANK: ['@vpbank.com.vn', VPBANK_ONLINE_SENDER],
   HSBC: ['@hsbc.com.vn', '@hsbc.com'],
   VIB: ['@vib.com.vn', '@myvib.vib.com.vn', '@promotion.vib.com.vn'],
 };
@@ -60,13 +60,24 @@ function gmailImportFrom(): number | null | undefined {
 
 export function gmailMailboxSettings(automation?: BankAutomation) {
   const cutoff = gmailImportFrom();
-  const mailboxes = gmailConfig().map(config => {
+  const configured = gmailConfig();
+  const mailboxes = configured.map(config => {
     const progress = config.state === 'ready' ? gmailMailboxProgress(automation, config.account.key, config.slot === 1) : undefined;
-    return { slot: config.slot, state: config.state, lastConnectedAt: progress?.lastConnectedAt,
+    const hand = config.state === 'ready' ? automation?.manualGmailMailboxes?.[config.account.key] : undefined;
+    // Manual and scheduled cursors are independent. Never expose addresses, keys, UIDs or cursors.
+    const manual = hand && {
+      status: hand.lastScanStatus, attemptedAt: hand.attemptedAt ?? hand.lastManualAt,
+      errorStage: hand.scanErrorStage, checked: hand.checked, added: hand.added,
+      matched: hand.matched, needsReview: hand.needsReview, alreadyProcessed: hand.alreadyProcessed,
+    };
+    const connected = [progress?.lastConnectedAt, hand?.lastConnectedAt].flatMap(value => value || []).sort().at(-1);
+    return { slot: config.slot, state: config.state, lastConnectedAt: connected, manual,
       lastSyncedAt: progress?.completedAt, lastScanStatus: progress?.lastScanStatus, scanErrorStage: progress?.scanErrorStage,
       checked: progress?.checked, added: progress?.added };
   });
-  const manual = Object.values(automation?.manualGmailMailboxes || {});
+  const active = configured.flatMap(c => c.state === 'ready' ? [c.account.key] : []);
+  const saved = automation?.manualGmailMailboxes || {};
+  const manual = active.length ? active.flatMap(key => saved[key] ? [saved[key]] : []) : Object.values(saved);
   const manualDone = manual.filter(progress => progress.lastManualAt);
   return { configured: mailboxes.some(mailbox => mailbox.state === 'ready'), mailboxes,
     importFrom: cutoff == null ? undefined : new Date(cutoff).toISOString(), invalidImportFrom: cutoff === null,
@@ -153,6 +164,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
   let addedPending = 0;
   let matched = 0;
   let queued = 0;
+  let alreadyProcessed = 0;
   let checked = 0;
   const cronProgress = gmailMailboxProgress(automation, account.key, account.slot === 1);
   const manualProgress = manualGmailMailboxProgress(automation, account.key);
@@ -183,10 +195,16 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
       let loggedDuplicate = false;
       const batchLimit = 30;
       const pendingUids: number[] = [];
+      let hitTimeLimit = false;
 
       // Tách nhanh các thư đã xử lý mà không tốn lượt gọi IMAP.
       for (const uid of uids) {
-        if (pendingUids.length >= batchLimit || Date.now() - started > 28_000) break;
+        if (pendingUids.length >= batchLimit) break;
+        if (Date.now() - started > 28_000) {
+          // Do not advance the cursor past any UID we have not inspected.
+          hitTimeLimit = true;
+          break;
+        }
         const uidReceipt = gmailReceipt(account.user, uidValidity, uid);
         const processedValue = automation?.processedMessageIds?.[uidReceipt.externalId];
         // Thư từng vào Hộp Chờ đối chiếu ("reconcile:<id>") chưa phải đã ghi
@@ -205,6 +223,7 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         const shouldReattempt = Boolean(queuedExternalId && retryableQueue &&
           (mode === 'manual' || failedParser === undefined || failedParser !== GMAIL_PARSER_VERSION));
         if (processedValue && !shouldReattempt) {
+          alreadyProcessed++;
           // Thư đang nằm trong hàng đợi đối chiếu ("reconcile:<id>") không phải
           // giao dịch trùng; nếu gọi ingestBankAlert không có alert sẽ rơi xuống
           // nhánh lỗi đọc thư (parse_error) giả. Bỏ qua lặng lẽ để chờ người dùng.
@@ -281,7 +300,6 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         }));
       }
 
-      let hitTimeLimit = false;
       let aiFallbackCalls = 0;
       for (const uid of pendingUids) {
         if (Date.now() - started > 28_000) {
@@ -340,7 +358,9 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
 
                 // Nếu regex chưa nhận diện được mẫu thư mới của ngân hàng tin cậy
                 // (không phải thư sao kê) và còn ngân sách thời gian, nhờ Gemini AI hỗ trợ bóc tách.
-                if (!alert && !skip && aiFallbackCalls < 5 && Date.now() - started < 24_000) {
+                // Never send this dual-account receipt to AI or let it guess a debit or credit.
+                const vpOnline = mail.from?.value[0]?.address?.toLowerCase() === VPBANK_ONLINE_SENDER;
+                if (!alert && !skip && !vpOnline && aiFallbackCalls < 5 && Date.now() - started < 24_000) {
                   aiFallbackCalls++;
                   const aiAlert = await parseBankAlertWithGemini({
                     bankCode,
@@ -381,7 +401,8 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         lastUid = uids.at(-1) ?? lastUid;
       }
       const lastConnectedAt = new Date().toISOString();
-      const counts = { checked, added, matched, needsReview: addedPending + queued };
+      const counts = { checked, added, matched, needsReview: addedPending + queued, alreadyProcessed,
+        attemptedAt: lastConnectedAt, scanStartedAt: startedAt };
       if (mode === 'manual') {
         return lastUid < (uids.at(-1) ?? lastUid) ?
           { ...manualProgress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt,
@@ -393,10 +414,11 @@ async function scanMailbox(familyCode: string, account: MailboxAccount, automati
         { ...cronProgress, cursor: { mailbox, since, uid: lastUid, startedAt }, lastConnectedAt, lastScanStatus: 'partial', scanErrorStage: undefined, checked, added } :
         { completedAt: startedAt, lastConnectedAt, lastScanStatus: 'complete', checked, added };
     });
-    return { progress: scannedProgress, added, matched, needsReview: addedPending + queued,
+    return { progress: scannedProgress, alreadyProcessed, added, matched, needsReview: addedPending + queued,
       addedConfirmed: added - addedPending, deliveries };
   } catch {
-    return { progress: { ...progress, lastScanStatus: 'error', scanErrorStage, checked, added,
+    return { alreadyProcessed, progress: { ...progress, lastScanStatus: 'error', scanErrorStage, checked, added,
+      ...(mode === 'manual' ? { attemptedAt: new Date().toISOString(), alreadyProcessed } : {}),
       matched, needsReview: addedPending + queued } satisfies GmailMailboxProgress | ManualMailboxProgress,
       added, matched, needsReview: addedPending + queued, addedConfirmed: added - addedPending, deliveries };
   }
@@ -455,7 +477,7 @@ export async function syncGmail(familyCode: string) {
 // trùng lúc cron chạy đều không chạy chồng nhau) và chung cơ chế chống trùng
 // theo mã thư. Tiến độ quét tay lưu riêng từng Gmail, không đẩy mốc thành
 // công của lịch tự động lên nên cron vẫn quét bù được sau khi gián đoạn dài.
-export async function syncGmailManual(familyCode: string) {
+export async function syncGmailManual(familyCode: string, continuation = false) {
   const config = gmailConfig();
   const accounts = config.flatMap(slot => slot.state === 'ready' ? [slot.account] : []);
   const failedMailboxes = config.filter(slot => slot.state === 'invalid').map(slot => slot.slot);
@@ -479,7 +501,16 @@ export async function syncGmailManual(familyCode: string) {
     const rules = gmailSenders();
     const filters = Array.from(new Set(Object.values(rules).flat())).map(from => ({ from }));
     const { bankAutomation } = await CloudDbManager.getFamilyData(familyCode);
-    const results = await Promise.all(accounts.map(account =>
+    // A continuation is another round of the same button press. Do not repeatedly
+    // scan an already completed inbox or overwrite its counts with zero.
+    const previous = (key: string) => manualGmailMailboxProgress(bankAutomation, key);
+    const running = new Set(accounts.flatMap(({ key }) => previous(key).cursor?.startedAt || []));
+    const pending = accounts.filter(({ key }) => {
+      const last = previous(key);
+      return !continuation || last.lastScanStatus !== 'complete' ||
+        !last.scanStartedAt || !running.has(last.scanStartedAt);
+    });
+    const results = await Promise.all(pending.map(account =>
       scanMailbox(familyCode, account, bankAutomation, filters, rules, lock, started, window.arrivalCutoff, 'manual')));
     added = results.reduce((count, result) => count + result.added, 0);
     addedConfirmed = results.reduce((count, result) => count + result.addedConfirmed, 0);
@@ -487,26 +518,38 @@ export async function syncGmailManual(familyCode: string) {
     needsReview = results.reduce((count, result) => count + result.needsReview, 0);
     checked = results.reduce((count, result) => count + (result.progress.checked ?? 0), 0);
     deliveries = results.flatMap(result => result.deliveries);
-    const mailboxes = accounts.map((account, index) => ({
+    const mailboxes = pending.map((account, index) => ({
       slot: account.slot,
       status: results[index].progress.lastScanStatus ?? 'error',
       checked: results[index].progress.checked ?? 0,
+      alreadyProcessed: results[index].alreadyProcessed,
       added: results[index].added,
       matched: results[index].matched,
       needsReview: results[index].needsReview,
       errorStage: results[index].progress.scanErrorStage,
     }));
     const partial = results.some(result => result.progress.lastScanStatus === 'partial');
-    const hasError = results.some(result => result.progress.lastScanStatus === 'error');
+    const hasError = failedMailboxes.length > 0 || results.some(result => result.progress.lastScanStatus === 'error');
     if (hasError) mailboxes.forEach(mailbox => { if (mailbox.status === 'error') failedMailboxes.push(mailbox.slot); });
     // Xử lý lại các giao dịch Gmail đang chờ ở Hộp Chờ bằng quy tắc hiện tại
     // (chi tiêu nhỏ không rõ danh mục → "Chi tiêu khác" tự xác nhận).
     await reprocessPendingTriage(familyCode);
     const cardPaired = await reconcileCardPayments(familyCode);
     matched += cardPaired.matched + cardPaired.converted;
-    await finishManualGmailSync(familyCode, lock,
-      Object.fromEntries(accounts.map((account, index) => [account.key, results[index].progress])),
-      hasError, partial);
+    // The response contains deltas for the UI loop. Settings retain the total
+    // across contiguous pages of the same mailbox, including after a reload.
+    const saved = Object.fromEntries(pending.map(({ key }, index) => {
+      const before = previous(key);
+      const next: ManualMailboxProgress = { ...results[index].progress };
+      if (before.cursor && before.lastScanStatus === 'partial' && next.lastScanStatus !== 'error'
+          && before.cursor.startedAt === next.scanStartedAt) {
+        for (const field of ['checked', 'added', 'matched', 'needsReview', 'alreadyProcessed'] as const) {
+          next[field] = (before[field] ?? 0) + (next[field] ?? 0);
+        }
+      }
+      return [key, next];
+    }));
+    await finishManualGmailSync(familyCode, lock, saved, hasError, partial);
     await Promise.allSettled(deliveries);
     const status = hasError ? 'error' : partial ? 'partial' : 'complete';
     return { status, added, addedConfirmed, matched, needsReview, checked, partial, mailboxes, failedMailboxes };

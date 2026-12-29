@@ -72,7 +72,14 @@ export interface Wallet {
     unbilledBalance?: number;
     remindersEnabled?: boolean;
     reviewScheduleEnabled?: boolean;
-    statement?: { period: string; dueDate: string; amount: number; paid: number };
+    statement?: {
+      period: string;
+      dueDate: string;
+      amount: number;
+      paid: number;
+      // Only payments linked to this statement. Earlier manual payments stay in openingPaid.
+      paymentLog?: { period: string; openingPaid: number; payments: { txId: string; amount: number }[] };
+    };
     cashbackTerms?: string;
     sharedLimitNote?: string;
     autopayNote?: string;

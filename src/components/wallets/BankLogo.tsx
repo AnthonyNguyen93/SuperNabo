@@ -21,7 +21,7 @@ export function BankLogo({ brand }: BankLogoProps) {
         />
       )}
       {showWordmark && (
-        <span role={showImage ? undefined : "img"} aria-label={showImage ? undefined : `Logo ${brand.name}`} className="text-xs font-black tracking-tight text-slate-600">{brand.wordmark}</span>
+        <span role={showImage ? undefined : "img"} aria-label={showImage ? undefined : `Logo ${brand.name}`} className={`rounded-lg px-2.5 py-1 text-base font-black tracking-tight ${brand.markClassName}`}>{brand.wordmark}</span>
       )}
     </div>
   );

@@ -360,11 +360,39 @@ export function parseBankAlert(input: AlertInput) {
   return parseBankAlertWithReason(input).alert;
 }
 
+export const VPBANK_ONLINE_SENDER = 'vpbankonline@vpb.com.vn';
+
+// This receipt contains both debit and credit columns. They describe ONE
+// transfer. Only the debit account belongs to the sender of the money.
+function parseVpBankOnlineTransfer(input: AlertInput): BankAlertParseResult {
+  const invalid = { reason: 'Cần đối chiếu thư VPBank Online. Chưa xác định được giao dịch chuyển tiền hợp lệ.' };
+  if (normalizeVi(input.subject || '').trim() !== 'transfer successful') return invalid;
+  const body = input.html ? htmlText(input.html) : input.plainText || '';
+  const flat = normalizeVi(body).replace(/\s+/g, ' ');
+  const debit = /\btai khoan trich no\s*:?\s*(\d{6,19})\s+so tien trich no\s*:?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*vnd\b/g;
+  const credit = /\btai khoan ghi co\s*:?\s*(\d{6,19})\s+so tien ghi co\s*:?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*vnd\b/g;
+  const from = debit.exec(flat);
+  const to = credit.exec(flat);
+  if (!from || !to || from.index >= to.index || debit.test(flat) || credit.test(flat) || from[1] === to[1]) return invalid;
+  const amount = Number(from[2].replace(/,/g, ''));
+  if (!Number.isSafeInteger(amount) || amount <= 0 || amount !== Number(to[2].replace(/,/g, ''))) return invalid;
+  if (flat.includes('so tien phi') && !/\bso tien phi\s*:?\s*0\s*vnd\b/.test(flat)) return invalid;
+  return { alert: {
+    bankCode: 'VPBANK', walletType: WalletType.CHECKING, direction: 'DEBIT',
+    last4: from[1].slice(-4), counterLast4: to[1].slice(-4), isTransfer: true,
+    amount, currency: 'VND', merchantOrNote: 'Chuyển tiền VPBank Online',
+    occurredAt: alertDate(flat.slice(0, from.index), input.receivedAt || new Date()),
+  } };
+}
+
 export function parseBankAlertWithReason(input: AlertInput): BankAlertParseResult {
   // Thư sao kê bỏ qua hẳn trước khi đọc nội dung: không ghi giao dịch,
   // không đưa vào Hộp Chờ (ingest đánh dấu đã xử lý theo skip).
   if (isStatementMail(input.subject, input.sender)) {
     return { reason: 'thư sao kê ngân hàng, chỉ để đối chiếu nên bỏ qua không ghi giao dịch', skip: true, skipKind: 'statement' };
+  }
+  if (input.bankCode === 'VPBANK' && input.sender?.trim().toLowerCase() === VPBANK_ONLINE_SENDER) {
+    return parseVpBankOnlineTransfer(input);
   }
   const plain = input.plainText?.trim();
   const html = input.html ? htmlText(input.html) : '';

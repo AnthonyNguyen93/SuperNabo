@@ -82,7 +82,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     { label: 'Nguồn', value: sourceLabel(tx.source) },
   ];
   if (tx.fundFlow && !isFund) rows.push({ label: 'Quỹ tiết kiệm chung', value: tx.fundFlow === 'IN' ? 'Cho vào Quỹ' : 'Rút từ Quỹ' });
-  if (tx.flowType === 'RESALE') rows.push({ label: 'Sổ máy', value: 'Giao dịch mua / pass máy' });
+  if (tx.flowType === 'RESALE') rows.push({ label: 'Dòng tiền', value: 'Ngoài gia đình' });
   if (tx.isAutoCategorized) rows.push({ label: 'Phân loại', value: 'Tự động' });
 
   return (
@@ -147,30 +147,34 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
       </div>
 
       <div className="px-4 pt-3.5 app-modal-safe-footer border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
-        {onEditTransaction && (
+        {tx.phoneTradeId || tx.phoneTradeRole ? (
+          <p className="text-sm text-slate-600 dark:text-slate-300">Giao dịch liên kết cũ được giữ nguyên để bảo toàn số dư và lịch sử.</p>
+        ) : <>
+          {onEditTransaction && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEditTransaction(tx);
+              }}
+              className="min-h-[44px] px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold shadow-md active:scale-95 transition-all flex items-center space-x-1.5 cursor-pointer"
+            >
+              <Edit3 className="w-4 h-4" />
+              <span>Sửa</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
               onClose();
-              onEditTransaction(tx);
+              onDeleteTransaction(tx.id);
             }}
-            className="min-h-[44px] px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold shadow-md active:scale-95 transition-all flex items-center space-x-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-md active:scale-95 transition-all flex items-center space-x-1.5 cursor-pointer"
           >
-            <Edit3 className="w-4 h-4" />
-            <span>Sửa</span>
+            <Trash2 className="w-4 h-4" />
+            <span>Xoá</span>
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onDeleteTransaction(tx.id);
-          }}
-          className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-md active:scale-95 transition-all flex items-center space-x-1.5 cursor-pointer"
-        >
-          <Trash2 className="w-4 h-4" />
-          <span>Xoá</span>
-        </button>
+        </>}
       </div>
     </AppModal>
   );

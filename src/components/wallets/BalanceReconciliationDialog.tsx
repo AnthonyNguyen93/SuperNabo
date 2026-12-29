@@ -25,7 +25,7 @@ export function BalanceReconciliationDialog({ walletId, onClose }: { walletId: s
     (row.currency || 'VND') === (wallet.currency || 'VND'));
 
   const choices: [ReconciliationKind, string][] = delta !== undefined && delta > 0 ?
-    [['salary', '💼 Lương'], ['sale', '📱 Tiền bán máy'], ['bonus', '🎁 Cashback/Thưởng'], ['transfer', '🔄 Chuyển từ ví khác']] :
+    [['salary', '💼 Lương'], ['bonus', '🎁 Cashback/Thưởng'], ['transfer', '🔄 Chuyển từ ví khác']] :
     [['expense', 'Ghi bù chi tiêu'], ['transfer', '🔄 Chuyển đến ví khác']];
   const tooLarge = delta !== undefined && Math.abs(delta) > maxManualTransactionVnd;
 

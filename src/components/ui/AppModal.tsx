@@ -60,6 +60,7 @@ export function AppModal({
 }: AppModalProps) {
   const modalId = useId();
   const [mounted, setMounted] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -85,6 +86,28 @@ export function AppModal({
     };
   }, [modalId]);
 
+  useEffect(() => {
+    if (!mounted || !panel.current) return;
+    const dialog = panel.current;
+    dialog.focus({ preventScroll: true });
+    // Keep keyboard navigation inside the topmost sheet, even with a nested confirmation.
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || modalStack.at(-1) !== modalId) return;
+      const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'button, a[href], input, select, textarea, summary, [tabindex]'
+      )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+      const first = controls[0] ?? dialog;
+      const last = controls.at(-1) ?? dialog;
+      if (document.activeElement === dialog || !dialog.contains(document.activeElement) ||
+          document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    };
+    window.addEventListener('keydown', trap);
+    return () => window.removeEventListener('keydown', trap);
+  }, [mounted, modalId]);
+
   const placementClass = placement === 'center' ? 'app-modal-center' : 'app-modal-bottom';
   const radiusClass = placement === 'center' ? 'rounded-2xl sm:rounded-3xl' : 'rounded-t-[28px] sm:rounded-3xl';
 
@@ -96,6 +119,8 @@ export function AppModal({
       }}
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}

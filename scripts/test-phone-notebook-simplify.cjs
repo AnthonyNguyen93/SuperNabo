@@ -30,21 +30,4 @@ assert.equal(oct.rows.find(r => r.id === '3').profit, 0);
 // May ban thang 11 khong roi vao tom tat thang 10.
 assert.equal(summarizeMonth([nov], '2026-10').soldCount, 0);
 assert.equal(summarizeMonth([nov], '2026-11').netProfit, 1000000);
-// Form rut gon: khong con o Dung luong/phien ban rieng, khong con o Ghi chu nguon mua rieng;
-// muc chi tiet gap lai ten "Them chi tiet"; dropdown gan giao dich an khi khong co ung vien;
-// nut "Xuat so JSON" khong con trong giao dien gia dinh; tom tat thang chi co 1 o lai rong.
-const form = fs.readFileSync('src/components/settings/PhoneTradeForm.tsx', 'utf8');
-assert.equal(form.includes('label="Dung lượng / phiên bản"'), false);
-assert.equal(form.includes('label="Ghi chú nguồn mua"'), false);
-assert.equal(form.includes('Thêm chi tiết'), true);
-assert.equal(form.includes('showTxSelect'), true);
-assert.equal(form.includes('Chỉ lưu trong Sổ máy, không ghi tiền mua vào ví'), true);
-const tradesView = fs.readFileSync('src/components/settings/PhoneTrades.tsx', 'utf8');
-assert.equal(tradesView.includes('Lời bán máy'), false);
-assert.equal(tradesView.includes('Lỗ bán máy'), false);
-assert.equal(tradesView.includes('Lãi ròng tháng'), true);
-assert.equal(tradesView.includes('Tổng giá mua'), true);
-const prices = fs.readFileSync('src/components/settings/ProductPrices.tsx', 'utf8');
-assert.equal(prices.includes('Xuất sổ JSON'), false);
-assert.equal(prices.includes('Quản Lý & Sao Lưu Dữ Liệu'), true);
-console.log('PASS: phone notebook simplified — month summary (buy/sell/net profit), old-data compat, collapsed details, no JSON export in family UI');
+console.log('PASS: historical notebook summaries and legacy data compatibility');

@@ -3,7 +3,7 @@ import { describeAlertWalletMismatch, matchAlertWallet, type BankAlert, type Ban
 import { mergeFullState, recalculateWalletBalances, RETIRED_WALLET_IDS } from '@/lib/sync/merger';
 import { containsPhrase, matchCategory, normalizeVi, suggestsInternal } from '@/lib/utils/autoCategorize';
 import { calendarDay, vietnamDate } from '@/lib/utils/calendar';
-import { applyCardPaymentToStatement } from '@/lib/utils/cardManagement';
+import { updateStatementPayment } from '@/lib/utils/cardManagement';
 import { formatVND } from '@/lib/utils/formatters';
 import { buildReconcileItem, canAcquireLock, findManualMatch, linkManualTx, shouldQueueItem,
   shouldRetryFailed, type ManualMailboxProgress, type ReconcileItem } from '@/lib/utils/manualGmailReconcile';
@@ -294,10 +294,13 @@ function tryPairCardPayment(
     const alreadyRecordedCreditLeg = Object.values(automation.ingestEvents || {}).some(
       ev => ev?.txId === existingTx.id && ev.walletId === creditWallet.id && ev.direction === 'CREDIT',
     );
-    const updatedWallets = alreadyRecordedCreditLeg
+    // addTransaction and the email transfer path post the payment when writing
+    // the TRANSFER. A manual transfer has no ingestEvent, so its absence does
+    // not mean the statement is unpaid. Keep the legacy zero-paid backfill only.
+    const updatedWallets = alreadyRecordedCreditLeg || creditWallet.creditDetails?.statement?.paid !== 0
       ? current.wallets
       : current.wallets.map(w => w.id === creditWallet.id
-          ? applyCardPaymentToStatement(w, amount, existingTx.date, now)
+          ? updateStatementPayment(w, undefined, existingTx, now)
           : w);
     const event: IngestEvent = {
       at: now, status: 'matched', bankCode: alert?.bankCode, externalId: receipt.externalId,
@@ -354,7 +357,7 @@ function tryPairCardPayment(
     const updatedTransactions = current.transactions.map(row => row.id === sourceTx.id ? convertedTx : row);
     const recalculated = recalculateWalletBalances(current.wallets, updatedTransactions);
     const updatedWallets = recalculated.map(w => w.id === creditWallet.id
-      ? applyCardPaymentToStatement(w, amount, convertedTx.date, now)
+      ? updateStatementPayment(w, undefined, convertedTx, now)
       : w);
     const balanceAfter = updatedWallets.find(w => w.id === creditWallet.id)?.balance ?? creditWallet.balance;
     const event: IngestEvent = {
@@ -658,7 +661,7 @@ export async function ingestBankAlert(familyCode: string, options: {
         merged = {
           ...merged,
           wallets: merged.wallets.map(w => w.id === to.id
-            ? applyCardPaymentToStatement(w, alert.amount, tx.date, now)
+            ? updateStatementPayment(w, undefined, tx, now)
             : w),
         };
       }
@@ -862,11 +865,24 @@ export async function resolveReconcileItem(familyCode: string, externalId: strin
     return CloudDbManager.updateFamilyData<{ status: string; tx?: Transaction }>(familyCode, current => {
       const automation = current.bankAutomation || {};
       const item = automation.reconcileQueue?.[externalId];
-      if (!item) return { result: { status: 'matched' } };
+      if (!item) {
+        if (opts?.txId && automation.processedMessageIds?.[externalId] === opts.txId) {
+          return { result: { status: 'matched' } };
+        }
+        throw Error('Khoản đối chiếu đã thay đổi. Hãy tải lại Hộp chờ.');
+      }
+      // Chỉ xác nhận thư sau khi giao dịch tương ứng đã có trên cloud.
+      // Không sửa số dư hoặc ghi trả sao kê lần nữa tại bước này.
+      const payment = opts?.txId && current.transactions.find(tx => tx.id === opts.txId);
+      if (!payment || item.reason !== 'card_payment' || !item.walletId ||
+          payment.type !== TransactionType.TRANSFER || payment.toWalletId !== item.walletId ||
+          payment.amount !== item.amount || payment.triageStatus === 'PENDING_TRIAGE') {
+        throw Error('Chưa tìm thấy giao dịch trả đúng thẻ và số tiền trên cloud.');
+      }
       const { [externalId]: _queued, ...remainingQueue } = automation.reconcileQueue || {};
       const { [externalId]: _failed, ...remainingFailed } = automation.failedMessageIds || {};
       const { [externalId]: _dismissed, ...remainingDismissed } = automation.dismissedReconcileIds || {};
-      const marker = opts?.txId || 'card_payment_recorded';
+      const marker = payment.id;
       const updated = withLog({
         ...automation,
         reconcileQueue: remainingQueue,

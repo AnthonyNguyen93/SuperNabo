@@ -167,6 +167,10 @@ async function run() {
     };
     const pushMock = { PushNotificationManager: { sendFamilyPush: async () => {} } };
     const load = createLoader({
+      __process: { env: { NEXT_PUBLIC_DATA_SANDBOX: 'true' }, cwd: process.cwd },
+      'zustand/middleware': { ...require('zustand/middleware'), createJSONStorage: () => ({
+        getItem: () => null, setItem() {}, removeItem() {},
+      }) },
       [path.resolve('src/lib/server/cloudDb.ts')]: cloudDbMock,
       [path.resolve('src/lib/server/pushManager.ts')]: pushMock,
     });
@@ -218,6 +222,50 @@ async function run() {
     assert.equal(db.data.wallets.find((w) => w.id === 'w-mb-visa').creditDetails.statement.paid, 5_000_000);
     assert.equal(Object.keys(db.data.bankAutomation.reconcileQueue || {}).length, 0);
 
+    // The first fixture is a legacy transfer with paid=0. Exercise the real store too:
+    // a partial payment is already reflected in both the statement and the balances.
+    const store = load('src/store/useFinanceStore.ts').useFinanceStore;
+    const manualTransfer = db.data.transactions[0];
+    const paymentMail = (id, mode = 'manual') => ({
+      receipt: { externalId: id, keys: [id, 'uid:' + id] },
+      alert: {
+        bankCode: 'MB', last4: '1374', walletType: WalletType.CREDIT, direction: 'CREDIT',
+        amount: 1_000_000, currency: 'VND', merchantOrNote: 'Trả thẻ',
+        occurredAt: '2026-12-27T09:00:00+07:00', reviewReason: 'Thư trả sao kê thẻ',
+      },
+      source: 'PARSER_EMAIL', mode,
+    });
+    for (const mode of ['manual', 'cron', 'queued']) {
+      const wallets = baseWallets();
+      const initialPaid = mode === 'manual' ? 0 : 250_000;
+      wallets[1].creditDetails.statement.paid = initialPaid;
+      store.setState({ wallets, transactions: [], commonFundInitial: 300_000 });
+      db.data = { wallets, transactions: [], categories: [], members: [], bankAutomation: {} };
+      if (mode === 'queued') assert.equal((await ingestBankAlert('FAM', paymentMail('pending'))).queued, true);
+      const tx = store.getState().addTransaction({ ...manualTransfer, amount: 1_000_000 });
+      db.data = { ...db.data, wallets: store.getState().wallets, transactions: store.getState().transactions };
+      const paid = () => db.data.wallets.find(w => w.id === tx.toWalletId).creditDetails.statement.paid;
+      assert.equal(paid(), initialPaid + 1_000_000);
+      const snapshot = () => JSON.stringify([db.data.wallets, db.data.transactions]);
+      const before = snapshot();
+      if (mode === 'queued') {
+        assert.equal((await reconcileCardPayments('FAM')).matched, 1);
+        assert.equal((await reconcileCardPayments('FAM')).matched, 0);
+      } else {
+        assert.equal((await ingestBankAlert('FAM', paymentMail('first', mode))).status, 'matched');
+        assert.equal((await ingestBankAlert('FAM', paymentMail('first', mode))).status, 'duplicate');
+      }
+      assert.equal(paid(), initialPaid + 1_000_000, mode + ': matching a receipt must not repay the card');
+      assert.equal((await ingestBankAlert('FAM', paymentMail('copy'))).status, 'matched');
+      assert.equal(db.data.bankAutomation.processedMessageIds['uid:copy'], tx.id);
+      assert.equal(snapshot(), before, 'receipts leave wallets, statement and ledger unchanged');
+      store.setState({ wallets: db.data.wallets, transactions: db.data.transactions });
+      store.getState().updateTransaction(tx.id, { amount: 600_000 });
+      assert.equal(store.getState().wallets.find(w => w.id === tx.toWalletId).creditDetails.statement.paid, initialPaid + 600_000);
+      store.getState().deleteTransaction(tx.id);
+      assert.equal(store.getState().wallets.find(w => w.id === tx.toWalletId).creditDetails.statement.paid, initialPaid);
+    }
+
     // 5b. reconcileCardPayments converts unique checking PARSER_EMAIL EXPENSE into TRANSFER + updates balances & statement.paid
     db.data = {
       wallets: baseWallets(),
@@ -265,11 +313,20 @@ async function run() {
     assert.equal(db.data.wallets.find((w) => w.id === 'w-mb-visa').creditDetails.statement.paid, 3_000_000);
     assert.equal(Object.keys(db.data.bankAutomation.reconcileQueue || {}).length, 0);
 
+    store.setState({ wallets: db.data.wallets, transactions: db.data.transactions });
+    const convertedId = db.data.transactions[0].id;
+    const convertedPaid = () => store.getState().wallets.find(w => w.id === 'w-mb-visa').creditDetails.statement.paid;
+    store.getState().updateTransaction(convertedId, { amount: 600_000 });
+    assert.equal(convertedPaid(), 600_000);
+    store.getState().deleteTransaction(convertedId);
+    assert.equal(convertedPaid(), 0);
+
     // 5c. complete_card_payment clears reconcileQueue and marks processedMessageIds
     db.data.bankAutomation.reconcileQueue = {
       'gmail:cp-manual-ui': buildReconcileItem({
         externalId: 'gmail:cp-manual-ui',
         receiptKeys: ['gmail:cp-manual-ui', 'uid:cp-manual-ui'],
+        alert: { bankCode: 'MB', amount: 900000, currency: 'VND', direction: 'CREDIT' },
         bankCode: 'MB',
         walletId: 'w-mb-visa',
         occurredAt: '2026-12-27T09:00:00+07:00',
@@ -279,7 +336,22 @@ async function run() {
         at: '2026-12-27T09:00:00+07:00',
       }),
     };
-    const done = await resolveReconcileItem('FAM', 'gmail:cp-manual-ui', 'complete_card_payment', { txId: 'tx-ui-123' });
+    const complete = () => resolveReconcileItem('FAM', 'gmail:cp-manual-ui', 'complete_card_payment', { txId: 'tx-ui-123' });
+    const payment = { id: 'tx-ui-123', type: TransactionType.TRANSFER, walletId: 'w-mb',
+      toWalletId: 'w-mb-visa', amount: 900000, date: '2026-12-27' };
+    await assert.rejects(complete, /cloud/);
+    for (const invalid of [{amount: 100}, {toWalletId: 'other'}, {type: 'EXPENSE'}, {triageStatus: 'PENDING_TRIAGE'}]) {
+      db.data.transactions.push({...payment, ...invalid});
+      await assert.rejects(complete, /cloud/);
+      db.data.transactions.pop();
+      assert.ok(db.data.bankAutomation.reconcileQueue['gmail:cp-manual-ui']);
+      assert.equal(db.data.bankAutomation.processedMessageIds['uid:cp-manual-ui'], undefined);
+    }
+    db.data.transactions.push(payment);
+    const before = JSON.stringify([db.data.wallets, db.data.transactions]);
+    const done = await complete();
+    assert.equal((await complete()).status, 'matched');
+    assert.equal(JSON.stringify([db.data.wallets, db.data.transactions]), before);
     assert.equal(done.status, 'matched');
     assert.equal(db.data.bankAutomation.reconcileQueue['gmail:cp-manual-ui'], undefined);
     assert.equal(db.data.bankAutomation.processedMessageIds['gmail:cp-manual-ui'], 'tx-ui-123');

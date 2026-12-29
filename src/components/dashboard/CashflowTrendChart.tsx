@@ -6,7 +6,7 @@ import React, { useId } from 'react';
 import { cashflowTrend } from '@/lib/utils/cashflowTrend';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatVND } from '@/lib/utils/formatters';
-import { TrendingUp, TrendingDown } from 'lucide-react';
+import { TrendingUp, TrendingDown, ChevronRight } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -70,59 +70,35 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
     ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950 dark:text-rose-300'
     : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300';
 
-  const handleClick = () => {
-    if (isClickable && onNavigateToReports) {
-      onNavigateToReports();
-    }
-  };
-
   if (isEmpty) return null;
 
   return (
-    <div
-      role={isClickable ? 'button' : undefined}
-      tabIndex={isClickable ? 0 : undefined}
-      onClick={handleClick}
-      className={`flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 transition-all shadow-xs ${
-        isClickable ? 'hover:border-primary-500 active:scale-[0.99] cursor-pointer' : ''
-      } ${className}`}
-    >
-      {/* Header: Tiêu đề & Mũi tên tăng trưởng */}
-      <div className="flex items-center justify-between gap-2 mb-3">
+    <div className={`${isClickable ? 'mt-4 border-t border-slate-200 pt-3 dark:border-slate-700' : 'flat-card p-4 sm:p-5'} ${className}`}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="text-sm font-bold text-slate-900 dark:text-white block">
-            Xu Hướng Dòng Tiền Tích Lũy
-          </span>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-normal mt-0.5">
-            Tổng thu nhập - Tổng chi tiêu tích lũy qua từng tháng
-          </p>
+          <h3 className="text-sm font-semibold">Thu trừ chi · 6 tháng</h3>
+          <p className="mt-0.5 text-lg font-bold tracking-tight">{formatVND(currentNet)}</p>
         </div>
-
-        {/* Badge Mũi Tên Xu Hướng */}
-        <div
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 border ${badgeStyle}`}
-        >
-          {direction === 'up' && <TrendingUp className="w-3.5 h-3.5" aria-label="Tăng" />}
-          {direction === 'down' && <TrendingDown className="w-3.5 h-3.5" aria-label="Giảm" />}
-          <span>{label}</span>
-        </div>
+        <span title={label} className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${badgeStyle}`}>
+          {direction === 'up' && <TrendingUp size={15} aria-label="Tăng" />}
+          {direction === 'down' && <TrendingDown size={15} aria-label="Giảm" />}
+          {label.split(' (')[0]}
+        </span>
       </div>
-
-      {/* Biểu đồ sóng xanh dương fintech */}
-      <div className="h-36 sm:h-44 w-full">
+      <div className="h-32 sm:h-40 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#2563eb" stopOpacity={0.35} />
-                <stop offset="95%" stopColor="#2563eb" stopOpacity={0.0} />
+                <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.35} />
+                <stop offset="95%" stopColor="var(--primary)" stopOpacity={0.0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
             <XAxis
               dataKey="monthKey"
-              tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }}
-              axisLine={{ stroke: '#cbd5e1' }}
+              tick={{ fontSize: 11, fill: 'var(--muted)', fontWeight: 600 }}
+              axisLine={{ stroke: 'var(--border)' }}
               tickLine={false}
             />
             <YAxis
@@ -135,12 +111,12 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
                 if (active && payload && payload.length) {
                   const data = payload[0].payload;
                   return (
-                    <div className="bg-slate-900 text-white text-xs rounded-xl p-2.5 shadow-lg border border-slate-700">
+                    <div className="max-w-[220px] bg-slate-900 text-white text-xs rounded-xl p-2.5 shadow-lg border border-slate-700">
                       <p className="font-bold text-blue-300 mb-1">
                         Tháng {data.monthNum}/{data.year}
                       </p>
                       <p className="font-semibold text-emerald-400">
-                        Tích lũy: {formatVND(data['Dòng Tiền Tích Lũy'])}
+                        Thu trừ chi: {formatVND(data['Dòng Tiền Tích Lũy'])}
                       </p>
                       <p className="text-[11px] text-slate-300 mt-0.5">
                         Thu: {formatVND(data.totalIncome)} • Chi: {formatVND(data.totalExpense)}
@@ -154,22 +130,25 @@ export const CashflowTrendChart: React.FC<CashflowTrendChartProps> = ({
             <Area
               type="monotone"
               dataKey="Dòng Tiền Tích Lũy"
-              stroke="#2563eb"
+              stroke="var(--primary)"
               strokeWidth={2.5}
               fillOpacity={1}
               fill={`url(#${gradientId})`}
               isAnimationActive={false}
-              dot={{ r: 3.5, fill: '#2563eb', strokeWidth: 1.5, stroke: '#ffffff' }}
-              activeDot={{ r: 5.5, fill: '#1d4ed8', stroke: '#ffffff', strokeWidth: 2 }}
+              dot={{ r: 3.5, fill: 'var(--primary)', strokeWidth: 1.5, stroke: '#ffffff' }}
+              activeDot={{ r: 5.5, fill: 'var(--primary)', stroke: '#ffffff', strokeWidth: 2 }}
             />
           </AreaChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Footer Chú Thích Nhỏ */}
-      <div className="mt-2 pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-normal">
-        <span>T{selectedMonth}: <strong className="font-semibold text-slate-800 dark:text-slate-200">{formatVND(currentNet)}</strong></span>
-        <span>So với tháng trước: <strong className="font-semibold">{formatVND(difference, true)}</strong></span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-slate-600 dark:text-slate-300">
+        <span>So với tháng trước <strong>{formatVND(difference, true)}</strong></span>
+        {isClickable && onNavigateToReports && (
+          <button type="button" className="flex min-h-11 items-center gap-1 font-bold text-primary-700 dark:text-primary-300" onClick={onNavigateToReports}>
+            Xem báo cáo <ChevronRight size={15} />
+          </button>
+        )}
       </div>
     </div>
   );

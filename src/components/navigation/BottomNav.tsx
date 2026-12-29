@@ -1,7 +1,6 @@
 'use client';
 
-import React from 'react';
-import { LayoutDashboard, WalletCards, Plus, PieChart, Settings } from 'lucide-react';
+import { House, WalletCards, Plus, ChartPie, Settings } from 'lucide-react';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 
 export type NavTab = 'dashboard' | 'wallets' | 'reports' | 'settings';
@@ -12,90 +11,34 @@ interface BottomNavProps {
   onOpenAddModal: () => void;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange, onOpenAddModal }) => {
-  const handleTabClick = (tab: NavTab) => {
-    playTapSound('pop');
-    onTabChange(tab);
-  };
+const tabs = [
+  { id: 'dashboard', label: 'Tổng quan', Icon: House },
+  { id: 'wallets', label: 'Ví & Thẻ', Icon: WalletCards },
+  { id: 'reports', label: 'Báo cáo', Icon: ChartPie },
+  { id: 'settings', label: 'Cài đặt', Icon: Settings },
+] as const;
 
-  const handleAddClick = () => {
-    playTapSound('pop');
-    onOpenAddModal();
-  };
-
+export function BottomNav({ activeTab, onTabChange, onOpenAddModal }: BottomNavProps) {
   return (
-    <nav className="app-bottom-nav fixed bottom-0 left-0 right-0 w-full z-40 bg-white/92 dark:bg-slate-950/92 backdrop-blur-2xl border-t border-slate-200/80 dark:border-slate-800/80 shadow-[0_-4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.3)] pb-[max(env(safe-area-inset-bottom,0px),8px)] select-none">
-      <div className="max-w-lg mx-auto px-3">
-        <div className="flex items-center justify-around h-16 relative">
-          {/* Tab 1: Tổng quan */}
-          <button
-            type="button"
-            onClick={() => handleTabClick('dashboard')}
-            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
-              activeTab === 'dashboard'
-                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
-            }`}
-          >
-            <LayoutDashboard className={`w-5 h-5 ${activeTab === 'dashboard' ? 'stroke-[2.5]' : ''}`} />
-            <span className="text-[11px] mt-1">Tổng quan</span>
+    <nav aria-label="Điều hướng chính" className="app-bottom-nav fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white pb-[max(env(safe-area-inset-bottom,0px),6px)] dark:border-slate-800 dark:bg-slate-950 lg:static lg:border-0 lg:bg-transparent lg:pb-0 lg:dark:bg-transparent">
+      <div className="mx-auto flex h-16 max-w-lg items-center justify-around px-1 lg:h-auto lg:max-w-none lg:gap-1 lg:px-0">
+        {tabs.map(({ id, label, Icon }, index) => (
+          <button key={id} type="button" aria-current={activeTab === id ? 'page' : undefined}
+            onClick={() => { playTapSound('pop'); onTabChange(id); }}
+            className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors active:scale-95 lg:min-h-11 lg:flex-none lg:flex-row lg:gap-2 lg:px-3 lg:text-sm ${index > 1 ? 'order-2 lg:order-none' : ''} ${activeTab === id
+              ? 'text-primary-700 dark:text-primary-300 lg:bg-primary-50 dark:lg:bg-primary-950'
+              : 'text-slate-500 hover:text-primary-700 dark:text-slate-400 dark:hover:text-primary-300'}`}>
+            <Icon aria-hidden className="h-[21px] w-[21px] lg:h-[18px] lg:w-[18px]" strokeWidth={activeTab === id ? 2.5 : 1.8} />
+            {label}
           </button>
-
-          {/* Tab 2: Ví & Thẻ */}
-          <button
-            type="button"
-            onClick={() => handleTabClick('wallets')}
-            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
-              activeTab === 'wallets'
-                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
-            }`}
-          >
-            <WalletCards className={`w-5 h-5 ${activeTab === 'wallets' ? 'stroke-[2.5]' : ''}`} />
-            <span className="text-[11px] mt-1">Ví & Thẻ</span>
-          </button>
-
-          {/* Solid 3D Emerald Plus (+) */}
-          <div className="flex items-center justify-center flex-1 -mt-5">
-            <button
-              type="button"
-              onClick={handleAddClick}
-              className="w-13 h-13 sm:w-14 sm:h-14 min-w-[52px] min-h-[52px] rounded-full btn-3d-primary flex items-center justify-center text-white ring-4 ring-white dark:ring-slate-950 cursor-pointer shadow-lg active:scale-95 transition-transform"
-              title="Thêm giao dịch mới"
-            >
-              <Plus className="w-7 h-7 stroke-[2.8]" />
-            </button>
-          </div>
-
-          {/* Tab 4: Báo cáo */}
-          <button
-            type="button"
-            onClick={() => handleTabClick('reports')}
-            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
-              activeTab === 'reports'
-                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
-            }`}
-          >
-            <PieChart className={`w-5 h-5 ${activeTab === 'reports' ? 'stroke-[2.5]' : ''}`} />
-            <span className="text-[11px] mt-1">Báo cáo</span>
-          </button>
-
-          {/* Tab 5: Cài đặt */}
-          <button
-            type="button"
-            onClick={() => handleTabClick('settings')}
-            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 cursor-pointer select-none active:scale-95 transition-transform ${
-              activeTab === 'settings'
-                ? 'text-primary-600 dark:text-primary-400 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
-            }`}
-          >
-            <Settings className={`w-5 h-5 ${activeTab === 'settings' ? 'stroke-[2.5]' : ''}`} />
-            <span className="text-[11px] mt-1">Cài đặt</span>
-          </button>
-        </div>
+        ))}
+        <button type="button" className="btn-3d-primary order-1 -mt-4 grid h-14 w-14 place-items-center rounded-full ring-4 ring-white dark:ring-slate-950 lg:ml-3 lg:mt-0 lg:h-11 lg:w-auto lg:flex lg:gap-1 lg:rounded-xl lg:px-4 lg:text-sm lg:ring-0"
+          onClick={() => { playTapSound('pop'); onOpenAddModal(); }}
+          title="Thêm giao dịch mới" aria-label="Thêm giao dịch mới">
+          <Plus aria-hidden className="h-7 w-7 lg:h-5 lg:w-5" />
+          <span className="hidden lg:inline">Ghi chép</span>
+        </button>
       </div>
     </nav>
   );
-};
+}

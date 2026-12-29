@@ -179,11 +179,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
 
   return (
     <div className="space-y-4">
-      {/* 1. Overview Metric Banner */}
+      <FlowScopeToggle />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div className="flat-card rounded-xl p-3.5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
-          <span className="text-[11px] uppercase font-bold text-slate-500 block">
-            Tổng Thu Nhập
+          <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 block">
+            Tổng thu nhập
           </span>
           <div className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1">
             {formatVND(summary.totalIncome)}
@@ -191,52 +191,51 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
         </div>
 
         <div className="flat-card rounded-xl p-3.5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
-          <span className="text-[11px] uppercase font-bold text-slate-500 block">
-            Tổng Chi Tiêu
+          <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 block">
+            Tổng chi tiêu
           </span>
           <div className="text-base sm:text-lg font-bold text-rose-600 dark:text-rose-400 mt-1">
             {formatVND(summary.totalExpense)}
           </div>
-          <span className="text-[10px] text-slate-400 block mt-0.5">
+          <span className="text-xs text-slate-600 dark:text-slate-400 block mt-1">
             Túi: {formatVND(summary.cashExpense ?? 0)} • Nợ thẻ: {formatVND(summary.creditExpense || 0)}
           </span>
         </div>
 
         <div className="flat-card rounded-xl p-3.5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
-          <span className="text-[11px] uppercase font-bold text-slate-500 block">
-            Dòng Tiền Túi Tồn
+          <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 block">
+            Dòng tiền túi
           </span>
-          <div className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+          <div className="text-base sm:text-lg font-bold mt-1">
             {formatVND(summary.cashFlowNet ?? (summary.totalIncome - (summary.cashExpense ?? 0)))}
           </div>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block mt-0.5">
+          <span className="text-xs text-slate-600 dark:text-slate-400 block mt-1">
             Chưa trừ nợ thẻ (trả kỳ sau)
           </span>
         </div>
 
         <div className="flat-card rounded-xl p-3.5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
-          <span className="text-[11px] uppercase font-bold text-slate-500 block">
-            Tỷ Lệ Tích Lũy Túi
+          <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 block">
+            Tỷ lệ tích lũy túi
           </span>
           <div className="text-base sm:text-lg font-bold text-amber-700 dark:text-amber-400 mt-1">
             {pocketSavingsLabel(summary.totalIncome, summary.cashFlowNet ?? 0)}
           </div>
-          <span className="text-[10px] text-slate-400 block mt-0.5">
+          <span className="text-xs text-slate-600 dark:text-slate-400 block mt-1">
             Dựa trên dòng tiền túi
           </span>
         </div>
       </div>
 
-      <FlowScopeToggle />
       {/* 2. Biểu đồ sóng dòng tiền tích lũy 6 tháng */}
       <CashflowTrendChart isClickable={false} />
 
       {/* 3. Phân bổ chi tiêu theo Danh mục (Pie Chart) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
         <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
-          Cơ Cấu Chi Tiêu Tháng {selectedMonth}/{selectedYear}
+          Cơ cấu chi tiêu tháng {selectedMonth}/{selectedYear}
         </h3>
-        <p className="text-xs text-slate-500 mb-3">
+        <p className="text-xs text-slate-600 dark:text-slate-300 mb-3">
           Tỷ trọng các danh mục chi tiêu trong gia đình
         </p>
 
@@ -316,9 +315,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
       {/* 4. Biểu đồ cột so sánh Thu - Chi - Tiết Kiệm (Bar Chart) */}
       <div className="flat-card rounded-2xl p-4 sm:p-5 border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
         <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
-          Xu Hướng Tài Chính Các Tháng Gần Đây
+          Thu, chi và tiết kiệm trong 6 tháng
         </h3>
-        <p className="text-xs text-slate-500 mb-3">
+        <p className="text-xs text-slate-600 dark:text-slate-300 mb-3">
           Cột Tiết Kiệm là số tiền nạp ròng vào Quỹ tiết kiệm chung trong tháng (nạp − rút).
         </p>
 
@@ -415,7 +414,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Hạn Mức Ngân Sách Tháng {selectedMonth}/{selectedYear}
+                Hạn mức ngân sách tháng {selectedMonth}/{selectedYear}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium" title={totalMonthlyBudget > 0 ? `${formatVND(totalSpent)} / ${formatVND(totalMonthlyBudget)}` : undefined}>
                 {totalMonthlyBudget > 0
@@ -565,7 +564,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Lịch Sử Giao Dịch Tháng {selectedMonth}/{selectedYear}
+                Lịch sử giao dịch tháng {selectedMonth}/{selectedYear}
               </h3>
               <p className="text-xs text-slate-500">
                 Chia theo ngày trong tháng — bấm để thu gọn hoặc mở rộng
@@ -730,7 +729,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                                     </div>
                                   </div>
 
-                                  <div className="hidden sm:flex items-center space-x-1 shrink-0">
+                                  {!tx.phoneTradeId && !tx.phoneTradeRole && <div className="hidden sm:flex items-center space-x-1 shrink-0">
                                     {onEditTransaction && (
                                       <button
                                         type="button"
@@ -752,7 +751,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({ onEditTran
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>
-                                  </div>
+                                  </div>}
                                 </div>
                               );
                             })}

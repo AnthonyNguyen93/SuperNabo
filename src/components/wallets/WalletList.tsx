@@ -245,20 +245,33 @@ export const WalletList: React.FC<WalletListProps> = ({
     <div className="space-y-4">
       {/* 1. Header Tổng Tài Sản Ròng (Solid Flat) */}
       <div className="flat-card rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col gap-3">
           <span className="text-xs sm:text-sm font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-            Tài Sản Ròng Gia Đình
+            Tài sản ròng gia đình
           </span>
-          <div className={`grid w-full gap-1.5 sm:w-auto sm:gap-2 ${onOpenWithdrawCashModal ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <div className="flex flex-col">
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+              {formatVND(netWorth)}
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm font-medium mt-3 text-slate-600 dark:text-slate-400">
+              <span>
+                Tổng tài sản <strong className="mt-1 block text-base text-primary-600 dark:text-primary-400 font-semibold">{formatVND(totalAssets)}</strong>
+              </span>
+              <span>
+                Tổng nợ thẻ <strong className="mt-1 block text-base text-rose-600 dark:text-rose-400 font-semibold">{formatVND(totalCreditDebt)}</strong>
+              </span>
+            </div>
+          </div>
+          <div className={`grid w-full gap-1.5 sm:gap-2 ${onOpenWithdrawCashModal ? 'grid-cols-3' : 'grid-cols-2'}`}>
             {onOpenWithdrawCashModal && (
               <button
                 type="button"
                 onClick={onOpenWithdrawCashModal}
-                className="min-h-12 min-w-0 flex items-center justify-center gap-1 px-2 py-2 rounded-xl leading-tight sm:gap-2 sm:px-3 bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
+                className="min-h-12 min-w-0 flex items-center justify-center gap-1 px-2 py-2 rounded-xl leading-tight sm:gap-2 sm:px-3 bg-primary-50 hover:bg-primary-100 text-primary-800 dark:bg-primary-950 dark:text-primary-200 text-xs sm:text-sm font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
               >
                 <Banknote className="w-4 h-4 shrink-0" />
                 <span className="sm:hidden">Rút tiền</span>
-                <span className="hidden sm:inline">Rút Tiền Mặt</span>
+                <span className="hidden sm:inline">Rút tiền mặt</span>
               </button>
             )}
             <button
@@ -268,7 +281,7 @@ export const WalletList: React.FC<WalletListProps> = ({
             >
               <ArrowRightLeft className="w-4 h-4 shrink-0" />
               <span className="sm:hidden">Chuyển</span>
-              <span className="hidden sm:inline">Chuyển Tiền</span>
+              <span className="hidden sm:inline">Chuyển tiền</span>
             </button>
             <button
               type="button"
@@ -286,37 +299,23 @@ export const WalletList: React.FC<WalletListProps> = ({
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span className="sm:hidden">Thêm ví</span>
-              <span className="hidden sm:inline">Thêm Thẻ / Ví</span>
+              <span className="hidden sm:inline">Thêm thẻ / ví</span>
             </button>
           </div>
         </div>
 
-        <div className="mt-3 flex flex-col sm:flex-row sm:items-baseline sm:space-x-4">
-          <div className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-            {formatVND(netWorth)}
-          </div>
-          <div className="flex items-center space-x-3 text-xs sm:text-sm font-medium mt-2 sm:mt-0 text-slate-600 dark:text-slate-400">
-            <span>
-              Tổng tài sản: <strong className="text-primary-600 dark:text-primary-400 font-semibold">{formatVND(totalAssets)}</strong>
-            </span>
-            <span>•</span>
-            <span>
-              Tổng nợ thẻ: <strong className="text-rose-600 dark:text-rose-400 font-semibold">{formatVND(totalCreditDebt)}</strong>
-            </span>
-          </div>
-        </div>
       </div>
 
       {/* Quỹ tiết kiệm chung: số tiền khái niệm, chỉ đổi bằng giao dịch nạp/rút (xem thẻ). */}
       <CommonSavingsFundCard />
 
       {/* 2. Filter Tabs (Flat Solid) */}
-      <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <button
           type="button"
           onClick={() => setFilterType('ALL')}
           aria-pressed={filterType === 'ALL'}
-          className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+          className={`min-h-11 px-1.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer active:scale-95 border ${
             filterType === 'ALL'
               ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -328,41 +327,44 @@ export const WalletList: React.FC<WalletListProps> = ({
           type="button"
           onClick={() => setFilterType('CHECKING')}
           aria-pressed={filterType === 'CHECKING'}
-          className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+          className={`min-h-11 px-1.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer active:scale-95 border ${
             filterType === 'CHECKING'
               ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
-          🏦 TK Ngân Hàng
+          Ngân hàng
         </button>
         <button
           type="button"
           onClick={() => setFilterType('CREDIT')}
           aria-pressed={filterType === 'CREDIT'}
-          className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+          className={`min-h-11 px-1.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer active:scale-95 border ${
             filterType === 'CREDIT'
               ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
-          💳 Thẻ Tín Dụng
+          Thẻ tín dụng
         </button>
         <button
           type="button"
           onClick={() => setFilterType('CASH_SAVINGS')}
           aria-pressed={filterType === 'CASH_SAVINGS'}
-          className={`shrink-0 min-h-11 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer active:scale-95 border ${
+          className={`min-h-11 px-1.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer active:scale-95 border ${
             filterType === 'CASH_SAVINGS'
               ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
           }`}
         >
-          💵 Tiền Mặt & Tiết Kiệm
+          Tiền mặt & tiết kiệm
         </button>
       </div>
 
-      {limits.limit > 0 && <p className="text-sm text-slate-600 dark:text-slate-300">Tổng hạn mức thẻ: <span title={formatVND(limits.limit)}>{formatCompactVND(limits.limit)}</span> · Khả dụng: <span title={formatVND(limits.available)}>{formatCompactVND(limits.available)}</span></p>}
+      {limits.limit > 0 && <dl className="grid grid-cols-2 gap-3 px-1 text-xs text-slate-600 dark:text-slate-300">
+        <div><dt>Tổng hạn mức thẻ</dt><dd className="mt-1 text-base font-bold text-foreground">{formatVND(limits.limit)}</dd></div>
+        <div><dt>Hạn mức khả dụng</dt><dd className="mt-1 text-base font-bold text-primary-700 dark:text-primary-300">{formatVND(limits.available)}</dd></div>
+      </dl>}
       {recommended && (filterType === 'ALL' || filterType === WalletType.CREDIT) &&
         <button type="button" onClick={() => onSelectWalletForDetail?.(recommended.bestCard)}
           className="w-full rounded-xl border border-primary-200 bg-primary-50 p-3 text-left text-sm dark:border-primary-800 dark:bg-primary-950">
@@ -385,40 +387,19 @@ export const WalletList: React.FC<WalletListProps> = ({
           const bankBrand = getWalletBranding(wallet);
           const isLightBankCard = Boolean(bankBrand);
 
-          // Luminous Glassmorphic Palettes for each card type
-          let glassBg = 'linear-gradient(135deg, rgba(37, 99, 235, 0.82) 0%, rgba(59, 130, 246, 0.68) 50%, rgba(29, 78, 216, 0.82) 100%)';
-          let borderGlass = 'rgba(147, 197, 253, 0.35)';
-          let shadowGlass = '0 20px 40px -10px rgba(37, 99, 235, 0.35)';
-
-          if (isCredit) {
-            glassBg = 'linear-gradient(135deg, rgba(124, 58, 237, 0.86) 0%, rgba(147, 51, 234, 0.7) 50%, rgba(76, 29, 149, 0.88) 100%)';
-            borderGlass = 'rgba(221, 214, 254, 0.4)';
-            shadowGlass = '0 20px 40px -10px rgba(124, 58, 237, 0.4)';
-          } else if (isCash) {
-            glassBg = 'linear-gradient(135deg, rgba(217, 119, 6, 0.84) 0%, rgba(245, 158, 11, 0.68) 50%, rgba(146, 64, 14, 0.84) 100%)';
-            borderGlass = 'rgba(253, 230, 138, 0.35)';
-            shadowGlass = '0 20px 40px -10px rgba(217, 119, 6, 0.35)';
-          } else if (isSavings) {
-            glassBg = 'linear-gradient(135deg, rgba(15, 118, 110, 0.86) 0%, rgba(20, 184, 166, 0.68) 50%, rgba(19, 78, 74, 0.88) 100%)';
-            borderGlass = 'rgba(153, 246, 228, 0.38)';
-            shadowGlass = '0 20px 40px -10px rgba(15, 118, 110, 0.38)';
-          }
-
-          if (isLightBankCard) {
-            glassBg = '#ffffff';
-            borderGlass = '#e2e8f0';
-            shadowGlass = '0 16px 30px -18px rgba(15, 23, 42, 0.3)';
-          }
+          const background = isLightBankCard ? 'var(--card)' :
+            isCash ? 'linear-gradient(120deg, #70421f, #924d0c)' :
+            isCredit ? 'linear-gradient(120deg, #302764, #5140a2)' :
+            isSavings ? 'linear-gradient(120deg, #103a40, #00645e)' :
+            'linear-gradient(120deg, #162e4b, #194b82)';
 
           return (
             <article
               key={wallet.id}
               aria-label={wallet.name}
-              className={`relative isolate flex min-w-0 min-h-[200px] flex-col justify-between overflow-hidden rounded-3xl p-4 transition-transform hover:-translate-y-0.5 sm:p-6 ${isLightBankCard ? 'text-slate-900' : 'text-white'}`}
+              className={`relative isolate flex min-w-0 min-h-[200px] flex-col justify-between overflow-hidden rounded-3xl p-4 transition-transform hover:-translate-y-0.5 sm:p-6 ${isLightBankCard ? 'text-foreground' : 'text-white'}`}
               style={{
-                background: glassBg,
-                border: '1px solid ' + borderGlass,
-                boxShadow: shadowGlass + ', inset 0 1px 1.5px rgba(255, 255, 255, 0.4)',
+                background, border: '1px solid var(--border)',
               }}
             >
               {onSelectWalletForDetail && (
@@ -430,7 +411,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                 {/* Card Top: Badge & Actions */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg uppercase tracking-wide flex items-center space-x-1 ${isLightBankCard ? 'bg-slate-100 text-slate-600' : 'bg-black/25'}`}>
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg uppercase tracking-wide flex items-center space-x-1 ${isLightBankCard ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-black/25'}`}>
                       {isChecking && (
                         <>
                           <Landmark className="w-3.5 h-3.5" />
@@ -472,7 +453,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDeleteWallet(wallet)}
-                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-rose-600/75 hover:bg-rose-600 text-white transition-all flex items-center justify-center cursor-pointer active:scale-95"
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 transition-all flex items-center justify-center cursor-pointer active:scale-95"
                       title="Xóa ví"
                       aria-label={`Xóa ${wallet.name}`}
                     >
@@ -496,7 +477,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                 {/* Card Name, Cardholder & Account Number */}
                 <div className="space-y-1">
                   <h4 className="break-words text-xl font-semibold tracking-tight">{wallet.name}</h4>
-                  <p className={`break-words text-xs font-medium ${isLightBankCard ? 'text-slate-600' : 'text-white/90'}`}>{holderName}</p>
+                  <p className={`break-words text-xs font-medium ${isLightBankCard ? 'text-slate-600 dark:text-slate-300' : 'text-white/90'}`}>{holderName}</p>
 
                   {/* Account / Card Number (Ẩn ở Ví tiền mặt & Tiết kiệm) */}
                   {isCredit && (
@@ -524,7 +505,7 @@ export const WalletList: React.FC<WalletListProps> = ({
 
               {/* Balance & Actions Section */}
               <div>
-                <div className={`mt-3 pt-3 border-t flex flex-wrap items-end justify-between gap-2 ${isLightBankCard ? 'border-slate-200' : 'border-white/20'}`}>
+                <div className={`mt-3 pt-3 border-t flex flex-wrap items-end justify-between gap-2 ${isLightBankCard ? 'border-slate-200 dark:border-slate-700' : 'border-white/20'}`}>
                   <div>
                     <span className="text-xs opacity-85 uppercase font-semibold block">
                       {isCredit
@@ -565,19 +546,19 @@ export const WalletList: React.FC<WalletListProps> = ({
                   <div
                     className={`mt-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-xl font-medium gap-1 ${
                       isLightBankCard
-                        ? 'border border-slate-300 bg-transparent text-slate-700'
+                        ? 'border border-slate-300 bg-transparent text-slate-700 dark:border-slate-700 dark:text-slate-200'
                         : 'bg-black/35'
                     }`}
                   >
                     <span>
                       {capacity?.group ? 'Hạn mức chung' : 'Hạn mức'}: {limit > 0 ? <><strong title={formatVND(limit)}>{formatCompactVND(limit)}</strong> (Còn:{' '}
-                      <strong title={formatVND(available)} className={isLightBankCard ? 'text-emerald-600' : 'text-emerald-300'}>
+                      <strong title={formatVND(available)} className={isLightBankCard ? 'text-emerald-700 dark:text-emerald-300' : 'text-emerald-300'}>
                         {formatCompactVND(available)}
                       </strong>
                       )</> : 'Chưa nhập hạn mức'}
                     </span>
-                    <span className={`font-semibold ${isLightBankCard ? 'text-amber-600' : 'text-amber-300'}`}>
-                      {!cycle ? 'Chưa cấu hình ngày chốt/trả' : cycle.hasAmountOwed ? `Hạn trả ngày ${cycle.dueDay} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có khoản phải trả'}
+                    <span className={`font-semibold ${isLightBankCard ? 'text-amber-800 dark:text-amber-300' : 'text-amber-300'}`}>
+                      {!cycle ? 'Chưa cấu hình ngày chốt/trả' : cycle.hasAmountOwed ? `Hạn trả ${cycle.dueDateFormatted} (${dueCountdownLabel(cycle.daysUntilDue)})` : 'Không có khoản phải trả'}
                     </span>
                   </div>
                 )}
@@ -607,7 +588,7 @@ export const WalletList: React.FC<WalletListProps> = ({
                     className="w-full min-h-[44px] px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
                   >
                     <option value={WalletType.CHECKING}>🏦 TK / Thẻ Ngân hàng</option>
-                    <option value={WalletType.CREDIT}>💳 Thẻ Tín Dụng</option>
+                    <option value={WalletType.CREDIT}>Thẻ tín dụng</option>
                     <option value={WalletType.CASH}>💵 Ví Tiền Mặt</option>
                     <option value={WalletType.SAVINGS}>🏦 Tài khoản tiết kiệm / Siêu lãi</option>
                   </select>

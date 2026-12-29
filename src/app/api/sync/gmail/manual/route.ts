@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   const family = familyScope();
   if (!family) return NextResponse.json({ success: false }, { status: 403 });
   try {
-    const result = await syncGmailManual(family);
+    const result = await syncGmailManual(family, request.nextUrl.searchParams.get('continue') === '1');
     const response = NextResponse.json({ success: result.status !== 'error', ...result },
       { status: result.status === 'error' ? 502 : 200 });
     response.headers.set('Cache-Control', 'no-store');

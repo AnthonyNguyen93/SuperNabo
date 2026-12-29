@@ -84,18 +84,18 @@ export const CommonSavingsFundCard: React.FC = () => {
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 sm:min-w-72">
           <button
             type="button"
             onClick={() => openMode('IN')}
-            className="min-h-11 flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white active:scale-95"
+            className="min-h-11 flex flex-1 justify-center items-center gap-1.5 rounded-xl bg-primary-600 px-2 py-2 text-sm font-bold text-white active:scale-95"
           >
             <Plus className="w-4 h-4" /> Nạp vào quỹ
           </button>
           <button
             type="button"
             onClick={() => openMode('OUT')}
-            className="min-h-11 flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white active:scale-95"
+            className="min-h-11 flex flex-1 justify-center items-center gap-1.5 rounded-xl bg-slate-700 px-2 py-2 text-sm font-bold text-white active:scale-95"
           >
             <Minus className="w-4 h-4" /> Rút từ quỹ
           </button>

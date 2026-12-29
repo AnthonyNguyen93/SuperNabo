@@ -1,5 +1,7 @@
 'use client';
 
+import { statementReviewNotice } from '@/lib/utils/cardManagement';
+
 import { categoryDisplayName } from '@/lib/utils/memberPresentation';
 
 import { FormEvent, useRef, useState } from 'react';
@@ -114,6 +116,7 @@ function OpenTransactionForm({
 }: TransactionFormModalProps) {
   const { wallets, transactions, categories, members, commonFundInitial, addTransaction, updateTransaction } = useFinanceStore();
   const isFundOnly = Boolean(editingTransaction?.fundOnly);
+  const statementNotice = editingTransaction && statementReviewNotice(wallets, editingTransaction);
   const startingType = editingTransaction?.type ?? initialType;
   const startingSources = sourceWallets(wallets, startingType);
   const defaultMember = members.find(member => member.isDefault)?.id || members[0]?.id || 'FAMILY';
@@ -342,18 +345,18 @@ function OpenTransactionForm({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800">
             {([
               [TransactionType.EXPENSE, 'Chi tiêu'], [TransactionType.INCOME, 'Thu nhập'],
               [TransactionType.TRANSFER, 'Chuyển / Trả'],
             ] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={type === value}
-              className={`${chip} ${type === value ? 'bg-primary-600 text-white' : ''}`} onClick={() => changeType(value)}>{label}</button>)}
+              className={`min-h-11 rounded-xl text-sm font-semibold ${type === value ? 'bg-primary-600 text-white' : ''}`} onClick={() => changeType(value)}>{label}</button>)}
           </div>
         )}
 
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1"><Field label="Số tiền (VNĐ)">
-            <input className={field} inputMode="numeric" value={amountExpr} placeholder="0"
+            <input className={`${field} min-h-14 text-xl font-bold tracking-tight text-primary-800 dark:text-primary-200`} inputMode="numeric" value={amountExpr} placeholder="0"
               // Không tự lược dấu phẩy/chấm: gõ "1,5" phải giữ nguyên "1,5"
               // để dòng lỗi "Nhập số nguyên VND" hiện ngay dưới ô Số tiền
               // (validVndExpression đã coi "1,5" và "1.5" là không hợp lệ),
@@ -421,12 +424,13 @@ function OpenTransactionForm({
         </Field>}
         {!isFundOnly && !isTransfer && <Field label="Dòng tiền">
           <select className={field} value={flow} onChange={event => setFlow(event.target.value as typeof flow)}>
-            <option value="FAMILY">Gia đình</option><option value="RESALE">Mua bán máy</option>
+            <option value="FAMILY">Gia đình</option>
+            {editingTransaction?.flowType === 'RESALE' && <option value="RESALE">Ngoài gia đình</option>}
             <option value="INTERNAL">Nội bộ</option>
           </select>
         </Field>}
         {!isFundOnly && !isTransfer && <label className="flex min-h-11 items-start gap-2 rounded-xl border border-primary-200 bg-primary-50 p-3 text-sm font-semibold text-primary-900 dark:border-primary-800 dark:bg-primary-950 dark:text-primary-100">
-          <input type="checkbox" checked={fundTag} onChange={event => setFundTag(event.target.checked)} className="mt-0.5" />
+          <input type="checkbox" checked={fundTag} onChange={event => setFundTag(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
           <span>
             {type === TransactionType.INCOME
               ? `Cho vào Quỹ tiết kiệm chung (quỹ hiện ${formatVND(commonFund)} — ghi xong quỹ tăng thêm ${formatVND(calculated)})`
@@ -454,6 +458,7 @@ function OpenTransactionForm({
             Khoản này giống giao dịch nội bộ. Chuyển sang Chuyển / Trả để giữ báo cáo chi tiêu chính xác.
           </button>}
         <Field label={`Ngày giao dịch${date ? ` (${formatDisplayDate(date)})` : ''}`}><input required type="date" className={field} value={date} onChange={event => setDate(event.target.value)}/></Field>
+        {statementNotice && <p className="text-sm text-amber-800 dark:text-amber-200">{statementNotice}</p>}
         <NegativeBalanceConfirmation wallets={warnings.negative} checked={approvedDeficit === deficitKey}
           onChange={checked => setApprovedDeficit(checked ? deficitKey : '')}/>
         {creditConfirmation && <label className="flex items-start gap-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 p-3 text-sm font-semibold text-amber-950 dark:text-amber-200">

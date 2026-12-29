@@ -181,6 +181,12 @@ async function checkSyncResults() {
   assert.equal(await fetchFromCloud(), true);
   assert.equal(live.getState().pendingCloudWrite, false);
   assert.ok(live.getState().transactions.some(row => row.id === 'other-device'), 'merge rows from the write acknowledgement');
+  const revisionRow = tx('new-revision', 'EXPENSE', 55000, 'WIFE');
+  fetchSync = async () => ({ ok: true, json: async () => ({
+    success: true, rev: '47', data: { ...data, lastUpdated: now, transactions: [...data.transactions, revisionRow] },
+  }) });
+  assert.equal(await fetchFromCloud(), true);
+  assert.ok(live.getState().transactions.some(row => row.id === revisionRow.id), 'a new revision wins over an identical timestamp');
 }
 
 checkSyncResults().then(() => {

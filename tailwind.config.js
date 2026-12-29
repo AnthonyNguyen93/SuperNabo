@@ -11,21 +11,10 @@ module.exports = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
-        // Màu chủ đạo xanh dương fintech: blue-600 #2563eb làm lõi, navy cho gradient sâu.
-        // 600/700 đủ đậm cho chữ trắng trên nút; chữ nhấn trên nền trắng dùng 600/700,
-        // trên nền tối dùng 300/400.
         primary: {
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
-          950: '#172554',
+          50: '#edfbf8', 100: '#cef5ed', 200: '#9de9dd', 300: '#65daca',
+          400: '#35c4b3', 500: '#139d90', 600: '#00796f', 700: '#00645e',
+          800: '#0e504d', 900: '#0e403f', 950: '#092e30',
         },
         emerald: {
           400: '#34d399',

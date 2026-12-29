@@ -32,23 +32,10 @@ export interface BankBranding {
   logoDisplay?: 'full' | 'mark';
 }
 
+// Never disclose which banking brands a household uses to image hosts.
+// Banks without a bundled asset use their local wordmark.
 const BANK_LOGOS: Partial<Record<BankId, { url: string; display?: 'full' | 'mark' }>> = {
-  MB: { url: 'https://embedded.vnisc.com.vn/Resources/images/logo_banking/MBBank.webp' },
-  BIDV: { url: 'https://s-vnba-cdn.aicms.vn/vnba-media/23/8/16/bidv-logo_64dc2f79a6d0c.jpg' },
-  VIETINBANK: { url: 'https://logo.clearbit.com/vietinbank.vn?size=128', display: 'mark' },
-  VIETCOMBANK: { url: 'https://logo.clearbit.com/vietcombank.com.vn?size=128', display: 'mark' },
   VPBANK: { url: '/banks/vpbank.jpg' },
-  TECHCOMBANK: { url: 'https://logo.clearbit.com/techcombank.com?size=128', display: 'mark' },
-  ACB: { url: 'https://logo.clearbit.com/acb.com.vn?size=128', display: 'mark' },
-  TPBANK: { url: 'https://logo.clearbit.com/tpbank.com.vn?size=128', display: 'mark' },
-  SACOMBANK: { url: 'https://logo.clearbit.com/sacombank.com.vn?size=128', display: 'mark' },
-  VIB: { url: 'https://logo.clearbit.com/vib.com.vn?size=128', display: 'mark' },
-  HDBANK: { url: 'https://logo.clearbit.com/hdbank.com.vn?size=128', display: 'mark' },
-  MSB: { url: 'https://logo.clearbit.com/msb.com.vn?size=128', display: 'mark' },
-  OCB: { url: 'https://logo.clearbit.com/ocb.com.vn?size=128', display: 'mark' },
-  SHB: { url: 'https://logo.clearbit.com/shb.com.vn?size=128', display: 'mark' },
-  SEABANK: { url: 'https://logo.clearbit.com/seabank.com.vn?size=128', display: 'mark' },
-  HSBC: { url: 'https://www.hsbc.com/-/files/hsbc/header/hsbc-logo-200x25.svg' },
 };
 
 const brand = (

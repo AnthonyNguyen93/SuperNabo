@@ -8,31 +8,29 @@ import { dueCountdownLabel } from '@/lib/utils/calendar';
 import React, { useState } from 'react';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { formatFundDeduction, formatVND, calculateCreditCardCycle } from '@/lib/utils/formatters';
-import { TrendingUp, TrendingDown, Wallet, ArrowRight, CreditCard, AlertTriangle, Info } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, ChevronRight, CalendarClock, Info, Zap, MailSearch, History } from 'lucide-react';
 import { WalletType } from '@/types';
 import { NavTab } from '../navigation/BottomNav';
 import { CashflowTrendChart } from './CashflowTrendChart';
 import { playTapSound } from '@/lib/utils/soundAndHaptics';
 
 interface SummaryCardsProps {
-  onNavigateTab?: (tab: NavTab) => void;
+  onNavigateTab: (tab: NavTab) => void;
+  onPaste: () => void;
+  onTransfer: () => void;
 }
 
 type MoneyInfoKey = 'total' | 'net' | 'spendable' | 'debt';
 
-export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => {
+export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab, onPaste, onTransfer }) => {
   const { wallets, transactions, commonFundInitial, getMonthlySummary, selectedMonth, selectedYear } = useFinanceStore();
   const summary = getMonthlySummary(selectedYear, selectedMonth);
 
-  // Mô hình tiền đã chốt (09/12/2026): Tiền đang có gồm cả tiền bán máy chờ
-  // trả thẻ; Tài sản ròng = Tiền đang có − nợ thẻ; Tiền được phép tiêu =
-  // Tài sản ròng − Quỹ tiết kiệm chung. Không trừ Siêu lãi MB nữa.
+  // Số dư hiện tại dùng cùng mô hình với Ví & Thẻ, độc lập với tháng báo cáo.
   const commonFund = commonSavingsFund(transactions, commonFundInitial);
-  const { total, creditBalance, cardDebt, netWorth, spendable } = householdMoney(wallets, commonFund);
+  const { total, creditBalance, cardDebt: totalCreditDebt, netWorth, spendable } = householdMoney(wallets, commonFund);
   const [infoKey, setInfoKey] = useState<MoneyInfoKey | null>(null);
   const creditCards = wallets.filter(wallet => !wallet.isArchived && wallet.type === WalletType.CREDIT && (wallet.currency || 'VND') === 'VND');
-  const totalCreditDebt = creditCards.reduce((sum, wallet) => sum + Math.max(0, -wallet.balance), 0);
-
   // Từng thành phần của Tiền đang có (tài khoản + tiền mặt + số dư có của thẻ).
   const totalParts: MoneyInfoLine[] = wallets
     .filter(wallet => !wallet.isArchived && (wallet.currency || 'VND') === 'VND')
@@ -50,7 +48,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
       title: 'Tiền đang có',
       formula: 'Tổng số dư tất cả tài khoản ngân hàng + tiền mặt + số dư có của thẻ',
       lines: [...totalParts, { label: 'Tổng cộng', value: formatVND(total), strong: true }],
-      note: 'Gồm cả tiền bán máy trong tài khoản. Máy chưa bán không tính vào đây.',
+      note: 'Số dư hiện tại gồm tiền mặt, các tài khoản và phần đã trả thừa trên thẻ. Không cộng quỹ chung lần thứ hai.',
     },
     net: {
       title: 'Tài sản ròng',
@@ -81,167 +79,99 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({ onNavigateTab }) => 
   };
   const info = infoKey ? infoContent[infoKey] : null;
 
-  const InfoButton = ({ infoKey: key, label }: { infoKey: MoneyInfoKey; label: string }) => (
-    <button
-      type="button"
-      aria-label={`Xem cách tính ${label}`}
-      title={`Xem cách tính ${label}`}
-      onClick={(event) => { event.stopPropagation(); setInfoKey(key); }}
-      className="inline-grid h-11 w-11 -m-3 shrink-0 place-items-center rounded-full text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-    >
-      <span className="grid h-5 w-5 place-items-center rounded-full border border-white/30 bg-white/15 hover:bg-white/25 active:scale-95">
-        <Info className="h-3 w-3" />
-      </span>
-    </button>
-  );
-
   const creditCycles = creditCards
     .map((c) => calculateCreditCardCycle(c, undefined, wallets))
-    .filter((cycle): cycle is NonNullable<typeof cycle> => cycle !== null && cycle.currentDebt > 0)
+    .filter((cycle): cycle is NonNullable<typeof cycle> => cycle !== null && cycle.hasAmountOwed)
     .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
 
   const urgentCard = creditCycles[0];
 
-  const handleGoToWallets = () => {
-    playTapSound('tick');
-    if (onNavigateTab) {
-      onNavigateTab('wallets');
-    }
-  };
+  const actions = [
+    { label: 'Nhập nhanh', Icon: Zap, onClick: onPaste, color: 'bg-primary-100 text-primary-800 dark:bg-primary-950 dark:text-primary-300' },
+    { label: 'Chuyển tiền', Icon: ArrowRightLeft, onClick: onTransfer, color: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' },
+    { label: 'Gmail', Icon: MailSearch, onClick: () => document.getElementById('gmail-scan')?.scrollIntoView(), color: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300' },
+    { label: 'Lịch sử', Icon: History, onClick: () => document.getElementById('history')?.scrollIntoView(), color: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300' },
+  ];
+
+  const metric = (key: MoneyInfoKey, amount: number) => (
+    <div>
+      <dt className="flex items-center gap-1.5 text-[13px] font-medium text-teal-50/90 sm:text-sm">
+        {infoContent[key].title}
+        <button type="button" aria-label={`Xem cách tính ${infoContent[key].title}`}
+          onClick={event => { event.stopPropagation(); setInfoKey(key); }}
+          className="-m-3.5 grid h-11 w-11 shrink-0 place-items-center rounded-full hover:text-white">
+          <Info size={15} />
+        </button>
+      </dt>
+      <dd className={key === 'spendable'
+        ? `mt-1 text-[clamp(1.65rem,8.2vw,2.6rem)] font-bold leading-tight tracking-tight ${amount < 0 ? 'text-rose-200' : 'text-white'}`
+        : 'mt-0.5 text-base font-semibold tracking-tight sm:text-xl'}>{formatVND(amount)}</dd>
+    </div>
+  );
 
   return (
-    <div className="space-y-3.5">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={handleGoToWallets}
-        onKeyDown={(event) => {
-          if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault();
-            handleGoToWallets();
-          }
-        }}
-        className="wealth-hero-card p-4 sm:p-5 text-white active:scale-[0.99] transition-all cursor-pointer"
-      >
-        <div className="relative z-10 flex items-start justify-between gap-2 sm:items-center">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-xs backdrop-blur-sm">
-              <Wallet className="w-5 h-5 text-blue-100" />
-            </div>
-            <div>
-              <span className="flex items-center gap-1.5 text-xs font-extrabold text-blue-100 sm:text-sm">
-                Tiền đang có
-                <InfoButton infoKey="total" label="Tiền đang có" />
-              </span>
-              <span className="text-[11px] text-blue-100/85 font-medium">
-                Số dư hiện tại của ví, tài khoản, tiết kiệm và số dư có của thẻ (VND)
-              </span>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="hidden h-7 w-7 rounded-lg bg-white/15 sm:flex text-white hover:bg-white/25 items-center justify-center shrink-0 border border-white/25">
-              <ArrowRight className="w-3.5 h-3.5" />
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-3.5 relative z-10">
-          <div className="flex items-baseline justify-between flex-wrap gap-2">
-            <span className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              {formatVND(total)}
-            </span>
-          </div>
-          <dl className="mt-2 space-y-1 border-t border-white/20 pt-2">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <dt className="flex items-center gap-1.5 text-sm font-bold">
-                Tài sản ròng
-                <InfoButton infoKey="net" label="Tài sản ròng" />
-              </dt>
-              <dd className="text-base font-black">{formatVND(netWorth)}</dd>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <dt className="flex items-center gap-1.5 text-sm font-bold">
-                Tiền được phép tiêu
-                <InfoButton infoKey="spendable" label="Tiền được phép tiêu" />
-              </dt>
-              <dd className="text-xl font-black text-white">{formatVND(spendable)}</dd>
-            </div>
-          </dl>
-          {(commonFund !== 0 || creditBalance > 0) && <dl className="mt-1 space-y-1 text-xs text-blue-100">
-            {commonFund !== 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Quỹ tiết kiệm chung</dt><dd>{formatVND(commonFund)}</dd></div>}
-            {creditBalance > 0 && <div className="flex flex-wrap justify-between gap-1"><dt>Số dư có của thẻ</dt><dd>{formatVND(creditBalance)}</dd></div>}
-          </dl>}
-
-          {/* Nhắc Nợ Thẻ Tín Dụng & Hạn Thanh Toán (Dạng text thanh lịch, không đóng khung hộp thô) */}
-          {totalCreditDebt > 0 && (
-            <div className="mt-2.5 pt-2.5 border-t border-primary-400/25 flex items-center justify-between flex-wrap gap-2 text-xs">
-              <div className="flex items-center gap-1.5 text-rose-100 font-bold">
-                <CreditCard className="w-4 h-4 text-rose-200 shrink-0" />
-                <span>Tổng dư nợ thẻ <strong className="text-white font-black text-sm">{formatVND(totalCreditDebt)}</strong></span>
-                <InfoButton infoKey="debt" label="Tổng dư nợ thẻ" />
-              </div>
-              {urgentCard && (
-                <div className="text-[11px] text-blue-100 font-medium bg-white/15 px-2.5 py-0.5 rounded-full border border-white/25 flex items-center gap-1">
-                  <span>Hạn trả:</span>
-                  <strong className="text-white font-bold">{urgentCard.dueDateFormatted}</strong>
-                  <span className="text-rose-100 font-semibold">({dueCountdownLabel(urgentCard.daysUntilDue)})</span>
-                </div>
-              )}
-            </div>
+    <div className="space-y-4">
+      <section aria-label="Số dư hiện tại" className="wealth-hero-card p-5 text-white sm:px-7 sm:py-6">
+        <svg aria-hidden="true" viewBox="0 0 340 180" className="pointer-events-none absolute -right-8 -top-6 -z-10 w-[65%] max-w-md" fill="none">
+          {Array.from({ length: 30 }, (_, n) =>
+            <path key={n} d={`M -30 ${-120+n*3} C 155 ${-18+n*1.5}, 129 ${230-n*5}, 360 ${67-n*5}`} stroke="#86ffdc" strokeWidth=".85" opacity=".24" />
           )}
-        </div>
-
-        {/* Mini Chart: Xu Hướng Dòng Tiền Tích Lũy */}
-        <div className="mt-3 pt-3 border-t border-primary-400/20 relative z-10">
-          <CashflowTrendChart />
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <FlowScopeToggle />
-        <p className="text-xs text-slate-600 dark:text-slate-300">Phạm vi áp dụng cho thu, chi và biểu đồ theo tháng. Số dư hiện tại gồm cả tiền bán máy trong tài khoản.</p>
-      </div>
-      {/* 2. Hai Thẻ Nổi Khối 3D: Thu Nhập & Chi Tiêu */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Thu Nhập (Income) */}
-        <div className="glass-card p-3.5 sm:p-4 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Tổng Thu Nhập
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-2xs border border-emerald-200 dark:border-emerald-800">
-              <TrendingUp className="w-4 h-4" />
+        </svg>
+        <button type="button" onClick={() => onNavigateTab('wallets')} className="absolute right-4 top-3 flex min-h-11 items-center gap-1 rounded-full px-2 text-xs font-semibold hover:bg-white/10 sm:right-6 sm:top-4">
+          Ví &amp; Thẻ <ChevronRight size={15} />
+        </button>
+        <dl>{metric('spendable', spendable)}</dl>
+        <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-white/20 pt-3.5">
+            {metric('total', total)}
+            {metric('debt', totalCreditDebt)}
+            {metric('net', netWorth)}
+            <div>
+              <dt className="text-[13px] font-medium text-teal-50/90 sm:text-sm">Quỹ tiết kiệm chung</dt>
+              <dd className="mt-0.5 text-base font-semibold tracking-tight sm:text-xl">{formatVND(commonFund)}</dd>
             </div>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-            {formatVND(summary.totalIncome)}
-          </p>
-          <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>Thu nhập tháng</span>
-          </div>
-        </div>
-
-        {/* Chi Tiêu (Expense) */}
-        <div className="glass-card p-3.5 sm:p-4 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Tổng Chi Tiêu
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shadow-2xs border border-rose-200 dark:border-rose-800">
-              <TrendingDown className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
-            {formatVND(summary.totalExpense)}
-          </p>
-          <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-            <span>Chi tiêu tháng</span>
-          </div>
-        </div>
+        </dl>
+        {creditBalance > 0 && <p className="mt-3 text-xs text-teal-100">Số dư có của thẻ {formatVND(creditBalance)}</p>}
+        {urgentCard && <button type="button" className="-mb-2 mt-3 flex min-h-11 w-full flex-wrap items-center gap-x-1.5 border-t border-white/20 pt-1 text-left text-xs sm:text-sm"
+          onClick={() => {
+            const panel = document.getElementById('card-reminders');
+            if (panel instanceof HTMLDetailsElement) { panel.open = true; panel.scrollIntoView(); }
+          }}>
+          <CalendarClock size={16} className="mr-1 text-teal-200" />
+          <span className="max-w-[36%] truncate">{urgentCard.walletName}</span> · {urgentCard.dueDateFormatted}
+          <strong className={urgentCard.isUrgent ? 'text-amber-200' : 'text-teal-200'}>· {dueCountdownLabel(urgentCard.daysUntilDue)}</strong>
+          <ChevronRight className="ml-auto" size={15} />
+        </button>}
+      </section>
+      <div className="grid grid-cols-4 sm:gap-2" role="group" aria-label="Thao tác nhanh">
+        {actions.map(({ label, Icon, color, onClick }) => (
+          <button type="button" key={label} onClick={() => { playTapSound('tick'); onClick(); }}
+            className="flex min-h-16 flex-col items-center gap-2 rounded-2xl py-1 text-xs font-semibold transition-transform active:scale-95 sm:flex-row sm:justify-center sm:hover:bg-white sm:dark:hover:bg-slate-800">
+            <span className={`grid h-12 w-12 place-items-center rounded-2xl sm:h-10 sm:w-10 ${color}`}><Icon size={22} /></span>
+            {label}
+          </button>
+        ))}
       </div>
+      <section className="flat-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold tracking-tight">Dòng tiền tháng {selectedMonth}</h2>
+          <FlowScopeToggle />
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <div>
+            <p className="flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-300">
+              <ArrowDownLeft size={18} className="text-emerald-600 dark:text-emerald-400" />Thu nhập
+            </p>
+            <p className="mt-1 text-lg font-bold tracking-tight text-emerald-700 dark:text-emerald-400 sm:text-2xl">{formatVND(summary.totalIncome)}</p>
+          </div>
+          <div className="border-l border-slate-200 pl-4 dark:border-slate-700">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-300">
+              <ArrowUpRight size={18} className="text-rose-600 dark:text-rose-400" />Chi tiêu
+            </p>
+            <p className="mt-1 text-lg font-bold tracking-tight text-rose-700 dark:text-rose-400 sm:text-2xl">{formatVND(summary.totalExpense)}</p>
+          </div>
+        </div>
+        <CashflowTrendChart onNavigateToReports={() => onNavigateTab('reports')} />
+      </section>
 
       {info && (
         <MoneyInfoModal
